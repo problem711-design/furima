@@ -33,6 +33,16 @@
 <body class='bg-slate-100 text-slate-800 min-h-screen'>
     <a href='#items-grid' class='skip-link'>コンテンツへスキップ</a>
     <!-- トースト通知 -->
+    <div id='confirm-modal' role='dialog' aria-modal='true' aria-label='確認' class='fixed inset-0 bg-black/60 z-[150] hidden flex items-center justify-center p-4'>
+        <div class='bg-white rounded-xl shadow-2xl w-full max-w-md p-5'>
+            <p id='confirm-message' class='text-sm text-slate-700 whitespace-pre-line leading-relaxed'></p>
+            <div class='flex justify-end gap-2 mt-5'>
+                <button type='button' id='confirm-cancel-btn' class='px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition'>キャンセル</button>
+                <button type='button' id='confirm-ok-btn' class='px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition'>実行する</button>
+            </div>
+        </div>
+    </div>
+
     <div id='toast' role='status' aria-live='polite' class='fixed bottom-5 right-5 z-[200] bg-slate-900 text-white px-4 py-2.5 rounded-lg shadow-xl text-xs font-bold flex items-center gap-2 transform transition-all duration-300 translate-y-20 opacity-0 pointer-events-none'>
         <i class='fa-solid fa-circle-check text-emerald-400'></i>
         <span id='toast-msg'>コピーしました</span>
@@ -260,7 +270,7 @@
                     </div>
                     <div class='bg-slate-50 p-2 rounded border border-slate-100 flex items-center justify-between text-[11px]'>
                         <span class='text-slate-600 font-medium'>バージョン</span>
-                        <span class='font-mono font-bold text-slate-700'>v1.6 (Build 5)</span>
+                        <span class='font-mono font-bold text-slate-700'>v1.6 (Build 6)</span>
                     </div>
                     <button onclick='openCleanupModal()' class='w-full bg-amber-600 hover:bg-amber-700 text-white font-medium py-1.5 px-2.5 rounded-lg text-xs flex items-center justify-center gap-1.5 transition'>
                         <i class='fa-solid fa-broom text-xs'></i> 売却30日経過写真の整理
@@ -1446,6 +1456,58 @@
             finally { if (btn) { btn.disabled = false; btn.textContent = '再読み込み'; } }
         }
 
+        // 確認ダイアログ（Batch 2b）: confirm() の画面内版。Promise を返し、呼び出し元は await する。
+        // 同時に複数呼ばれた場合は直列化して1つずつ表示する（二重表示・二重実行の防止）。
+        let confirmResolve = null;
+        let confirmChain = Promise.resolve();
+        const pendingConfirms = new Map();
+        function showConfirm(message, opts) {
+            opts = opts || {};
+            // 表示中・表示待ちと同一の確認が重ねて呼ばれた場合（ダブルクリック等）は二重実行を防ぐため、
+            // 後発の呼び出しは先行する確認の終了を待ってから false（中止）で返す。
+            const key = (opts.danger ? 'D' : 'N') + ':' + (opts.confirmLabel || '') + ':' + message;
+            const existing = pendingConfirms.get(key);
+            if (existing) return existing.then(() => false, () => false);
+            const task = () => openConfirmDialog(message, opts);
+            const result = confirmChain.then(task, task);
+            confirmChain = result.then(() => undefined, () => undefined);
+            const tracked = result.then(
+                (v) => { pendingConfirms.delete(key); return v; },
+                (e) => { pendingConfirms.delete(key); throw e; }
+            );
+            pendingConfirms.set(key, tracked);
+            return tracked;
+        }
+        function openConfirmDialog(message, opts) {
+            return new Promise((resolve) => {
+                const modal = document.getElementById('confirm-modal');
+                if (!modal) { resolve(window.confirm(message)); return; }
+                const msgEl = document.getElementById('confirm-message');
+                if (msgEl) msgEl.textContent = message;
+                const okBtn = document.getElementById('confirm-ok-btn');
+                if (okBtn) {
+                    okBtn.textContent = opts.confirmLabel || '実行する';
+                    okBtn.className = 'px-4 py-2 text-white rounded-lg text-xs font-bold transition ' + (opts.danger ? 'bg-rose-600 hover:bg-rose-700' : 'bg-indigo-600 hover:bg-indigo-700');
+                }
+                modal.setAttribute('aria-label', opts.title || '確認');
+                confirmResolve = resolve;
+                modal.classList.remove('hidden');
+            });
+        }
+        function closeConfirmDialog(result) {
+            const modal = document.getElementById('confirm-modal');
+            if (modal) modal.classList.add('hidden');
+            const resolve = confirmResolve;
+            confirmResolve = null;
+            if (resolve) resolve(result);
+        }
+        function initConfirmDialog() {
+            const okBtn = document.getElementById('confirm-ok-btn');
+            if (okBtn) okBtn.addEventListener('click', () => closeConfirmDialog(true));
+            const cancelBtn = document.getElementById('confirm-cancel-btn');
+            if (cancelBtn) cancelBtn.addEventListener('click', () => closeConfirmDialog(false));
+        }
+
         function setLoadErrorVisible(visible) {
             const panel = document.getElementById('load-error-panel');
             if (panel) panel.classList.toggle('hidden', !visible);
@@ -1595,7 +1657,8 @@
                 ['add-modal', closeAddModal],
                 ['edit-modal', closeEditModal],
                 ['settings-modal', closeSettingsModal],
-                ['template-editor-modal', closeTemplateEditorModal]
+                ['template-editor-modal', closeTemplateEditorModal],
+                ['confirm-modal', () => closeConfirmDialog(false)]
             ];
             modalBackdropBindings.forEach(([id, fn]) => bindSafeBackdropClose(id, fn));
         }
@@ -1603,7 +1666,7 @@
         // モーダルのフォーカス管理: 開いたらモーダル内へ移動し、閉じたら元の要素へ戻す。開いている間は Tab をモーダル内に留める
         const modalFocusStack = [];
         function initModalFocusManagement() {
-            const modalIds = ['batch-edit-modal', 'merge-modal', 'photo-viewer-modal', 'photo-lightbox-modal', 'claude-references-modal', 'claude-reference-picker-modal', 'claude-reference-preview-modal', 'photo-trash-modal', 'photo-trash-preview-modal', 'claude-jobs-modal', 'cleanup-modal', 'add-modal', 'edit-modal', 'settings-modal', 'template-editor-modal'];
+            const modalIds = ['batch-edit-modal', 'merge-modal', 'photo-viewer-modal', 'photo-lightbox-modal', 'claude-references-modal', 'claude-reference-picker-modal', 'claude-reference-preview-modal', 'photo-trash-modal', 'photo-trash-preview-modal', 'claude-jobs-modal', 'cleanup-modal', 'add-modal', 'edit-modal', 'settings-modal', 'template-editor-modal', 'confirm-modal'];
             const focusableSel = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
             const visibleFocusables = (root) => Array.from(root.querySelectorAll(focusableSel)).filter((n) => !n.disabled && n.type !== 'hidden' && n.offsetParent !== null);
             modalIds.forEach((id) => {
@@ -1652,6 +1715,7 @@
         document.addEventListener('DOMContentLoaded', () => {
             initSafeModalBackdrops();
             initModalFocusManagement();
+            initConfirmDialog();
             fetchSettings();
             fetchItems();
             refreshPhotoTrashCount();
@@ -1664,6 +1728,14 @@
 
             // キーボードショートカット (プレビュー・ライトボックス送り戻し / Esc)
             document.addEventListener('keydown', (e) => {
+                const confirmModalEl = document.getElementById('confirm-modal');
+                if (confirmModalEl && !confirmModalEl.classList.contains('hidden')) {
+                    if (e.key === 'Escape') {
+                        e.preventDefault();
+                        closeConfirmDialog(false);
+                    }
+                    return;
+                }
                 const refPreview = document.getElementById('claude-reference-preview-modal');
                 if (refPreview && !refPreview.classList.contains('hidden')) {
                     if (e.key === 'ArrowLeft') {
@@ -2215,8 +2287,13 @@
                 return;
             }
             const target = presets[idx];
-            if (!target || !confirm('プリセット「' + target.name + '」を削除しますか？')) return;
-            const nextPresets = presets.filter((_, i) => i !== idx);
+            if (!target || !(await showConfirm('プリセット「' + target.name + '」を削除しますか？', { danger: true, confirmLabel: '削除する' }))) return;
+            const currentPresets = pcSettings.presets || [];
+            if (currentPresets.length <= 1 || !currentPresets[idx] || currentPresets[idx].id !== target.id) {
+                notifyError('対象のプリセットが変更されたため、削除を中止しました');
+                return;
+            }
+            const nextPresets = currentPresets.filter((_, i) => i !== idx);
             let nextActiveId = pcSettings.activePresetId;
             let defFee = pcSettings.defaultFeeRatePercent;
             let defShip = pcSettings.defaultShippingCost;
@@ -2296,8 +2373,13 @@
         async function deleteTemplateByIndex(category, idx) {
             const currentList = category === 'title' ? (pcSettings.titleTemplates || []) : (category === 'prompt' ? (pcSettings.promptTemplates || []) : (pcSettings.descriptionTemplates || []));
             const target = currentList[idx];
-            if (!target || !confirm('テンプレート「' + target.name + '」を削除しますか？')) return;
-            const nextList = currentList.filter((_, i) => i !== idx);
+            if (!target || !(await showConfirm('テンプレート「' + target.name + '」を削除しますか？', { danger: true, confirmLabel: '削除する' }))) return;
+            const freshList = category === 'title' ? (pcSettings.titleTemplates || []) : (category === 'prompt' ? (pcSettings.promptTemplates || []) : (pcSettings.descriptionTemplates || []));
+            if (!freshList[idx] || freshList[idx].name !== target.name || freshList[idx].content !== target.content) {
+                notifyError('対象のテンプレートが変更されたため、削除を中止しました');
+                return;
+            }
+            const nextList = freshList.filter((_, i) => i !== idx);
             const next = {
                 ...pcSettings,
                 titleTemplates: category === 'title' ? nextList : (pcSettings.titleTemplates || []),
@@ -2490,7 +2572,7 @@
 
         async function restartPcServer() {
             const btn = document.getElementById('restart-server-btn');
-            if (!confirm('母艦サーバーを再起動しますか？\n（再起動するとトンネルURLが新しく再発行されます）')) return;
+            if (!(await showConfirm('母艦サーバーを再起動しますか？\n（再起動するとトンネルURLが新しく再発行されます）', { confirmLabel: '再起動する' }))) return;
             let restartSent = false;
             try {
                 if (btn) btn.disabled = true;
@@ -2697,7 +2779,7 @@
         async function batchTrashSelected() {
             const ids = Array.from(selectedItemIds);
             if (ids.length === 0) return;
-            if (!confirm('選択中の ' + ids.length + '件をゴミ箱へ移動しますか？（30日間保持され復元可能です）')) return;
+            if (!(await showConfirm('選択中の ' + ids.length + '件をゴミ箱へ移動しますか？（30日間保持され復元可能です）', { confirmLabel: 'ゴミ箱へ移動する' }))) return;
             try {
                 const res = await fetch('/api/items/batch-trash', {
                     method: 'POST',
@@ -2734,7 +2816,7 @@
         async function batchPermanentDeleteSelected() {
             const ids = Array.from(selectedItemIds);
             if (ids.length === 0) return;
-            if (!confirm('選択中の ' + ids.length + '件を完全に削除しますか？この操作は元に戻せません。')) return;
+            if (!(await showConfirm('選択中の ' + ids.length + '件を完全に削除しますか？この操作は元に戻せません。', { danger: true, confirmLabel: '完全に削除する' }))) return;
             try {
                 const res = await fetch('/api/items/batch-permanent', {
                     method: 'DELETE',
@@ -3472,7 +3554,7 @@
         }
 
         async function deleteClaudeReference(md5) {
-            if (!confirm('この参考画像の登録を削除しますか？（未完了のジョブが使っている間は実ファイルが残ります）')) return;
+            if (!(await showConfirm('この参考画像の登録を削除しますか？（未完了のジョブが使っている間は実ファイルが残ります）', { danger: true, confirmLabel: '削除する' }))) return;
             try {
                 const res = await fetch('/api/claude/references/' + md5, { method: 'DELETE', headers: getHeaders() });
                 const data = await res.json();
@@ -3954,7 +4036,7 @@
         }
 
         async function cancelClaudeJob(jobId) {
-            if (!confirm('このジョブを取り消しますか？')) return;
+            if (!(await showConfirm('このジョブを取り消しますか？', { confirmLabel: '取り消す' }))) return;
             try {
                 const res = await fetch('/api/claude/jobs/' + jobId + '/cancel', { method: 'POST', headers: getHeaders() });
                 const data = await res.json();
@@ -4025,7 +4107,7 @@
             const tplName = tpl ? tpl.name : '';
             const refNote = viewerClaudeReference ? '\n参考画像: ' + (viewerClaudeReference.displayName || viewerClaudeReference.md5) : '';
             const stampNote = '\n番号スタンプ: ' + (viewerStampEffective() ? '振る' : '振らない');
-            if (!confirm('「' + (item.title || '') + '」の写真 ' + targets.length + '枚を、テンプレート「' + tplName + '」で Muse に送ります。\n送り先: ' + queueLabel + (queue === 'waiting' ? '（承認リクエストは送られません）' : '（スマホに承認リクエストが届きます）') + refNote + stampNote + '\n\n対象ファイル:\n' + listText)) return;
+            if (!(await showConfirm('「' + (item.title || '') + '」の写真 ' + targets.length + '枚を、テンプレート「' + tplName + '」で Muse に送ります。\n送り先: ' + queueLabel + (queue === 'waiting' ? '（承認リクエストは送られません）' : '（スマホに承認リクエストが届きます）') + refNote + stampNote + '\n\n対象ファイル:\n' + listText, { confirmLabel: '送信する' }))) return;
             const tplExtras = { templateId: templateId };
             if (viewerClaudeReference) { tplExtras.referenceMd5 = viewerClaudeReference.md5; tplExtras.referenceFileName = viewerClaudeReference.displayName || ''; }
             await postViewerClaudeJob(item, photos, targets, queue, queueLabel, tplExtras);
@@ -4087,7 +4169,7 @@
             // §92.3-1: テンプレート送信の確認文と揃え、参考画像の添付も明示する
             const refNote = pending.reference ? '\n参考画像: ' + (pending.reference.displayName || pending.reference.fileName) : '';
             const stampNote = '\n番号スタンプ: ' + (viewerStampEffective() ? '振る' : '振らない');
-            if (!confirm('「' + (pending.item.title || '') + '」の写真 ' + pending.targets.length + '枚を、手打ちプロンプトで Muse に送ります。\n送り先: ' + pending.queueLabel + (pending.queue === 'waiting' ? '（承認リクエストは送られません）' : '（スマホに承認リクエストが届きます）') + nameNote + refNote + stampNote + '\n\n対象ファイル:\n' + pending.listText)) return;
+            if (!(await showConfirm('「' + (pending.item.title || '') + '」の写真 ' + pending.targets.length + '枚を、手打ちプロンプトで Muse に送ります。\n送り先: ' + pending.queueLabel + (pending.queue === 'waiting' ? '（承認リクエストは送られません）' : '（スマホに承認リクエストが届きます）') + nameNote + refNote + stampNote + '\n\n対象ファイル:\n' + pending.listText, { confirmLabel: '送信する' }))) return;
             const extras = { promptText: pending.text };
             if (registerName) extras.registerTemplateName = registerName;
             if (pending.reference) { extras.referenceMd5 = pending.reference.md5; extras.referenceFileName = pending.reference.displayName || ''; }
@@ -4183,7 +4265,10 @@
             } else {
                 confirmMsg = '選択した写真 ' + plan.normalCount + '枚を写真ゴミ箱へ移動しますか？（写真ゴミ箱から復元可能です）';
             }
-            if (!confirm(confirmMsg)) return;
+            const trashOpts = plan.brokenCount > 0
+                ? (plan.normalCount > 0 ? { danger: true, confirmLabel: '実行する' } : { danger: true, confirmLabel: '除去する' })
+                : { confirmLabel: 'ゴミ箱へ移動する' };
+            if (!(await showConfirm(confirmMsg, trashOpts))) return;
 
             try {
                 const res = await fetch('/api/photos/trash-batch', {
@@ -4454,7 +4539,7 @@
             const confirmMsg = isBroken
                 ? '表示中の実体がない壊れた写真参照（MD5未確定）を商品リストから直接除去しますか？（写真ゴミ箱には入りません）'
                 : '表示中のこの写真を写真ゴミ箱へ移動しますか？（写真ゴミ箱から復元可能です）';
-            if (!confirm(confirmMsg)) return;
+            if (!(await showConfirm(confirmMsg, isBroken ? { danger: true, confirmLabel: '除去する' } : { confirmLabel: 'ゴミ箱へ移動する' }))) return;
 
             const targetPayload = isBroken
                 ? {
@@ -4789,7 +4874,7 @@
 
         async function deletePhotoTrashIdsPermanent(ids) {
             if (!ids || ids.length === 0) return;
-            if (!confirm('選択した写真 ' + ids.length + '枚を PC の _photo_trash から完全に削除しますか？（元に戻せません）')) return;
+            if (!(await showConfirm('選択した写真 ' + ids.length + '枚を PC の _photo_trash から完全に削除しますか？（元に戻せません）', { danger: true, confirmLabel: '完全に削除する' }))) return;
             try {
                 const res = await fetch('/api/photo-trash/delete', {
                     method: 'POST',
@@ -4819,7 +4904,7 @@
                 showToast('写真ゴミ箱はすでに空です');
                 return;
             }
-            if (!confirm('写真ゴミ箱内の ' + photoTrashEntries.length + '枚をすべて完全削除しますか？（元に戻せません）')) return;
+            if (!(await showConfirm('写真ゴミ箱内の ' + photoTrashEntries.length + '枚をすべて完全削除しますか？（元に戻せません）', { danger: true, confirmLabel: 'すべて完全削除する' }))) return;
             try {
                 const res = await fetch('/api/photo-trash/empty', {
                     method: 'POST',
@@ -5004,7 +5089,7 @@
         }
 
         async function unmergeItem(id) {
-            if (!confirm('このまとめ買い出品を解除（バラす）し、内包されている元の個別商品をすべて出品中に戻しますか？\n（※ 元の子商品のIDや写真情報はそのまま復元されます）')) return;
+            if (!(await showConfirm('このまとめ買い出品を解除（バラす）し、内包されている元の個別商品をすべて出品中に戻しますか？\n（※ 元の子商品のIDや写真情報はそのまま復元されます）', { confirmLabel: '解除する' }))) return;
 
             try {
                 const res = await fetch('/api/items/' + id + '/unmerge', {
@@ -5358,7 +5443,7 @@
             const photo = (item && item.photos) ? item.photos[photoIdx] : null;
             const md5Hash = photo ? (photo.md5Hash || '') : '';
             if (!photo && photoIdx < 0) return;
-            if (!confirm('この写真を商品から削除しますか？')) return;
+            if (!(await showConfirm('この写真を商品から削除しますか？', { danger: true, confirmLabel: '削除する' }))) return;
             try {
                 const payload = {
                     md5Hash: md5Hash,
@@ -5450,7 +5535,7 @@
         }
 
         async function deleteItem(id) {
-            if (!confirm('商品ID #' + id + ' をゴミ箱へ移動しますか？（30日間保管され、ゴミ箱タブから復元できます）')) return;
+            if (!(await showConfirm('商品ID #' + id + ' をゴミ箱へ移動しますか？（30日間保管され、ゴミ箱タブから復元できます）', { confirmLabel: 'ゴミ箱へ移動する' }))) return;
 
             try {
                 const res = await fetch('/api/items/' + id, {
@@ -5498,7 +5583,7 @@
         }
 
         async function permanentDeleteItem(id) {
-            if (!confirm('商品ID #' + id + ' を完全に削除しますか？\n写真ファイル・同期データを含め元に戻せなくなります。')) return;
+            if (!(await showConfirm('商品ID #' + id + ' を完全に削除しますか？\n写真ファイル・同期データを含め元に戻せなくなります。', { danger: true, confirmLabel: '完全に削除する' }))) return;
 
             try {
                 const res = await fetch('/api/items/' + id + '/permanent', {
@@ -5528,7 +5613,7 @@
                 showToast('ゴミ箱は空です');
                 return;
             }
-            if (!confirm('ゴミ箱内のすべての商品を完全に削除しますか？\nこの操作は取り消せません。')) return;
+            if (!(await showConfirm('ゴミ箱内のすべての商品を完全に削除しますか？\nこの操作は取り消せません。', { danger: true, confirmLabel: '完全に削除する' }))) return;
 
             try {
                 const res = await fetch('/api/trash/empty', {
@@ -5775,7 +5860,7 @@
         }
 
         async function executeCleanup() {
-            if (!confirm('売却から30日以上経過した写真ファイルをPCから削除します。実行してもよろしいですか？')) return;
+            if (!(await showConfirm('売却から30日以上経過した写真ファイルをPCから削除します。実行してもよろしいですか？', { danger: true, confirmLabel: '実行する' }))) return;
 
             const executeBtn = document.getElementById('cleanup-execute-btn');
             executeBtn.disabled = true;
