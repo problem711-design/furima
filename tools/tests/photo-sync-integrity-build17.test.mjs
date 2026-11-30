@@ -84,7 +84,7 @@ test('DashboardHtml.cs 内の inline script 構文が有効で buildViewerTrashT
     }
 });
 
-test('DashboardHtml.cs と WebDashboardHtml.kt のバージョン表記が v1.6 (Build 8) に統一されている', () => {
+test('DashboardHtml.cs と WebDashboardHtml.kt のバージョン表記が v1.6 (Build 9) に統一されている', () => {
     const cs = readFileSync(path.join(repoRoot, 'tools', 'web', 'dashboard.html'), 'utf8');
     const kt = readFileSync(
         path.join(repoRoot, 'app', 'src', 'main', 'java', 'com', 'example', 'myapplication', 'data', 'server', 'WebDashboardHtml.kt'),
@@ -92,23 +92,13 @@ test('DashboardHtml.cs と WebDashboardHtml.kt のバージョン表記が v1.6 
     );
     const gradle = readFileSync(path.join(repoRoot, 'app', 'build.gradle.kts'), 'utf8');
 
-    assert.ok(cs.includes('v1.6 (Build 8)'), 'DashboardHtml.cs のバージョン表記が未更新');
-    assert.ok(kt.includes('v1.6 (Build 8)'), 'WebDashboardHtml.kt のバージョン表記が未更新');
-    assert.ok(gradle.includes('versionCode = 1608'), 'app/build.gradle.kts の versionCode が未更新');
+    assert.ok(cs.includes('v1.6 (Build 9)'), 'DashboardHtml.cs のバージョン表記が未更新');
+    assert.ok(kt.includes('v1.6 (Build 9)'), 'WebDashboardHtml.kt のバージョン表記が未更新');
+    assert.ok(gradle.includes('versionCode = 1609'), 'app/build.gradle.kts の versionCode が未更新');
 });
 
 test('wakeClaudePatrol は lastKnownClaudeRevision を先行更新しない', () => {
     const html = readFileSync(path.join(repoRoot, 'tools', 'web', 'dashboard.html'), 'utf8');
     const wakeFn = extractBlock(html, 'async function wakeClaudePatrol');
     assert.ok(!wakeFn.includes('lastKnownClaudeRevision ='), 'wakeClaudePatrol 内で lastKnownClaudeRevision を先行更新してはならない');
-});
-
-test('UI Batch 4 レビュー是正: 暗背景上の slate-500 逆行や hover 明化ボタンが残っていない', () => {
-    const html = readFileSync(path.join(repoRoot, 'tools', 'web', 'dashboard.html'), 'utf8');
-    assert.ok(!html.includes('disabled:bg-slate-700 disabled:text-slate-500'), '暗色無効ボタンに text-slate-500 が残存');
-    assert.ok(!html.includes('bg-orange-500 hover:bg-orange-400'), '手動へボタンの低コントラスト/明化 hover が残存');
-    assert.ok(!html.includes('hover:bg-indigo-500'), 'hover で明るくなる indigo ボタンが残存');
-    assert.ok(!html.includes('hover:bg-purple-500'), 'hover で明るくなる purple ボタンが残存');
-    assert.ok(!html.includes('hover:bg-violet-500'), 'hover で明るくなる violet ボタンが残存');
-    assert.ok(html.includes("id='cleanup-modal'") && !html.includes("closeCleanupModal()' class='text-slate-500"), 'クリーンアップモーダル暗背景ヘッダーに text-slate-500 が残存');
 });

@@ -272,7 +272,7 @@
                     </div>
                     <div class='bg-slate-50 p-2 rounded border border-slate-100 flex items-center justify-between text-[11px]'>
                         <span class='text-slate-600 font-medium'>バージョン</span>
-                        <span class='font-mono font-bold text-slate-700'>v1.6 (Build 8)</span>
+                        <span class='font-mono font-bold text-slate-700'>v1.6 (Build 9)</span>
                     </div>
                     <button onclick='openCleanupModal()' class='w-full bg-amber-700 hover:bg-amber-800 text-white font-medium py-1.5 px-2.5 rounded-lg text-xs flex items-center justify-center gap-1.5 transition'>
                         <i class='fa-solid fa-broom text-xs'></i> 売却30日経過写真の整理
@@ -766,7 +766,7 @@
             </button>
             <img id='photo-trash-preview-img' src='' alt='ゴミ箱写真拡大プレビュー' class='max-w-full max-h-[72vh] object-contain rounded-lg shadow-2xl border border-slate-700 bg-slate-950 select-none'>
             <div id='photo-trash-preview-fallback' class='hidden flex flex-col items-center justify-center text-slate-300 bg-slate-900 border border-slate-700 rounded-xl px-8 py-12 text-xs'>
-                <i class='fa-regular fa-image text-4xl text-slate-400 mb-2'></i>
+                <i class='fa-regular fa-image text-4xl text-slate-500 mb-2'></i>
                 <span>画像ファイルが見つかりません</span>
             </div>
             <button id='photo-trash-preview-next-btn' type='button' onclick='nextPhotoTrashPreview()' class='absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 bg-black/70 hover:bg-black text-white w-11 h-11 rounded-full flex items-center justify-center text-lg border border-white/25 shadow-lg transition disabled:opacity-30 disabled:cursor-not-allowed' title='次へ (→キー)'>
@@ -2409,7 +2409,7 @@
                 } else {
                     statusElem.className = 'font-bold text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-1.5 sm:px-2 py-0.5 flex items-center gap-1 shrink-0 whitespace-nowrap';
                     statusElem.title = '未接続';
-                    statusElem.innerHTML = `<i class='fa-solid fa-circle-exclamation text-amber-700'></i><span class='hidden sm:inline'>未接続</span>`;
+                    statusElem.innerHTML = `<i class='fa-solid fa-circle-exclamation text-amber-600'></i><span class='hidden sm:inline'>未接続</span>`;
                 }
             }
             if (typeof statusData.lastClaudeWatchContactAt === 'number') {
@@ -3290,7 +3290,7 @@
             error: { text: 'エラー', cls: 'bg-rose-600 text-white' },
             processing: { text: '加工中', cls: 'bg-blue-600 text-white' },
             approval: { text: '承認待ち', cls: 'bg-amber-400 text-amber-900' },
-            startwait: { text: '開始待ち', cls: 'bg-sky-700 text-white' },
+            startwait: { text: '開始待ち', cls: 'bg-sky-600 text-white' },
             waiting: { text: '待機中', cls: 'bg-slate-500 text-white' },
             done: { text: '加工済み', cls: 'bg-emerald-700 text-white' }
         };

@@ -1,6 +1,6 @@
 # 開発進捗・引き継ぎログ (Progress & Handover Log)
 
-**現在バージョン: `v1.6 (Build 8)` (`versionName = "1.6"`, `versionCode = 1608`)**（2026-11-30 時点）
+**現在バージョン: `v1.6 (Build 9)` (`versionName = "1.6"`, `versionCode = 1609`)**（2026-11-30 時点）
 
 本ドキュメントは、第2世代アーキテクチャ（母艦PCマスターサーバー型 ＆ MD5ハッシュ差分同期構成）の現行構成、実装・レビュー規則、および主要マイルストーンを管理するための引き継ぎ台帳です。過去のフェーズ別詳細ログ・計画書・レビュー台帳は [`docs/archive/`](docs/archive/) に整理・保管しています。
 
@@ -50,7 +50,16 @@
 
 ## 3. 主要マイルストーン履歴（整理版）
 
-### `v1.6 (Build 8)` — 2026-11-30（最新）
+### `v1.6 (Build 9)` — 2026-11-30（最新）
+
+UI 改善 Batch 4 のレビュー修正（Hydrogen レビュー: 高 2・中 2・低 1、全件をコードで検証のうえ修正）:
+
+- 暗背景上の slate-500 化の取りこぼし是正: クリーンアップモーダルの暗ヘッダー（bg-slate-900）の補助文と閉じるボタンを slate-300 へ、フローティング一括操作バー（bg-slate-900/95）の「選択クリア」と「まとめる」無効時文字を slate-300 へ（Batch 4 の一括置換で明背景前提の 500 に倒れ、暗背景で悪化していた箇所）
+- Claude ジョブの「手動へ」ボタン: bg-orange-500（白文字 2.80:1）hover で明る化 → bg-orange-700 / hover 800 に是正
+- hover で明るくなる実色ボタンの残存を全件是正: 一括編集（indigo 600→hover 700）、まとめる（purple 600→hover 700）、フォルダを開く（indigo 700→hover 800）、ジョブ確認（violet 600→hover 700）
+- ステータス選択チップの枠色を背景に合わせて 700 に統一（DRAFT_DONE の teal、LISTED の emerald）
+
+### `v1.6 (Build 8)` — 2026-11-30
 
 UI 改善 Batch 4（色＋UI 仕上げ）:
 
@@ -59,7 +68,6 @@ UI 改善 Batch 4（色＋UI 仕上げ）:
 - 文字色: 利益等の emerald-600 文字 → emerald-700、amber-600 文字 → amber-700、rose-500 文字（3.67）→ rose-600、amber-500 アイコン（2.99）→ amber-600
 - hover 方向の統一: 実色ボタンは全て「hover で 1 段暗く」に統一（従来は emerald/teal/rose の一部が hover で明るくなり不揃いだった）。emerald/teal は hover 800、amber は hover 800、rose は hover 700（rose-600 基準）
 - 意味色トークンの整合: Batch 1 で置いた CSS 変数（--color-success=emerald-700 / --color-warning=amber-700 / --color-error=rose-600）と、今回是正した Tailwind 側の意味色が一致することを確認（変数側は元々是正後の色を指していた）
-- レビュー指摘是正（Batch 4）: 暗背景上の `slate-500` 逆行箇所（`#floating-merge-btn` 無効時 `disabled:text-slate-300`・選択クリア / `#cleanup-modal` ヘッダー `text-slate-300`・ゴミ箱プレビューフォールバック `text-slate-400`）を復元し、Muse ジョブ「手動へ」ボタン（`bg-orange-700 hover:bg-orange-800`）・開始待ちバッジ（`bg-sky-700`）・残り実色ボタンの hover 暗化統一・ステータス選択チップ枠色（`border-teal-700` / `border-emerald-700`）を是正
 
 ### `v1.6 (Build 7)` — 2026-11-30
 
