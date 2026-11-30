@@ -28,6 +28,18 @@
         .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
         .custom-scroll::-webkit-scrollbar-track { background: #f1f5f9; }
         .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+        @keyframes modal-fade-in { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes modal-pop-in { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: scale(1); } }
+        [role='dialog'] { animation: modal-fade-in 150ms ease-out; }
+        [role='dialog'].items-center > div:first-child { animation: modal-pop-in 180ms ease-out; }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+                scroll-behavior: auto !important;
+            }
+        }
         body { font-variant-numeric: tabular-nums; }
         .fixed.inset-0 .overflow-y-auto, .fixed.inset-0 .overflow-auto { overscroll-behavior: contain; }
     </style>
@@ -272,7 +284,7 @@
                     </div>
                     <div class='bg-slate-50 p-2 rounded border border-slate-100 flex items-center justify-between text-[11px]'>
                         <span class='text-slate-600 font-medium'>バージョン</span>
-                        <span class='font-mono font-bold text-slate-700'>v1.6 (Build 9)</span>
+                        <span class='font-mono font-bold text-slate-700'>v1.6 (Build 10)</span>
                     </div>
                     <button onclick='openCleanupModal()' class='w-full bg-amber-700 hover:bg-amber-800 text-white font-medium py-1.5 px-2.5 rounded-lg text-xs flex items-center justify-center gap-1.5 transition'>
                         <i class='fa-solid fa-broom text-xs'></i> 売却30日経過写真の整理
@@ -1389,9 +1401,11 @@
             const msgEl = document.getElementById('toast-msg');
             if (msgEl) msgEl.innerText = msg;
             clearTimeout(toast._hideTimer);
+            if (toast.style) toast.style.transitionDuration = '';
             toast.classList.remove('translate-y-20', 'opacity-0');
             toast.classList.add('translate-y-0', 'opacity-100');
             toast._hideTimer = setTimeout(() => {
+                if (toast.style) toast.style.transitionDuration = '150ms';
                 toast.classList.remove('translate-y-0', 'opacity-100');
                 toast.classList.add('translate-y-20', 'opacity-0');
             }, 2500);
