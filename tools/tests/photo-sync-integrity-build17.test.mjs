@@ -102,3 +102,13 @@ test('wakeClaudePatrol は lastKnownClaudeRevision を先行更新しない', ()
     const wakeFn = extractBlock(html, 'async function wakeClaudePatrol');
     assert.ok(!wakeFn.includes('lastKnownClaudeRevision ='), 'wakeClaudePatrol 内で lastKnownClaudeRevision を先行更新してはならない');
 });
+
+test('UI Batch 4 レビュー是正: 暗背景上の slate-500 逆行や hover 明化ボタンが残っていない', () => {
+    const html = readFileSync(path.join(repoRoot, 'tools', 'web', 'dashboard.html'), 'utf8');
+    assert.ok(!html.includes('disabled:bg-slate-700 disabled:text-slate-500'), '暗色無効ボタンに text-slate-500 が残存');
+    assert.ok(!html.includes('bg-orange-500 hover:bg-orange-400'), '手動へボタンの低コントラスト/明化 hover が残存');
+    assert.ok(!html.includes('hover:bg-indigo-500'), 'hover で明るくなる indigo ボタンが残存');
+    assert.ok(!html.includes('hover:bg-purple-500'), 'hover で明るくなる purple ボタンが残存');
+    assert.ok(!html.includes('hover:bg-violet-500'), 'hover で明るくなる violet ボタンが残存');
+    assert.ok(html.includes("id='cleanup-modal'") && !html.includes("closeCleanupModal()' class='text-slate-500"), 'クリーンアップモーダル暗背景ヘッダーに text-slate-500 が残存');
+});

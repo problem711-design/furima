@@ -59,6 +59,7 @@ UI 改善 Batch 4（色＋UI 仕上げ）:
 - 文字色: 利益等の emerald-600 文字 → emerald-700、amber-600 文字 → amber-700、rose-500 文字（3.67）→ rose-600、amber-500 アイコン（2.99）→ amber-600
 - hover 方向の統一: 実色ボタンは全て「hover で 1 段暗く」に統一（従来は emerald/teal/rose の一部が hover で明るくなり不揃いだった）。emerald/teal は hover 800、amber は hover 800、rose は hover 700（rose-600 基準）
 - 意味色トークンの整合: Batch 1 で置いた CSS 変数（--color-success=emerald-700 / --color-warning=amber-700 / --color-error=rose-600）と、今回是正した Tailwind 側の意味色が一致することを確認（変数側は元々是正後の色を指していた）
+- レビュー指摘是正（Batch 4）: 暗背景上の `slate-500` 逆行箇所（`#floating-merge-btn` 無効時 `disabled:text-slate-300`・選択クリア / `#cleanup-modal` ヘッダー `text-slate-300`・ゴミ箱プレビューフォールバック `text-slate-400`）を復元し、Muse ジョブ「手動へ」ボタン（`bg-orange-700 hover:bg-orange-800`）・開始待ちバッジ（`bg-sky-700`）・残り実色ボタンの hover 暗化統一・ステータス選択チップ枠色（`border-teal-700` / `border-emerald-700`）を是正
 
 ### `v1.6 (Build 7)` — 2026-11-30
 

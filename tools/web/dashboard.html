@@ -290,13 +290,13 @@
     <div id='merge-floating-bar' class='fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-slate-900/95 text-white px-4 py-2.5 rounded-full shadow-2xl flex flex-wrap items-center justify-center gap-2 border border-slate-700 hidden max-w-[95vw]'>
         <span class='text-xs font-bold text-indigo-300 px-1'><span id='selected-count'>0</span>件選択中</span>
         <div id='floating-actions-active' class='flex items-center gap-2'>
-            <button onclick='openBatchEditModal()' class='bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-3 py-1.5 rounded-full shadow transition flex items-center gap-1'>
+            <button onclick='openBatchEditModal()' class='bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3 py-1.5 rounded-full shadow transition flex items-center gap-1'>
                 <i class='fa-solid fa-pen-to-square'></i> 一括編集
             </button>
             <button onclick='batchTrashSelected()' class='bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-3 py-1.5 rounded-full shadow transition flex items-center gap-1'>
                 <i class='fa-solid fa-trash'></i> ゴミ箱へ
             </button>
-            <button id='floating-merge-btn' onclick='openMergeModal()' class='bg-purple-600 hover:bg-purple-500 disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-xs font-bold px-3 py-1.5 rounded-full shadow transition flex items-center gap-1'>
+            <button id='floating-merge-btn' onclick='openMergeModal()' class='bg-purple-600 hover:bg-purple-700 disabled:bg-slate-700 disabled:text-slate-300 disabled:cursor-not-allowed text-white text-xs font-bold px-3 py-1.5 rounded-full shadow transition flex items-center gap-1'>
                 <i class='fa-solid fa-gift'></i> まとめる
             </button>
         </div>
@@ -308,7 +308,7 @@
                 <i class='fa-solid fa-ban'></i> 一括完全削除
             </button>
         </div>
-        <button onclick='clearSelection()' class='text-slate-500 hover:text-white text-xs font-bold px-2 py-1'>選択クリア</button>
+        <button onclick='clearSelection()' class='text-slate-300 hover:text-white text-xs font-bold px-2 py-1'>選択クリア</button>
     </div>
 
     <!-- 一括編集モーダル (部分更新＋サンプルプレビュー) -->
@@ -467,7 +467,7 @@
                     <button id='viewer-scan-folder-btn' type='button' class='bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold px-2.5 py-1.5 rounded-lg border border-emerald-400/60 transition flex items-center gap-1.5' title='フォルダに直接追加された新規画像を取り込み'>
                         <i class='fa-solid fa-rotate'></i> フォルダ取込
                     </button>
-                    <button id='viewer-open-folder-btn' class='bg-indigo-700 hover:bg-indigo-600 text-white text-xs font-bold px-2.5 py-1.5 rounded-lg border border-indigo-500/60 transition flex items-center gap-1.5'>
+                    <button id='viewer-open-folder-btn' class='bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold px-2.5 py-1.5 rounded-lg border border-indigo-500/60 transition flex items-center gap-1.5'>
                         <i class='fa-regular fa-folder-open text-amber-300'></i> PCフォルダで開く
                     </button>
                     <button aria-label='閉じる' onclick='closePhotoViewer()' class='text-indigo-200 hover:text-white text-lg font-bold p-1 transition'><i class='fa-solid fa-xmark'></i></button>
@@ -766,7 +766,7 @@
             </button>
             <img id='photo-trash-preview-img' src='' alt='ゴミ箱写真拡大プレビュー' class='max-w-full max-h-[72vh] object-contain rounded-lg shadow-2xl border border-slate-700 bg-slate-950 select-none'>
             <div id='photo-trash-preview-fallback' class='hidden flex flex-col items-center justify-center text-slate-300 bg-slate-900 border border-slate-700 rounded-xl px-8 py-12 text-xs'>
-                <i class='fa-regular fa-image text-4xl text-slate-500 mb-2'></i>
+                <i class='fa-regular fa-image text-4xl text-slate-400 mb-2'></i>
                 <span>画像ファイルが見つかりません</span>
             </div>
             <button id='photo-trash-preview-next-btn' type='button' onclick='nextPhotoTrashPreview()' class='absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 bg-black/70 hover:bg-black text-white w-11 h-11 rounded-full flex items-center justify-center text-lg border border-white/25 shadow-lg transition disabled:opacity-30 disabled:cursor-not-allowed' title='次へ (→キー)'>
@@ -840,10 +840,10 @@
                     <i class='fa-solid fa-broom text-amber-400 text-lg'></i>
                     <div>
                         <h3 class='font-bold text-sm tracking-tight'>売却30日経過写真のクリーンアップ</h3>
-                        <p class='text-[11px] text-slate-500'>売却成立から30日以上経過した商品の写真ファイルを安全に一括削除します</p>
+                        <p class='text-[11px] text-slate-300'>売却成立から30日以上経過した商品の写真ファイルを安全に一括削除します</p>
                     </div>
                 </div>
-                <button aria-label='閉じる' onclick='closeCleanupModal()' class='text-slate-500 hover:text-white text-lg font-bold p-1 transition'><i class='fa-solid fa-xmark'></i></button>
+                <button aria-label='閉じる' onclick='closeCleanupModal()' class='text-slate-300 hover:text-white text-lg font-bold p-1 transition'><i class='fa-solid fa-xmark'></i></button>
             </div>
             <div class='p-5 flex-1 overflow-y-auto custom-scroll space-y-4'>
                 <div id='cleanup-summary-card' class='bg-amber-50 border border-amber-200 rounded-lg p-3 flex items-center justify-between'>
@@ -2409,7 +2409,7 @@
                 } else {
                     statusElem.className = 'font-bold text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-1.5 sm:px-2 py-0.5 flex items-center gap-1 shrink-0 whitespace-nowrap';
                     statusElem.title = '未接続';
-                    statusElem.innerHTML = `<i class='fa-solid fa-circle-exclamation text-amber-600'></i><span class='hidden sm:inline'>未接続</span>`;
+                    statusElem.innerHTML = `<i class='fa-solid fa-circle-exclamation text-amber-700'></i><span class='hidden sm:inline'>未接続</span>`;
                 }
             }
             if (typeof statusData.lastClaudeWatchContactAt === 'number') {
@@ -3290,7 +3290,7 @@
             error: { text: 'エラー', cls: 'bg-rose-600 text-white' },
             processing: { text: '加工中', cls: 'bg-blue-600 text-white' },
             approval: { text: '承認待ち', cls: 'bg-amber-400 text-amber-900' },
-            startwait: { text: '開始待ち', cls: 'bg-sky-600 text-white' },
+            startwait: { text: '開始待ち', cls: 'bg-sky-700 text-white' },
             waiting: { text: '待機中', cls: 'bg-slate-500 text-white' },
             done: { text: '加工済み', cls: 'bg-emerald-700 text-white' }
         };
@@ -3972,7 +3972,7 @@
                         ? `<span class='text-[11px] font-bold px-1.5 py-0.5 rounded bg-orange-100 text-orange-800'>手動</span>`
                         : '');
                 const moveBtns = (job.status === 'queued' && job.queue === 'waiting')
-                    ? `<button type='button' onclick='moveClaudeJob("${job.jobId}", "patrol")' class='px-2 py-1 bg-teal-700 hover:bg-teal-800 text-white rounded text-[11px] font-bold transition shrink-0'>巡回へ</button><button type='button' onclick='moveClaudeJob("${job.jobId}", "manual")' class='px-2 py-1 bg-orange-500 hover:bg-orange-400 text-white rounded text-[11px] font-bold transition shrink-0'>手動へ</button>`
+                    ? `<button type='button' onclick='moveClaudeJob("${job.jobId}", "patrol")' class='px-2 py-1 bg-teal-700 hover:bg-teal-800 text-white rounded text-[11px] font-bold transition shrink-0'>巡回へ</button><button type='button' onclick='moveClaudeJob("${job.jobId}", "manual")' class='px-2 py-1 bg-orange-700 hover:bg-orange-800 text-white rounded text-[11px] font-bold transition shrink-0'>手動へ</button>`
                     : (((job.status === 'queued' && job.queue !== 'waiting') || job.status === 'approval_pending')
                         ? `<button type='button' onclick='moveClaudeJob("${job.jobId}", "waiting")' class='px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded text-[11px] font-bold transition shrink-0'>待機へ</button>`
                         : '');
@@ -4005,7 +4005,7 @@
                     </div>
                     ${moveBtns}
                     ${canCancel ? `<button type='button' onclick='cancelClaudeJob("${job.jobId}")' class='px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded text-[11px] font-bold transition shrink-0'>取消</button>` : ''}
-                    ${unacked && !errorJob ? `<button type='button' onclick='ackClaudeJob("${job.jobId}")' class='px-2 py-1 bg-violet-600 hover:bg-violet-500 text-white rounded text-[11px] font-bold transition shrink-0'>確認</button>` : ''}
+                    ${unacked && !errorJob ? `<button type='button' onclick='ackClaudeJob("${job.jobId}")' class='px-2 py-1 bg-violet-600 hover:bg-violet-700 text-white rounded text-[11px] font-bold transition shrink-0'>確認</button>` : ''}
                     ${errorJob ? `<button type='button' onclick='dismissClaudeJobError("${job.jobId}", ${unacked})' class='px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded text-[11px] font-bold transition shrink-0'>エラーを解消</button>` : ''}
                 </div>`;
             }).join('');
@@ -5156,10 +5156,10 @@
                         : (st === 'SHIPPING'
                             ? 'bg-amber-700 text-white border-amber-700 shadow-sm'
                             : (st === 'DRAFT_DONE'
-                                ? 'bg-teal-700 text-white border-teal-600 shadow-sm'
+                                ? 'bg-teal-700 text-white border-teal-700 shadow-sm'
                                 : (st === 'DRAFT'
                                     ? 'bg-slate-500 text-white border-slate-500 shadow-sm'
-                                    : 'bg-emerald-700 text-white border-emerald-600 shadow-sm')));
+                                    : 'bg-emerald-700 text-white border-emerald-700 shadow-sm')));
                     btn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold border transition ' + activeColor;
                 } else {
                     btn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-300 bg-white text-slate-600 hover:bg-slate-100 transition';
