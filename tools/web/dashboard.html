@@ -28,6 +28,8 @@
         .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
         .custom-scroll::-webkit-scrollbar-track { background: #f1f5f9; }
         .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+        body { font-variant-numeric: tabular-nums; }
+        .fixed.inset-0 .overflow-y-auto, .fixed.inset-0 .overflow-auto { overscroll-behavior: contain; }
     </style>
 </head>
 <body class='bg-slate-100 text-slate-800 min-h-screen'>
@@ -51,18 +53,18 @@
 
     <!-- ナビゲーションバー (Yahoo!フリマ出品支援ヘッダー) -->
     <header class='bg-indigo-700 text-white shadow-md sticky top-0 z-30'>
-        <div class='max-w-[1800px] mx-auto px-2 sm:px-4 h-11 flex items-center justify-between gap-1.5 sm:gap-3'>
+        <div class='max-w-[1800px] mx-auto px-2 sm:px-4 h-11 max-[559px]:h-auto max-[559px]:py-1.5 flex items-center justify-between gap-1.5 sm:gap-3 max-[559px]:flex-wrap'>
             <!-- 左側: タイトル & Yahoo!フリマショートカット -->
             <div class='flex items-center gap-1.5 sm:gap-2 shrink-0'>
                 <i class='fa-solid fa-boxes-stacked text-base text-indigo-200'></i>
                 <h1 class='font-black text-xs sm:text-sm tracking-tight whitespace-nowrap'><span class='hidden sm:inline'>フリマ商品</span>PC管理</h1>
                 <button onclick='openYahooSplit()' class='bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold px-2 py-0.5 rounded shadow-sm transition flex items-center gap-1 border border-rose-400/50 whitespace-nowrap shrink-0' title='Yahoo!フリマ出品画面を通常タブで開きます（タブを切り離して Win + ← / → で左右に並べて利用できます）'>
-                    <i class='fa-solid fa-up-right-from-square text-[9px]'></i> <span class='hidden md:inline'>Yahoo!フリマ</span>出品画面<span class='hidden xl:inline'>を開く</span>
+                    <i class='fa-solid fa-up-right-from-square text-[11px]'></i> <span class='hidden md:inline'>Yahoo!フリマ</span>出品画面<span class='hidden xl:inline'>を開く</span>
                 </button>
             </div>
 
             <!-- 中央・右側: ステータスフィルター (広幅: チップ / 狭幅: ドロップダウン) & 検索ボックス -->
-            <div class='flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 justify-end py-0.5'>
+            <div class='flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 justify-end py-0.5 max-[559px]:basis-full'>
                 <div class='hidden xl:flex items-center gap-1 bg-indigo-800/60 p-0.5 rounded-lg shrink-0'>
                     <button onclick='setFilter("ALL")' id='filter-all' class='filter-btn px-2 py-0.5 text-xs font-bold rounded bg-white text-indigo-800 shadow-sm transition'>すべて (<span id='count-all'>0</span>)</button>
                     <button onclick='setFilter("DRAFT")' id='filter-draft' class='filter-btn px-2 py-0.5 text-xs font-medium rounded hover:bg-indigo-600/50 text-indigo-100 transition'>下書き (<span id='count-draft'>0</span>)</button>
@@ -131,11 +133,11 @@
                     </h2>
                     <div class='grid grid-cols-2 gap-2'>
                         <div class='bg-blue-50/70 p-2 rounded border border-blue-100'>
-                            <p class='text-[10px] font-medium text-slate-500'>出品中</p>
+                            <p class='text-[11px] font-medium text-slate-500'>出品中</p>
                             <p id='stat-listed-count' class='text-base font-black text-blue-900'>0品</p>
                         </div>
                         <div class='bg-emerald-50/70 p-2 rounded border border-emerald-100'>
-                            <p class='text-[10px] font-medium text-slate-500'>売却済</p>
+                            <p class='text-[11px] font-medium text-slate-500'>売却済</p>
                             <p id='stat-sold-count' class='text-base font-black text-emerald-900'>0品</p>
                         </div>
                     </div>
@@ -154,17 +156,17 @@
                         </div>
                         <div class='grid grid-cols-2 gap-2 pt-0.5'>
                             <div class='bg-indigo-50/60 p-1.5 rounded border border-indigo-100'>
-                                <p class='text-[9px] text-slate-500 font-medium'>利益率</p>
+                                <p class='text-[11px] text-slate-500 font-medium'>利益率</p>
                                 <p id='stat-profit-margin' class='text-xs font-black text-indigo-700'>0.0%</p>
                             </div>
                             <div class='bg-purple-50/60 p-1.5 rounded border border-purple-100'>
-                                <p class='text-[9px] text-slate-500 font-medium'>平均売価</p>
+                                <p class='text-[11px] text-slate-500 font-medium'>平均売価</p>
                                 <p id='stat-avg-price' class='text-xs font-black text-purple-700'>¥0</p>
                             </div>
                         </div>
 
                         <!-- 経費・手数料内訳サマリー -->
-                        <div class='border-t border-slate-100 pt-1.5 text-[10px] text-slate-500 space-y-1'>
+                        <div class='border-t border-slate-100 pt-1.5 text-[11px] text-slate-500 space-y-1'>
                             <div class='flex justify-between'>
                                 <span>販売手数料合計:</span>
                                 <span id='stat-total-fee' class='font-mono font-bold text-slate-700'>¥0</span>
@@ -207,35 +209,35 @@
                     </h2>
                     <div class='grid grid-cols-2 gap-2'>
                         <button type='button' onclick='openClaudeJobsModal("active")' class='bg-violet-50/70 p-2 rounded border border-violet-100 text-left hover:bg-violet-100/70 transition'>
-                            <p class='text-[10px] font-medium text-slate-500'>加工中</p>
+                            <p class='text-[11px] font-medium text-slate-500'>加工中</p>
                             <p id='claude-col-processing' class='text-base font-black text-violet-900'>0件</p>
                         </button>
                         <button type='button' onclick='openClaudeJobsModal("active")' class='bg-sky-50/70 p-2 rounded border border-sky-100 text-left hover:bg-sky-100/70 transition'>
-                            <p class='text-[10px] font-medium text-slate-500'>開始待ち</p>
+                            <p class='text-[11px] font-medium text-slate-500'>開始待ち</p>
                             <p id='claude-col-startwait' class='text-base font-black text-sky-900'>0件</p>
                         </button>
                         <button type='button' onclick='openClaudeJobsModal("active")' class='bg-amber-50/70 p-2 rounded border border-amber-100 text-left hover:bg-amber-100/70 transition'>
-                            <p class='text-[10px] font-medium text-slate-500'>承認待ち</p>
+                            <p class='text-[11px] font-medium text-slate-500'>承認待ち</p>
                             <p id='claude-col-approval' class='text-base font-black text-amber-900'>0件</p>
                         </button>
                         <button type='button' onclick='openClaudeJobsModal("waiting")' class='bg-slate-50 p-2 rounded border border-slate-100 text-left hover:bg-slate-100 transition'>
-                            <p class='text-[10px] font-medium text-slate-500'>待機中</p>
+                            <p class='text-[11px] font-medium text-slate-500'>待機中</p>
                             <p id='claude-col-waiting' class='text-base font-black text-slate-800'>0件</p>
                         </button>
                         <button type='button' onclick='openClaudeJobsModal("waiting")' class='bg-rose-50/70 p-2 rounded border border-rose-100 text-left hover:bg-rose-100/70 transition'>
-                            <p class='text-[10px] font-medium text-slate-500'>エラー</p>
+                            <p class='text-[11px] font-medium text-slate-500'>エラー</p>
                             <p id='claude-col-error' class='text-base font-black text-rose-900'>0件</p>
                         </button>
                         <button type='button' onclick='openClaudeReferencesModal()' class='bg-teal-50/70 p-2 rounded border border-teal-100 text-left hover:bg-teal-100/70 transition'>
-                            <p class='text-[10px] font-medium text-slate-500'>参考画像</p>
+                            <p class='text-[11px] font-medium text-slate-500'>参考画像</p>
                             <p id='claude-col-references' class='text-base font-black text-teal-900'>0件</p>
                         </button>
                     </div>
-                    <div id='claude-trusted-ip-warning' class='hidden bg-amber-50 border border-amber-200 rounded p-2 text-[10px] text-amber-800 space-y-1'>
+                    <div id='claude-trusted-ip-warning' class='hidden bg-amber-50 border border-amber-200 rounded p-2 text-[11px] text-amber-800 space-y-1'>
                         <p class='font-bold leading-snug'><i class='fa-solid fa-triangle-exclamation text-amber-600 mr-1'></i>許可アドレス未設定のため自動巡回・監視記録が無効です</p>
                         <button type='button' onclick='openSettingsModal()' class='underline font-bold text-amber-900 hover:text-amber-700'>設定画面で登録する</button>
                     </div>
-                    <div id='claude-contact-status' class='bg-slate-50 p-2 rounded border border-slate-100 space-y-1 text-[10px]'>
+                    <div id='claude-contact-status' class='bg-slate-50 p-2 rounded border border-slate-100 space-y-1 text-[11px]'>
                         <div class='flex items-center justify-between gap-2'>
                             <span class='text-slate-500 font-medium'>最終監視</span>
                             <span id='claude-watch-contact-text' class='font-mono font-bold text-slate-700'>未記録</span>
@@ -252,7 +254,7 @@
                         <button type='button' id='claude-wake-btn' onclick='wakeClaudePatrol()' class='w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-1.5 px-2.5 rounded-lg text-xs flex items-center justify-center gap-1.5 border border-slate-200 transition'>
                             <i class='fa-solid fa-bell text-violet-600 text-xs'></i> 巡回を起こし直す
                         </button>
-                        <p class='text-[10px] text-slate-400 text-center'>巡回の合図を出し直します</p>
+                        <p class='text-[11px] text-slate-400 text-center'>巡回の合図を出し直します</p>
                     </div>
                 </div>
 
@@ -270,7 +272,7 @@
                     </div>
                     <div class='bg-slate-50 p-2 rounded border border-slate-100 flex items-center justify-between text-[11px]'>
                         <span class='text-slate-600 font-medium'>バージョン</span>
-                        <span class='font-mono font-bold text-slate-700'>v1.6 (Build 6)</span>
+                        <span class='font-mono font-bold text-slate-700'>v1.6 (Build 7)</span>
                     </div>
                     <button onclick='openCleanupModal()' class='w-full bg-amber-600 hover:bg-amber-700 text-white font-medium py-1.5 px-2.5 rounded-lg text-xs flex items-center justify-center gap-1.5 transition'>
                         <i class='fa-solid fa-broom text-xs'></i> 売却30日経過写真の整理
@@ -360,7 +362,7 @@
                         </select>
                         <input type='number' id='batch-price-value' aria-label='価格の増減値' value='-100' oninput='document.getElementById("batch-enable-price").checked=true; updateBatchEditPreview();' class='p-2 border border-slate-300 rounded bg-white text-xs font-mono' placeholder='例: -100'>
                     </div>
-                    <p class='text-[10px] text-slate-500'>※ 値下げ時は「-100」または「-10」のようにマイナス入力してください（0円未満は0円にクランプ）。</p>
+                    <p class='text-[11px] text-slate-500'>※ 値下げ時は「-100」または「-10」のようにマイナス入力してください（0円未満は0円にクランプ）。</p>
                 </div>
 
                 <!-- サンプルプレビュー -->
@@ -393,10 +395,10 @@
                     <div class='flex justify-between items-center mb-1 gap-2'>
                         <label for='merge-title' class='font-bold text-slate-700'>まとめ商品タイトル (Yahoo!フリマ65文字以内)</label>
                         <div class='flex items-center gap-2'>
-                            <select id='merge-title-tpl-select' aria-label='タイトル用定型文を挿入' onchange='applyTemplateSelect("merge-title", this, true)' class='text-[10px] border border-slate-300 rounded px-1.5 py-0.5 bg-white text-slate-700 max-w-[160px]'>
+                            <select id='merge-title-tpl-select' aria-label='タイトル用定型文を挿入' onchange='applyTemplateSelect("merge-title", this, true)' class='text-[11px] border border-slate-300 rounded px-1.5 py-0.5 bg-white text-slate-700 max-w-[160px]'>
                                 <option value=''>定型文を挿入...</option>
                             </select>
-                            <span id='merge-title-count' class='text-[10px] font-mono text-slate-400'>0/65文字</span>
+                            <span id='merge-title-count' class='text-[11px] font-mono text-slate-400'>0/65文字</span>
                         </div>
                     </div>
                     <input type='text' id='merge-title' oninput='checkTitleLength("merge")' class='w-full p-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-purple-500'>
@@ -436,7 +438,7 @@
                 <div>
                     <div class='flex justify-between items-center mb-1 gap-2'>
                         <label for='merge-description' class='font-bold text-slate-700'>商品説明文</label>
-                        <select id='merge-desc-tpl-select' aria-label='説明文用定型文を挿入' onchange='applyTemplateSelect("merge-description", this, false)' class='text-[10px] border border-slate-300 rounded px-1.5 py-0.5 bg-white text-slate-700 max-w-[180px]'>
+                        <select id='merge-desc-tpl-select' aria-label='説明文用定型文を挿入' onchange='applyTemplateSelect("merge-description", this, false)' class='text-[11px] border border-slate-300 rounded px-1.5 py-0.5 bg-white text-slate-700 max-w-[180px]'>
                             <option value=''>説明定型文を挿入...</option>
                         </select>
                     </div>
@@ -492,14 +494,14 @@
                     <button type='button' onclick='toggleSelectAllViewerPhotos()' class='px-2 py-1 rounded bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-bold transition text-[11px]'>
                         すべて選択/解除
                     </button>
-                    <span class='text-slate-500 hidden sm:inline'>サムネイル右上のチェックボックスで写真のゴミ箱移動・Muse送信ができます</span>
+                    <span class='text-slate-500'>サムネイル右上のチェックボックスで写真のゴミ箱移動・Muse送信ができます</span>
                 </div>
                 <div class='flex flex-wrap items-center gap-2'>
                     <span id='viewer-claude-bundle-note' class='hidden text-[11px] text-amber-700 font-bold'>まとめ商品は個別の子商品から送信してください</span>
                     <div class='relative'>
                         <button type='button' id='viewer-claude-template-btn' onclick='toggleClaudeTemplatePicker()' class='text-xs font-bold border border-violet-300 rounded-lg px-2 py-1.5 bg-white text-slate-700 max-w-[220px] flex items-center gap-1' title='画像加工プロンプトの選択（タイトルを押すと本文を確認できます）'>
                             <span id='viewer-claude-template-label' class='truncate'>プロンプト未登録</span>
-                            <i class='fa-solid fa-chevron-down text-[9px] text-slate-400'></i>
+                            <i class='fa-solid fa-chevron-down text-[11px] text-slate-400'></i>
                         </button>
                         <div id='viewer-claude-picker' class='hidden fixed z-[70] w-[400px] max-w-[92vw] overflow-y-auto bg-white border border-violet-200 rounded-xl shadow-2xl p-2 text-left'></div>
                     </div>
@@ -550,7 +552,7 @@
                 <div id='photo-drop-zone' tabindex='0' role='button' aria-label='写真を追加（ファイル選択）' class='border-2 border-dashed border-indigo-200 hover:border-indigo-400 bg-indigo-50/40 rounded-xl p-3 text-center transition cursor-pointer'>
                     <i class='fa-solid fa-cloud-arrow-up text-indigo-500 text-xl mb-1'></i>
                     <p class='text-xs font-bold text-slate-700'>PCから画像ファイルをドラッグ＆ドロップして写真を追加</p>
-                    <p class='text-[10px] text-slate-400'>JPG, PNG 等の画像ファイルを直接ドロップして本商品に追加できます</p>
+                    <p class='text-[11px] text-slate-400'>JPG, PNG 等の画像ファイルを直接ドロップして本商品に追加できます</p>
                     <input type='file' id='photo-drop-file-input' aria-label='写真ファイルを選択' accept='image/*' multiple class='hidden' onclick='event.stopPropagation()' onchange='handleFileInputChange(event)'>
                 </div>
 
@@ -609,7 +611,7 @@
         </div>
 
         <div class='w-full max-w-6xl mx-auto bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 text-white' onclick='event.stopPropagation()'>
-            <div class='flex items-center justify-between text-[10px] text-slate-400 mb-1.5 px-1'>
+            <div class='flex items-center justify-between text-[11px] text-slate-400 mb-1.5 px-1'>
                 <span>下のサムネイルまたは左右ボタンで写真を切り替えできます</span>
                 <span>キーボード: [←]前へ / [→]次へ / [Esc]閉じる</span>
             </div>
@@ -626,8 +628,8 @@
             </div>
             <div class='px-5 py-2 bg-teal-50/70 border-b border-teal-100 text-[11px] text-slate-600 space-y-1 shrink-0'>
                 <p>追加するには、取り込み箱フォルダへ画像ファイル (jpg / png) を入れてください。この一覧を開くたびに自動で取り込まれます。商品の写真からは、拡大表示の「参考に保存」でも追加できます。画像をクリックすると拡大プレビューを確認できます。</p>
-                <p class='font-mono text-[10px] break-all'>取り込み箱: <span id='claude-references-inbox-path'></span></p>
-                <p class='font-mono text-[10px] break-all'>保存先: <span id='claude-references-store-path'></span></p>
+                <p class='font-mono text-[11px] break-all'>取り込み箱: <span id='claude-references-inbox-path'></span></p>
+                <p class='font-mono text-[11px] break-all'>保存先: <span id='claude-references-store-path'></span></p>
                 <p id='claude-references-unsupported' class='hidden text-rose-600 font-bold'></p>
                 <button type='button' onclick='openClaudeReferenceFolder()' class='px-2 py-1 rounded bg-white border border-teal-300 text-teal-700 font-bold'>取り込み箱フォルダを開く</button>
             </div>
@@ -901,7 +903,7 @@
                         <label class='font-bold text-slate-700 flex items-center gap-1.5'>
                             <i class='fa-solid fa-camera text-emerald-600'></i> 商品写真 (<span id='add-photo-count'>0</span>枚)
                         </label>
-                        <span class='text-[10px] text-slate-400'>※ 登録確定時にアップロードされます</span>
+                        <span class='text-[11px] text-slate-400'>※ 登録確定時にアップロードされます</span>
                     </div>
                     <div id='add-photo-preview-grid' class='flex flex-wrap gap-2 items-center'></div>
                 </div>
@@ -911,10 +913,10 @@
                     <div class='flex justify-between items-center mb-1 gap-2'>
                         <label for='add-title' class='font-bold text-slate-700'>商品タイトル (Yahoo!フリマ65文字以内) <span class='text-rose-500'>*</span></label>
                         <div class='flex items-center gap-2'>
-                            <select id='add-title-tpl-select' aria-label='タイトル用定型文を挿入' onchange='applyTemplateSelect("add-title", this, true)' class='text-[10px] border border-slate-300 rounded px-1.5 py-0.5 bg-white text-slate-700 max-w-[160px]'>
+                            <select id='add-title-tpl-select' aria-label='タイトル用定型文を挿入' onchange='applyTemplateSelect("add-title", this, true)' class='text-[11px] border border-slate-300 rounded px-1.5 py-0.5 bg-white text-slate-700 max-w-[160px]'>
                                 <option value=''>定型文を挿入...</option>
                             </select>
-                            <span id='add-title-count' class='text-[10px] font-mono text-slate-400'>0/65文字</span>
+                            <span id='add-title-count' class='text-[11px] font-mono text-slate-400'>0/65文字</span>
                         </div>
                     </div>
                     <input type='text' id='add-title' oninput='checkTitleLength("add")' class='w-full p-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500' placeholder='例: ヴィンテージ デニムジャケット Mサイズ'>
@@ -923,7 +925,7 @@
                 <div>
                     <div class='flex justify-between items-center mb-1 gap-2'>
                         <label for='add-description' class='font-bold text-slate-700'>商品説明文 (表示・編集領域拡大)</label>
-                        <select id='add-desc-tpl-select' aria-label='説明文用定型文を挿入' onchange='applyTemplateSelect("add-description", this, false)' class='text-[10px] border border-slate-300 rounded px-1.5 py-0.5 bg-white text-slate-700 max-w-[180px]'>
+                        <select id='add-desc-tpl-select' aria-label='説明文用定型文を挿入' onchange='applyTemplateSelect("add-description", this, false)' class='text-[11px] border border-slate-300 rounded px-1.5 py-0.5 bg-white text-slate-700 max-w-[180px]'>
                             <option value=''>説明定型文を挿入...</option>
                         </select>
                     </div>
@@ -959,7 +961,7 @@
                     <div class='flex items-center justify-between gap-2'>
                         <div>
                             <p class='font-bold text-slate-800'>個別費用設定 (カスタマイズ)</p>
-                            <p id='add-default-summary' class='text-[10px] text-slate-500 mt-0.5'>デフォルト設定適用中</p>
+                            <p id='add-default-summary' class='text-[11px] text-slate-500 mt-0.5'>デフォルト設定適用中</p>
                         </div>
                         <label class='inline-flex items-center gap-1.5 cursor-pointer font-bold text-slate-700 shrink-0'>
                             <input type='checkbox' id='add-use-custom' onchange='toggleCustomSettings("add")' class='w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500'>
@@ -969,7 +971,7 @@
 
                     <!-- モール別プリセットチップ -->
                     <div>
-                        <p class='text-[10px] font-bold text-slate-500 mb-1'>出品先プリセット (クリックで費用を一括反映)</p>
+                        <p class='text-[11px] font-bold text-slate-500 mb-1'>出品先プリセット (クリックで費用を一括反映)</p>
                         <div id='add-preset-chips' class='flex flex-wrap gap-1.5'></div>
                     </div>
 
@@ -979,8 +981,8 @@
                             <label for='add-fee-rate' class='block text-[11px] font-bold text-slate-700 mb-1'>販売手数料率 (%)</label>
                             <input type='number' min='0' id='add-fee-rate' value='5' oninput='onCostInput("add")' class='w-full p-1.5 border border-slate-300 rounded-lg text-xs bg-white'>
                             <div class='flex flex-wrap gap-1.5 mt-1.5'>
-                                <button type='button' id='add-fee-chip-5' onclick='setQuickFee("add", 5)' class='px-2 py-0.5 rounded-md text-[10px] font-bold border transition'>5% (PayPay等)</button>
-                                <button type='button' id='add-fee-chip-10' onclick='setQuickFee("add", 10)' class='px-2 py-0.5 rounded-md text-[10px] font-bold border transition'>10% (メルカリ等)</button>
+                                <button type='button' id='add-fee-chip-5' onclick='setQuickFee("add", 5)' class='px-2 py-0.5 rounded-md text-[11px] font-bold border transition'>5% (PayPay等)</button>
+                                <button type='button' id='add-fee-chip-10' onclick='setQuickFee("add", 10)' class='px-2 py-0.5 rounded-md text-[11px] font-bold border transition'>10% (メルカリ等)</button>
                             </div>
                         </div>
 
@@ -989,10 +991,10 @@
                             <label for='add-shipping' class='block text-[11px] font-bold text-slate-700 mb-1'>送料 (円)</label>
                             <input type='number' min='0' id='add-shipping' value='210' oninput='onCostInput("add")' class='w-full p-1.5 border border-slate-300 rounded-lg text-xs bg-white'>
                             <div class='flex flex-wrap gap-1.5 mt-1.5'>
-                                <button type='button' id='add-ship-chip-0' onclick='setQuickShipping("add", 0)' class='px-2 py-0.5 rounded-md text-[10px] font-bold border transition'>0円 (無料)</button>
-                                <button type='button' id='add-ship-chip-210' onclick='setQuickShipping("add", 210)' class='px-2 py-0.5 rounded-md text-[10px] font-bold border transition'>210円 (ネコポス等)</button>
-                                <button type='button' id='add-ship-chip-450' onclick='setQuickShipping("add", 450)' class='px-2 py-0.5 rounded-md text-[10px] font-bold border transition'>450円 (コンパクト)</button>
-                                <button type='button' id='add-ship-chip-750' onclick='setQuickShipping("add", 750)' class='px-2 py-0.5 rounded-md text-[10px] font-bold border transition'>750円 (60サイズ)</button>
+                                <button type='button' id='add-ship-chip-0' onclick='setQuickShipping("add", 0)' class='px-2 py-0.5 rounded-md text-[11px] font-bold border transition'>0円 (無料)</button>
+                                <button type='button' id='add-ship-chip-210' onclick='setQuickShipping("add", 210)' class='px-2 py-0.5 rounded-md text-[11px] font-bold border transition'>210円 (ネコポス等)</button>
+                                <button type='button' id='add-ship-chip-450' onclick='setQuickShipping("add", 450)' class='px-2 py-0.5 rounded-md text-[11px] font-bold border transition'>450円 (コンパクト)</button>
+                                <button type='button' id='add-ship-chip-750' onclick='setQuickShipping("add", 750)' class='px-2 py-0.5 rounded-md text-[11px] font-bold border transition'>750円 (60サイズ)</button>
                             </div>
                         </div>
 
@@ -1001,7 +1003,7 @@
                             <label for='add-expense' class='block text-[11px] font-bold text-slate-700 mb-1'>経費・梱包資材費 (円)</label>
                             <div class='flex items-center gap-2'>
                                 <input type='number' min='0' id='add-expense' value='55' oninput='onCostInput("add")' class='flex-1 p-1.5 border border-slate-300 rounded-lg text-xs bg-white'>
-                                <button type='button' onclick='setQuickExpense("add", 0)' class='px-2.5 py-1.5 rounded-md text-[10px] font-bold border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition'>0円</button>
+                                <button type='button' onclick='setQuickExpense("add", 0)' class='px-2.5 py-1.5 rounded-md text-[11px] font-bold border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition'>0円</button>
                             </div>
                         </div>
                     </div>
@@ -1009,7 +1011,7 @@
                     <!-- リアルタイム利益シミュレーションカード -->
                     <div class='bg-indigo-50 border border-indigo-200 rounded-lg p-2.5 space-y-1'>
                         <p class='text-[11px] font-bold text-indigo-900'>🧮 利益シミュレーション</p>
-                        <p id='add-profit-formula' class='text-[10px] text-indigo-800 font-mono'>売価 ¥0 - 手数料(5%) ¥0 - 送料 ¥210 - 経費 ¥55</p>
+                        <p id='add-profit-formula' class='text-[11px] text-indigo-800 font-mono'>売価 ¥0 - 手数料(5%) ¥0 - 送料 ¥210 - 経費 ¥55</p>
                         <p id='add-profit-value' class='text-sm font-black text-indigo-700'>純利益: ¥0 (0%)</p>
                     </div>
                     <div id='add-validation-banner' class='hidden rounded-lg p-2.5 text-[11px] border space-y-1'></div>
@@ -1053,13 +1055,13 @@
                     <div class='flex justify-between items-center mb-1 gap-2'>
                         <label for='edit-title' class='font-bold text-slate-700'>商品タイトル (Yahoo!フリマ65文字以内) <span class='text-rose-500'>*</span></label>
                         <div class='flex items-center gap-2'>
-                            <button type='button' onclick='copyText(document.getElementById("edit-title").value, "タイトル", this)' class='px-2 py-0.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-[10px] font-bold text-slate-700 flex items-center gap-1 transition'>
+                            <button type='button' onclick='copyText(document.getElementById("edit-title").value, "タイトル", this)' class='px-2 py-0.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-bold text-slate-700 flex items-center gap-1 transition'>
                                 <i class='fa-regular fa-copy text-indigo-600'></i> コピー
                             </button>
-                            <select id='edit-title-tpl-select' aria-label='タイトル用定型文を挿入' onchange='applyTemplateSelect("edit-title", this, true)' class='text-[10px] border border-slate-300 rounded px-1.5 py-0.5 bg-white text-slate-700 max-w-[160px]'>
+                            <select id='edit-title-tpl-select' aria-label='タイトル用定型文を挿入' onchange='applyTemplateSelect("edit-title", this, true)' class='text-[11px] border border-slate-300 rounded px-1.5 py-0.5 bg-white text-slate-700 max-w-[160px]'>
                                 <option value=''>定型文を挿入...</option>
                             </select>
-                            <span id='edit-title-count' class='text-[10px] font-mono text-slate-400'>0/65文字</span>
+                            <span id='edit-title-count' class='text-[11px] font-mono text-slate-400'>0/65文字</span>
                         </div>
                     </div>
                     <input type='text' id='edit-title' oninput='checkTitleLength("edit")' class='w-full p-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500'>
@@ -1069,10 +1071,10 @@
                     <div class='flex justify-between items-center mb-1 gap-2'>
                         <label for='edit-description' class='font-bold text-slate-700'>商品説明文 (表示・編集領域拡大)</label>
                         <div class='flex items-center gap-2'>
-                            <button type='button' onclick='copyText(document.getElementById("edit-description").value, "商品説明", this)' class='px-2 py-0.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-[10px] font-bold text-slate-700 flex items-center gap-1 transition'>
+                            <button type='button' onclick='copyText(document.getElementById("edit-description").value, "商品説明", this)' class='px-2 py-0.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-bold text-slate-700 flex items-center gap-1 transition'>
                                 <i class='fa-regular fa-copy text-indigo-600'></i> コピー
                             </button>
-                            <select id='edit-desc-tpl-select' aria-label='説明文用定型文を挿入' onchange='applyTemplateSelect("edit-description", this, false)' class='text-[10px] border border-slate-300 rounded px-1.5 py-0.5 bg-white text-slate-700 max-w-[180px]'>
+                            <select id='edit-desc-tpl-select' aria-label='説明文用定型文を挿入' onchange='applyTemplateSelect("edit-description", this, false)' class='text-[11px] border border-slate-300 rounded px-1.5 py-0.5 bg-white text-slate-700 max-w-[180px]'>
                                 <option value=''>説明定型文を挿入...</option>
                             </select>
                         </div>
@@ -1109,7 +1111,7 @@
                     <div class='flex items-center justify-between gap-2'>
                         <div>
                             <p class='font-bold text-slate-800'>個別費用設定 (カスタマイズ)</p>
-                            <p id='edit-default-summary' class='text-[10px] text-slate-500 mt-0.5'>デフォルト設定適用中</p>
+                            <p id='edit-default-summary' class='text-[11px] text-slate-500 mt-0.5'>デフォルト設定適用中</p>
                         </div>
                         <label class='inline-flex items-center gap-1.5 cursor-pointer font-bold text-slate-700 shrink-0'>
                             <input type='checkbox' id='edit-use-custom' onchange='toggleCustomSettings("edit")' class='w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500'>
@@ -1119,7 +1121,7 @@
 
                     <!-- モール別プリセットチップ -->
                     <div>
-                        <p class='text-[10px] font-bold text-slate-500 mb-1'>出品先プリセット (クリックで費用を一括反映)</p>
+                        <p class='text-[11px] font-bold text-slate-500 mb-1'>出品先プリセット (クリックで費用を一括反映)</p>
                         <div id='edit-preset-chips' class='flex flex-wrap gap-1.5'></div>
                     </div>
 
@@ -1128,8 +1130,8 @@
                             <label for='edit-fee-rate' class='block text-[11px] font-bold text-slate-700 mb-1'>販売手数料率 (%)</label>
                             <input type='number' min='0' id='edit-fee-rate' value='5' oninput='onCostInput("edit")' class='w-full p-1.5 border border-slate-300 rounded-lg text-xs bg-white'>
                             <div class='flex flex-wrap gap-1.5 mt-1.5'>
-                                <button type='button' id='edit-fee-chip-5' onclick='setQuickFee("edit", 5)' class='px-2 py-0.5 rounded-md text-[10px] font-bold border transition'>5% (PayPay等)</button>
-                                <button type='button' id='edit-fee-chip-10' onclick='setQuickFee("edit", 10)' class='px-2 py-0.5 rounded-md text-[10px] font-bold border transition'>10% (メルカリ等)</button>
+                                <button type='button' id='edit-fee-chip-5' onclick='setQuickFee("edit", 5)' class='px-2 py-0.5 rounded-md text-[11px] font-bold border transition'>5% (PayPay等)</button>
+                                <button type='button' id='edit-fee-chip-10' onclick='setQuickFee("edit", 10)' class='px-2 py-0.5 rounded-md text-[11px] font-bold border transition'>10% (メルカリ等)</button>
                             </div>
                         </div>
 
@@ -1137,10 +1139,10 @@
                             <label for='edit-shipping' class='block text-[11px] font-bold text-slate-700 mb-1'>送料 (円)</label>
                             <input type='number' min='0' id='edit-shipping' value='210' oninput='onCostInput("edit")' class='w-full p-1.5 border border-slate-300 rounded-lg text-xs bg-white'>
                             <div class='flex flex-wrap gap-1.5 mt-1.5'>
-                                <button type='button' id='edit-ship-chip-0' onclick='setQuickShipping("edit", 0)' class='px-2 py-0.5 rounded-md text-[10px] font-bold border transition'>0円 (無料)</button>
-                                <button type='button' id='edit-ship-chip-210' onclick='setQuickShipping("edit", 210)' class='px-2 py-0.5 rounded-md text-[10px] font-bold border transition'>210円 (ネコポス等)</button>
-                                <button type='button' id='edit-ship-chip-450' onclick='setQuickShipping("edit", 450)' class='px-2 py-0.5 rounded-md text-[10px] font-bold border transition'>450円 (コンパクト)</button>
-                                <button type='button' id='edit-ship-chip-750' onclick='setQuickShipping("edit", 750)' class='px-2 py-0.5 rounded-md text-[10px] font-bold border transition'>750円 (60サイズ)</button>
+                                <button type='button' id='edit-ship-chip-0' onclick='setQuickShipping("edit", 0)' class='px-2 py-0.5 rounded-md text-[11px] font-bold border transition'>0円 (無料)</button>
+                                <button type='button' id='edit-ship-chip-210' onclick='setQuickShipping("edit", 210)' class='px-2 py-0.5 rounded-md text-[11px] font-bold border transition'>210円 (ネコポス等)</button>
+                                <button type='button' id='edit-ship-chip-450' onclick='setQuickShipping("edit", 450)' class='px-2 py-0.5 rounded-md text-[11px] font-bold border transition'>450円 (コンパクト)</button>
+                                <button type='button' id='edit-ship-chip-750' onclick='setQuickShipping("edit", 750)' class='px-2 py-0.5 rounded-md text-[11px] font-bold border transition'>750円 (60サイズ)</button>
                             </div>
                         </div>
 
@@ -1148,7 +1150,7 @@
                             <label for='edit-expense' class='block text-[11px] font-bold text-slate-700 mb-1'>経費・梱包資材費 (円)</label>
                             <div class='flex items-center gap-2'>
                                 <input type='number' min='0' id='edit-expense' value='55' oninput='onCostInput("edit")' class='flex-1 p-1.5 border border-slate-300 rounded-lg text-xs bg-white'>
-                                <button type='button' onclick='setQuickExpense("edit", 0)' class='px-2.5 py-1.5 rounded-md text-[10px] font-bold border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition'>0円</button>
+                                <button type='button' onclick='setQuickExpense("edit", 0)' class='px-2.5 py-1.5 rounded-md text-[11px] font-bold border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition'>0円</button>
                             </div>
                         </div>
                     </div>
@@ -1156,7 +1158,7 @@
                     <!-- リアルタイム利益シミュレーションカード -->
                     <div class='bg-indigo-50 border border-indigo-200 rounded-lg p-2.5 space-y-1'>
                         <p class='text-[11px] font-bold text-indigo-900'>🧮 利益シミュレーション</p>
-                        <p id='edit-profit-formula' class='text-[10px] text-indigo-800 font-mono'>売価 ¥0 - 手数料(5%) ¥0 - 送料 ¥210 - 経費 ¥55</p>
+                        <p id='edit-profit-formula' class='text-[11px] text-indigo-800 font-mono'>売価 ¥0 - 手数料(5%) ¥0 - 送料 ¥210 - 経費 ¥55</p>
                         <p id='edit-profit-value' class='text-sm font-black text-indigo-700'>純利益: ¥0 (0%)</p>
                     </div>
                     <div id='edit-validation-banner' class='hidden rounded-lg p-2.5 text-[11px] border space-y-1'></div>
@@ -1186,24 +1188,24 @@
                         <h4 class='font-bold text-slate-800 text-sm flex items-center gap-1.5'>
                             <i class='fa-solid fa-coins text-amber-500'></i> 基本費用・デフォルトプリセット管理
                         </h4>
-                        <span class='text-[10px] text-slate-500'>変更は即時保存・スマホと同期されます</span>
+                        <span class='text-[11px] text-slate-500'>変更は即時保存・スマホと同期されます</span>
                     </div>
                     <div id='settings-presets-list' class='space-y-2'></div>
                     <div class='bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2'>
                         <p id='setting-preset-form-title' class='font-bold text-slate-700 text-[11px]'>＋ 新しいプリセットを追加</p>
                         <input type='hidden' id='setting-preset-edit-id' value=''>
                         <div class='grid grid-cols-1 sm:grid-cols-4 gap-2'>
-                            <div class='sm:col-span-4'><label class='block text-[10px] text-slate-500 mb-0.5' for='setting-preset-name'>プリセット名</label><input type='text' id='setting-preset-name' placeholder='プリセット名 (例: メルカリ大型)' class='w-full p-1.5 border border-slate-300 rounded bg-white'></div>
+                            <div class='sm:col-span-4'><label class='block text-[11px] text-slate-500 mb-0.5' for='setting-preset-name'>プリセット名</label><input type='text' id='setting-preset-name' placeholder='プリセット名 (例: メルカリ大型)' class='w-full p-1.5 border border-slate-300 rounded bg-white'></div>
                             <div>
-                                <label for='setting-preset-fee' class='block text-[10px] text-slate-500 mb-0.5'>手数料 (%)</label>
+                                <label for='setting-preset-fee' class='block text-[11px] text-slate-500 mb-0.5'>手数料 (%)</label>
                                 <input type='number' min='0' id='setting-preset-fee' value='10' class='w-full p-1.5 border border-slate-300 rounded bg-white'>
                             </div>
                             <div>
-                                <label for='setting-preset-ship' class='block text-[10px] text-slate-500 mb-0.5'>送料 (円)</label>
+                                <label for='setting-preset-ship' class='block text-[11px] text-slate-500 mb-0.5'>送料 (円)</label>
                                 <input type='number' min='0' id='setting-preset-ship' value='210' class='w-full p-1.5 border border-slate-300 rounded bg-white'>
                             </div>
                             <div>
-                                <label for='setting-preset-exp' class='block text-[10px] text-slate-500 mb-0.5'>経費 (円)</label>
+                                <label for='setting-preset-exp' class='block text-[11px] text-slate-500 mb-0.5'>経費 (円)</label>
                                 <input type='number' min='0' id='setting-preset-exp' value='55' class='w-full p-1.5 border border-slate-300 rounded bg-white'>
                             </div>
                             <div class='flex items-end gap-1'>
@@ -1613,9 +1615,9 @@
             const len = (input.value || '').length;
             counter.innerText = len + '/65文字';
             if (len > 65) {
-                counter.className = 'text-[10px] font-mono text-rose-600 font-bold';
+                counter.className = 'text-[11px] font-mono text-rose-600 font-bold';
             } else {
-                counter.className = 'text-[10px] font-mono text-slate-400';
+                counter.className = 'text-[11px] font-mono text-slate-400';
             }
             if (prefix === 'add' || prefix === 'edit') updateModalValidation(prefix);
         }
@@ -2044,10 +2046,10 @@
             html += `<div class='flex items-center gap-2'><input type='checkbox' ${customChecked ? 'checked' : ''} onchange='selectClaudeCustomRow()' aria-label='プロンプトを手打ち' class='accent-violet-600 cursor-pointer'><span class='text-xs font-bold text-slate-700'>プロンプトを手打ち</span></div>`;
             if (customChecked) {
                 html += `<div class='mt-1.5'><textarea id='viewer-claude-custom-text' aria-label='加工プロンプト（手打ち）' rows='5' oninput='onViewerClaudeCustomInput()' class='w-full text-xs border border-violet-300 rounded-lg px-2 py-1.5' placeholder='加工プロンプトを入力（4,000 文字まで）'>${escapeHtml(viewerClaudeCustomText)}</textarea>`;
-                html += `<div><span id='viewer-claude-custom-count' class='text-[10px] text-slate-400'>${viewerClaudeCustomText.trim().length} / 4,000 文字</span></div>`;
+                html += `<div><span id='viewer-claude-custom-count' class='text-[11px] text-slate-400'>${viewerClaudeCustomText.trim().length} / 4,000 文字</span></div>`;
                 const hist = claudeFreeTextHistory();
                 if (hist.length > 0) {
-                    html += `<div class='mt-1 flex flex-wrap items-center gap-1'><span class='text-[10px] text-slate-400'>前回の手打ちを再利用:</span>` + hist.map((h, i) => `<button type='button' onclick='reuseClaudeFreeText(${i})' class='text-[10px] px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-600 max-w-[140px] truncate'>${escapeHtml(h.slice(0, 20))}</button>`).join('') + `</div>`;
+                    html += `<div class='mt-1 flex flex-wrap items-center gap-1'><span class='text-[11px] text-slate-400'>前回の手打ちを再利用:</span>` + hist.map((h, i) => `<button type='button' onclick='reuseClaudeFreeText(${i})' class='text-[11px] px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-600 max-w-[140px] truncate'>${escapeHtml(h.slice(0, 20))}</button>`).join('') + `</div>`;
                 }
                 html += `</div>`;
             }
@@ -2157,7 +2159,7 @@
                     return `<div class='flex items-center justify-between gap-2 p-2.5 rounded-lg border ${isDef ? 'bg-indigo-50 border-indigo-400' : 'bg-white border-slate-200'}'>
                         <div class='min-w-0 flex-1'>
                             <div class='flex items-center gap-1.5'>
-                                ${isDef ? `<span class='bg-indigo-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded'>★ デフォルト</span>` : ''}
+                                ${isDef ? `<span class='bg-indigo-600 text-white text-[11px] font-bold px-1.5 py-0.5 rounded'>★ デフォルト</span>` : ''}
                                 <span class='font-bold text-slate-800 truncate'>${escapeHtml(p.name)}</span>
                             </div>
                             <p class='text-[11px] text-slate-500 mt-0.5'>手数料 ${p.feeRatePercent}% / 送料 ¥${p.shippingCost} / 経費 ¥${p.expenseCost}</p>
@@ -3069,11 +3071,11 @@
                             <span class='font-mono text-slate-500'>#${item.id}</span>
                         </label>
                         <div class='flex items-center gap-1'>
-                            ${trashed ? `<span class='bg-rose-100 text-rose-700 text-[10px] px-1.5 py-0.2 rounded-full font-bold'>完全削除まであと ${remainingDays}日</span>` : ''}
-                            ${!trashed && !item.isShared ? `<span class='bg-slate-200 text-slate-700 text-[9px] px-1.5 py-0.2 rounded-full font-bold'>未同期</span>` : ''}
-                            ${isBundle ? `<span class='bg-purple-100 text-purple-800 text-[10px] px-1.5 py-0.2 rounded-full font-bold flex items-center gap-1'><i class='fa-solid fa-gift'></i> まとめ (${item.mergedChildCount || 2}点)</span>` : ''}
-                            ${isMergedChild ? `<span class='bg-purple-50 text-purple-600 text-[10px] px-1.5 py-0.2 rounded-full font-bold'>まとめ内包済</span>` : ''}
-                            ${(!trashed && !isSoldFam && !isMergedChild && itemWarningsCriticalCount > 0) ? `<span class='bg-orange-100 text-orange-800 text-[9px] px-1.5 py-0.2 rounded-full font-bold flex items-center gap-0.5' title='${escapeHtml(itemWarningsTitle)}'><i class='fa-solid fa-triangle-exclamation'></i> 要確認(${itemWarningsCriticalCount})</span>` : ''}
+                            ${trashed ? `<span class='bg-rose-100 text-rose-700 text-[11px] px-1.5 py-0.2 rounded-full font-bold'>完全削除まであと ${remainingDays}日</span>` : ''}
+                            ${!trashed && !item.isShared ? `<span class='bg-slate-200 text-slate-700 text-[11px] px-1.5 py-0.2 rounded-full font-bold'>未同期</span>` : ''}
+                            ${isBundle ? `<span class='bg-purple-100 text-purple-800 text-[11px] px-1.5 py-0.2 rounded-full font-bold flex items-center gap-1'><i class='fa-solid fa-gift'></i> まとめ (${item.mergedChildCount || 2}点)</span>` : ''}
+                            ${isMergedChild ? `<span class='bg-purple-50 text-purple-600 text-[11px] px-1.5 py-0.2 rounded-full font-bold'>まとめ内包済</span>` : ''}
+                            ${(!trashed && !isSoldFam && !isMergedChild && itemWarningsCriticalCount > 0) ? `<span class='bg-orange-100 text-orange-800 text-[11px] px-1.5 py-0.2 rounded-full font-bold flex items-center gap-0.5' title='${escapeHtml(itemWarningsTitle)}'><i class='fa-solid fa-triangle-exclamation'></i> 要確認(${itemWarningsCriticalCount})</span>` : ''}
                         </div>
                     </div>
 
@@ -3089,21 +3091,21 @@
                             }
                             ${!trashed ? claudeItemLabelChip(item) : ''}
                         </div>
-                        ${photos.length > 0 ? `<div class='absolute bottom-1.5 right-1.5 bg-black/60 text-white text-[10px] font-bold px-1.5 py-0.5 rounded flex items-center gap-1'><i class='fa-solid fa-camera'></i> ${photos.length}</div>` : ''}
+                        ${photos.length > 0 ? `<div class='absolute bottom-1.5 right-1.5 bg-black/60 text-white text-[11px] font-bold px-1.5 py-0.5 rounded flex items-center gap-1'><i class='fa-solid fa-camera'></i> ${photos.length}</div>` : ''}
                     </div>
 
                     <div class='p-2.5 flex-1 flex flex-col justify-between space-y-2'>
                         <div>
                             <div class='flex items-center justify-between gap-1'>
                                 <h3 class='font-bold text-xs text-slate-800 line-clamp-1 flex-1' title='${escapeHtml(item.title || '無題')}'>${escapeHtml(item.title || '無題')}</h3>
-                                <span class='text-[9px] font-mono shrink-0 ${titleLen > 65 ? 'text-rose-600 font-bold' : 'text-slate-400'}'>${titleLen}/65字</span>
+                                <span class='text-[11px] font-mono shrink-0 ${titleLen > 65 ? 'text-rose-600 font-bold' : 'text-slate-400'}'>${titleLen}/65字</span>
                             </div>
                             <p class='text-[11px] text-slate-500 line-clamp-2 mt-0.5 leading-tight'>${escapeHtml(item.description || '')}</p>
                         </div>
 
                         ${!trashed ? `
                         <!-- Yahoo!フリマ出品コピペ & 写真ビューアー支援バー -->
-                        <div class='bg-slate-50 border border-slate-100 rounded p-1 flex items-center justify-between gap-1 text-[10px]'>
+                        <div class='bg-slate-50 border border-slate-100 rounded p-1 flex items-center justify-between gap-1 text-[11px]'>
                             <button onclick='copyText(${JSON.stringify(item.title || '')}, "タイトル", this)' class='flex-1 bg-white hover:bg-slate-200 border border-slate-200 text-slate-700 py-0.5 rounded font-bold transition flex items-center justify-center gap-1' title='タイトルをコピー'>
                                 <i class='fa-regular fa-copy text-indigo-600'></i> 題名
                             </button>
@@ -3121,16 +3123,16 @@
                         <div class='border-t border-slate-100 pt-1.5 flex items-center justify-between gap-1'>
                             <div>
                                 <span class='text-base font-black ${isSoldFam ? 'text-rose-600' : 'text-indigo-600'}'>¥${displayPrice.toLocaleString()}</span>
-                                ${profitText ? `<span class='text-[10px] font-bold text-emerald-600 block'>${profitText}</span>` : ''}
+                                ${profitText ? `<span class='text-[11px] font-bold text-emerald-600 block'>${profitText}</span>` : ''}
                             </div>
                             <div class='flex gap-1'>
                                 ${trashed ? `
-                                    <button onclick='restoreItem(${item.id})' class='px-2 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded text-[10px] font-bold transition flex items-center gap-1' title='ゴミ箱から復元'><i class='fa-solid fa-rotate-left'></i> 復元</button>
-                                    <button onclick='permanentDeleteItem(${item.id})' class='px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded text-[10px] font-bold transition flex items-center gap-1' title='完全削除'><i class='fa-solid fa-xmark'></i> 完全削除</button>
+                                    <button onclick='restoreItem(${item.id})' class='px-2 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded text-[11px] font-bold transition flex items-center gap-1' title='ゴミ箱から復元'><i class='fa-solid fa-rotate-left'></i> 復元</button>
+                                    <button onclick='permanentDeleteItem(${item.id})' class='px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded text-[11px] font-bold transition flex items-center gap-1' title='完全削除'><i class='fa-solid fa-xmark'></i> 完全削除</button>
                                 ` : `
-                                    ${isBundle ? `<button onclick='unmergeItem(${item.id})' class='px-1.5 py-1 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded text-[10px] font-bold transition flex items-center gap-1' title='まとめ解除 (個別商品に戻す)'><i class='fa-solid fa-box-open'></i> 解除</button>` : ''}
-                                    <button onclick='openEditModal(${item.id})' class='px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[10px] font-bold transition' title='編集'><i class='fa-solid fa-pen'></i></button>
-                                    <button onclick='deleteItem(${item.id})' class='px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded text-[10px] font-bold transition' title='ゴミ箱へ移動'><i class='fa-solid fa-trash'></i></button>
+                                    ${isBundle ? `<button onclick='unmergeItem(${item.id})' class='px-1.5 py-1 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded text-[11px] font-bold transition flex items-center gap-1' title='まとめ解除 (個別商品に戻す)'><i class='fa-solid fa-box-open'></i> 解除</button>` : ''}
+                                    <button onclick='openEditModal(${item.id})' class='px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[11px] font-bold transition' title='編集'><i class='fa-solid fa-pen'></i></button>
+                                    <button onclick='deleteItem(${item.id})' class='px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded text-[11px] font-bold transition' title='ゴミ箱へ移動'><i class='fa-solid fa-trash'></i></button>
                                 `}
                             </div>
                         </div>
@@ -3164,7 +3166,9 @@
             // §94.2-2: 番号チェックは開くたびに既定 ON へ戻す (他商品への引きずり防止)
             resetViewerStampCheck();
 
-            document.getElementById('viewer-title').innerText = '写真ギャラリー: ' + (item.title || '無題');
+            const viewerTitleEl = document.getElementById('viewer-title');
+            viewerTitleEl.innerText = '写真ギャラリー: ' + (item.title || '無題');
+            viewerTitleEl.title = viewerTitleEl.innerText;
             const isBundle = checkIsBundle(item);
             const tabsBar = document.getElementById('viewer-tabs-bar');
 
@@ -3543,11 +3547,11 @@
                 return `<div class='bg-white border border-slate-200 rounded-lg overflow-hidden shadow-sm flex flex-col'>
                     <button type='button' onclick='openClaudeReferencePreview(${idx}, "manage")' class='btn-unstyled w-full relative aspect-square bg-slate-100 flex items-center justify-center p-1 overflow-hidden cursor-pointer shrink-0 group' title='クリックで拡大プレビュー'>
                         <img src='/api/claude/references/${r.md5}/thumb' class='max-w-full max-h-full object-contain group-hover:scale-[1.03] transition'>
-                        <span class='absolute bottom-1 right-1 bg-black/60 text-white text-[9px] px-1.5 py-0.5 rounded opacity-0 group-hover:opacity-100 transition'><i class='fa-solid fa-magnifying-glass-plus'></i></span>
+                        <span class='absolute bottom-1 right-1 bg-black/60 text-white text-[11px] px-1.5 py-0.5 rounded opacity-0 group-hover:opacity-100 transition'><i class='fa-solid fa-magnifying-glass-plus'></i></span>
                     </button>
                     <div class='p-1.5 space-y-1 shrink-0'>
-                        <p class='text-[10px] font-bold text-slate-700 truncate' title='${name}'>${name}</p>
-                        <button type='button' onclick='deleteClaudeReference("${r.md5}")' class='w-full bg-white hover:bg-rose-50 border border-rose-200 text-rose-600 py-1 rounded font-bold text-[10px] transition'>登録を削除</button>
+                        <p class='text-[11px] font-bold text-slate-700 truncate' title='${name}'>${name}</p>
+                        <button type='button' onclick='deleteClaudeReference("${r.md5}")' class='w-full bg-white hover:bg-rose-50 border border-rose-200 text-rose-600 py-1 rounded font-bold text-[11px] transition'>登録を削除</button>
                     </div>
                 </div>`;
             }).join('');
@@ -3723,12 +3727,12 @@
                 return `<div tabindex='0' role='button' onkeydown='if(event.target!==event.currentTarget)return;if(event.key==="Enter"||event.key===" "){event.preventDefault();openClaudeReferencePreview(${idx}, "picker");}' onclick='openClaudeReferencePreview(${idx}, "picker")' class='bg-white border ${selected ? 'border-teal-500 ring-2 ring-teal-300' : 'border-slate-200 hover:border-teal-300'} rounded-lg overflow-hidden shadow-sm text-left flex flex-col cursor-pointer group transition'>
                     <div class='relative aspect-square bg-slate-100 flex items-center justify-center p-1 overflow-hidden shrink-0'>
                         <img src='/api/claude/references/${r.md5}/thumb' class='max-w-full max-h-full object-contain group-hover:scale-[1.03] transition'>
-                        ${selected ? `<span class='absolute top-1 left-1 bg-teal-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded shadow'>選択中</span>` : ''}
-                        <button type='button' onclick='event.stopPropagation(); deleteClaudeReference("${r.md5}")' class='absolute top-1 right-1 bg-white/90 hover:bg-rose-50 border border-rose-200 text-rose-600 w-6 h-6 rounded flex items-center justify-center text-[10px] shadow-sm transition' title='この参考画像の登録を削除'>
+                        ${selected ? `<span class='absolute top-1 left-1 bg-teal-600 text-white text-[11px] font-bold px-1.5 py-0.5 rounded shadow'>選択中</span>` : ''}
+                        <button type='button' onclick='event.stopPropagation(); deleteClaudeReference("${r.md5}")' class='absolute top-1 right-1 bg-white/90 hover:bg-rose-50 border border-rose-200 text-rose-600 w-6 h-6 rounded flex items-center justify-center text-[11px] shadow-sm transition' title='この参考画像の登録を削除'>
                             <i class='fa-solid fa-trash-can'></i>
                         </button>
                     </div>
-                    <p class='p-1.5 text-[10px] font-bold text-slate-700 truncate shrink-0' title='${name}'>${name}</p>
+                    <p class='p-1.5 text-[11px] font-bold text-slate-700 truncate shrink-0' title='${name}'>${name}</p>
                 </div>`;
             }).join('');
         }
@@ -3759,7 +3763,7 @@
             const counterEl = document.getElementById('claude-ref-preview-counter');
             if (counterEl) counterEl.innerText = (claudeRefPreviewIndex + 1) + ' / ' + refs.length;
             const nameEl = document.getElementById('claude-ref-preview-name');
-            if (nameEl) nameEl.innerText = r.displayName || r.fileName || r.md5;
+            if (nameEl) { nameEl.innerText = r.displayName || r.fileName || r.md5; nameEl.title = nameEl.innerText; }
             const imgEl = document.getElementById('claude-ref-preview-img');
             if (imgEl) imgEl.src = '/api/claude/references/' + r.md5;
             const prevBtn = document.getElementById('claude-ref-preview-prev-btn');
@@ -3963,9 +3967,9 @@
                 const info = claudeJobStatusInfo(job.status, job.queue);
                 const created = job.createdAt ? new Date(job.createdAt).toLocaleString('ja-JP') : '';
                 const queueBadge = job.queue === 'patrol'
-                    ? `<span class='text-[10px] font-bold px-1.5 py-0.5 rounded bg-teal-100 text-teal-800'>巡回</span>`
+                    ? `<span class='text-[11px] font-bold px-1.5 py-0.5 rounded bg-teal-100 text-teal-800'>巡回</span>`
                     : (job.queue === 'manual'
-                        ? `<span class='text-[10px] font-bold px-1.5 py-0.5 rounded bg-orange-100 text-orange-800'>手動</span>`
+                        ? `<span class='text-[11px] font-bold px-1.5 py-0.5 rounded bg-orange-100 text-orange-800'>手動</span>`
                         : '');
                 const moveBtns = (job.status === 'queued' && job.queue === 'waiting')
                     ? `<button type='button' onclick='moveClaudeJob("${job.jobId}", "patrol")' class='px-2 py-1 bg-teal-600 hover:bg-teal-500 text-white rounded text-[11px] font-bold transition shrink-0'>巡回へ</button><button type='button' onclick='moveClaudeJob("${job.jobId}", "manual")' class='px-2 py-1 bg-orange-500 hover:bg-orange-400 text-white rounded text-[11px] font-bold transition shrink-0'>手動へ</button>`
@@ -3976,7 +3980,7 @@
                 const isDone = job.status === 'done' || job.status === 'done_with_errors';
                 const unacked = isDone && !job.acknowledged;
                 const ackMark = isDone
-                    ? (job.acknowledged ? `<span class='text-[10px] text-emerald-600 font-bold'>確認済み</span>` : `<span class='text-[10px] text-amber-600 font-bold'>未確認</span>`)
+                    ? (job.acknowledged ? `<span class='text-[11px] text-emerald-600 font-bold'>確認済み</span>` : `<span class='text-[11px] text-amber-600 font-bold'>未確認</span>`)
                     : '';
                 const countsText = isDone
                     ? ` / 成功 ${job.results ? job.results.length : 0}枚・失敗 ${job.errors ? job.errors.length : 0}枚`
@@ -3991,7 +3995,7 @@
                 return `<div class='flex items-center justify-between gap-2 p-2.5 rounded-lg border ${rowCls}'>
                     <div class='min-w-0 flex-1'>
                         <div class='flex items-center gap-2 flex-wrap'>
-                            <span class='text-[10px] font-bold px-1.5 py-0.5 rounded ${info.cls}'>${info.label}</span>
+                            <span class='text-[11px] font-bold px-1.5 py-0.5 rounded ${info.cls}'>${info.label}</span>
                             ${queueBadge}
                             <button type='button' onclick='jumpToClaudeJobItem(${job.itemId || 0}, "${job.itemUuid || ''}")' class='btn-unstyled font-bold text-slate-800 truncate cursor-pointer hover:underline text-left' title='商品カードへ移動'>${escapeHtml(job.itemTitle || '(無題)')}</button>
                             ${ackMark}
@@ -4336,10 +4340,10 @@
                     return `<div class='bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2'>
                         <div class='flex items-center justify-between border-b border-slate-200 pb-1.5'>
                             <h4 class='text-xs font-bold text-slate-700 flex items-center gap-1.5'>
-                                <span class='bg-purple-100 text-purple-800 text-[10px] px-1.5 py-0.5 rounded font-bold'>内訳 ${gIdx + 1}</span>
+                                <span class='bg-purple-100 text-purple-800 text-[11px] px-1.5 py-0.5 rounded font-bold'>内訳 ${gIdx + 1}</span>
                                 <span>${escapeHtml(groupTitle)}</span>
                             </h4>
-                            <span class='text-[10px] text-slate-400 font-mono'>${groupPhotos.length}枚</span>
+                            <span class='text-[11px] text-slate-400 font-mono'>${groupPhotos.length}枚</span>
                         </div>
                         <div class='grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3'>
                             ${groupPhotos.map(itemObj => renderSinglePhotoCard(itemObj.photo, itemObj.index)).join('')}
@@ -4397,16 +4401,16 @@
             return `<div class='bg-white border ${isChecked ? 'border-rose-500 ring-2 ring-rose-300' : 'border-slate-200'} rounded-lg overflow-hidden shadow-sm flex flex-col justify-between transition'>
                 <div class='relative aspect-square bg-slate-100 overflow-hidden cursor-pointer group' onclick='openPhotoLightbox(${index})'>
                     <img src='${escapeHtml(url)}' draggable='true' data-photo-url='${escapeHtml(url)}' ondragstart='handlePhotoDragStart(event, this.dataset.photoUrl)' class='w-full h-full object-cover group-hover:scale-105 transition duration-200'>
-                    <span class='absolute top-1 left-1 bg-black/65 text-white text-[9px] font-mono px-1.5 py-0.5 rounded pointer-events-none'>#${index + 1}</span>
+                    <span class='absolute top-1 left-1 bg-black/65 text-white text-[11px] font-mono px-1.5 py-0.5 rounded pointer-events-none'>#${index + 1}</span>
                     <!-- ギャラリー開時限定チェックボックス (右上配置: サムネイルの左上以外) -->
                     <label onclick='event.stopPropagation()' class='absolute top-1 right-1 z-10 bg-black/75 hover:bg-black/95 p-1 rounded shadow cursor-pointer flex items-center justify-center border border-white/30' title='写真を選択（ゴミ箱移動・Muse送信）'>
                         <input type='checkbox' ${isChecked ? 'checked' : ''} onchange='toggleViewerPhotoSelect(${index}, event)' class='w-4 h-4 accent-rose-500 cursor-pointer'>
                     </label>
-                    ${photoLabel ? `<span class='absolute bottom-1 left-1 ${photoLabel.cls} text-[9px] font-bold px-1.5 py-0.5 rounded pointer-events-none shadow'>${photoLabel.text}</span>` : ''}
-                    ${sendOrder ? `<span class='absolute bottom-1 right-1 bg-indigo-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded pointer-events-none shadow'>送信 ${sendOrder}</span>` : ''}
+                    ${photoLabel ? `<span class='absolute bottom-1 left-1 ${photoLabel.cls} text-[11px] font-bold px-1.5 py-0.5 rounded pointer-events-none shadow'>${photoLabel.text}</span>` : ''}
+                    ${sendOrder ? `<span class='absolute bottom-1 right-1 bg-indigo-600 text-white text-[11px] font-bold px-1.5 py-0.5 rounded pointer-events-none shadow'>送信 ${sendOrder}</span>` : ''}
                 </div>
-                ${fileName ? `<div class='px-1.5 py-0.5 bg-slate-100/90 border-t border-slate-100 text-[9px] font-mono text-slate-600 truncate' title='${escapeHtml(fileName)}'>${escapeHtml(fileName)}</div>` : ''}
-                <div class='p-1.5 bg-slate-50 border-t border-slate-100 flex items-center gap-1 text-[10px]'>
+                ${fileName ? `<div class='px-1.5 py-0.5 bg-slate-100/90 border-t border-slate-100 text-[11px] font-mono text-slate-600 truncate' title='${escapeHtml(fileName)}'>${escapeHtml(fileName)}</div>` : ''}
+                <div class='p-1.5 bg-slate-50 border-t border-slate-100 flex items-center gap-1 text-[11px]'>
                     <button type='button' data-photo-url='${escapeHtml(url)}' onclick='copyPhotoBlob(this.dataset.photoUrl)' class='flex-1 bg-white hover:bg-slate-200 border border-slate-200 text-slate-700 py-1 rounded font-bold transition flex items-center justify-center gap-1' title='クリップボードに画像をコピー'>
                         <i class='fa-regular fa-copy text-indigo-600'></i> 画像コピー
                     </button>
@@ -4446,7 +4450,9 @@
             const childSuffix = photo.childItemTitle ? (' / ' + photo.childItemTitle) : '';
 
             document.getElementById('lightbox-counter').innerText = (lightboxIndex + 1) + ' / ' + lightboxPhotos.length;
-            document.getElementById('lightbox-title').innerText = titlePrefix + childSuffix;
+            const lightboxTitleEl = document.getElementById('lightbox-title');
+            lightboxTitleEl.innerText = titlePrefix + childSuffix;
+            lightboxTitleEl.title = lightboxTitleEl.innerText;
             const fnEl = document.getElementById('lightbox-filename');
             if (fnEl) {
                 const fn = (photo.fileName || '').trim();
@@ -4730,16 +4736,16 @@
                 return `<div data-trash-id='${safeId}' class='bg-white border ${isChecked ? 'border-rose-500 ring-2 ring-rose-300' : 'border-slate-200'} rounded-lg overflow-hidden shadow-sm flex flex-col justify-between'>
                     <div tabindex='0' role='button' onkeydown='if(event.target!==event.currentTarget)return;if(event.key==="Enter"||event.key===" "){event.preventDefault();openPhotoTrashPreview(${idx});}' onclick='openPhotoTrashPreview(${idx})' class='relative aspect-square bg-slate-100 flex items-center justify-center p-1 overflow-hidden cursor-pointer shrink-0 group' title='クリックで拡大プレビュー'>
                         <img src='${e.imageUrl}' onerror='this.classList.add("hidden"); if (this.nextElementSibling) this.nextElementSibling.classList.remove("hidden");' class='max-w-full max-h-full object-contain group-hover:scale-[1.03] transition'>
-                        <div class='hidden flex flex-col items-center justify-center text-slate-400 text-[10px] p-2 text-center'>
+                        <div class='hidden flex flex-col items-center justify-center text-slate-400 text-[11px] p-2 text-center'>
                             <i class='fa-regular fa-image text-xl mb-1'></i>
                             <span>画像ファイルなし</span>
                         </div>
                         <label onclick='event.stopPropagation()' class='absolute top-1 right-1 z-10 bg-black/75 hover:bg-black p-1.5 rounded cursor-pointer flex items-center justify-center border border-white/30' title='この写真を選択'>
                             <input type='checkbox' ${isChecked ? 'checked' : ''} onchange='togglePhotoTrashSelect("${safeId}", event)' class='w-4 h-4 accent-rose-500 cursor-pointer'>
                         </label>
-                        <span class='absolute bottom-1 right-1 bg-black/60 text-white text-[9px] px-1.5 py-0.5 rounded opacity-0 group-hover:opacity-100 transition'><i class='fa-solid fa-magnifying-glass-plus'></i></span>
+                        <span class='absolute bottom-1 right-1 bg-black/60 text-white text-[11px] px-1.5 py-0.5 rounded opacity-0 group-hover:opacity-100 transition'><i class='fa-solid fa-magnifying-glass-plus'></i></span>
                     </div>
-                    <div class='p-2 space-y-1 text-[10px] shrink-0'>
+                    <div class='p-2 space-y-1 text-[11px] shrink-0'>
                         <p class='font-bold text-slate-800 line-clamp-1' title='${safeTitle.replace(/'/g, '&#39;')}'>${safeTitle}${safeChild}</p>
                         <p class='text-slate-600 font-mono truncate' title='${safeFile.replace(/'/g, '&#39;')}'>#${orderNum} ${safeFile}</p>
                         <p class='text-slate-400 font-mono truncate'>${escapeHtml(dt)} ・ ${formatBytesSimple(e.fileSizeBytes)}</p>
@@ -4780,6 +4786,7 @@
             if (titleEl) {
                 const child = e.originalChildItemTitle ? (' / ' + e.originalChildItemTitle) : '';
                 titleEl.innerText = (e.originalItemTitle || '無題') + child;
+                titleEl.title = titleEl.innerText;
             }
             const metaEl = document.getElementById('photo-trash-preview-meta');
             if (metaEl) {
@@ -5199,7 +5206,7 @@
                 const cls = isSelected
                     ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
                     : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100';
-                return `<button type='button' onclick='applyPresetByIndex("${prefix}", ${idx})' class='px-2.5 py-1 rounded-md text-[10px] font-bold border transition ${cls}'>${escapeHtml(p.name)} (${p.feeRatePercent}% / ¥${p.shippingCost})</button>`;
+                return `<button type='button' onclick='applyPresetByIndex("${prefix}", ${idx})' class='px-2.5 py-1 rounded-md text-[11px] font-bold border transition ${cls}'>${escapeHtml(p.name)} (${p.feeRatePercent}% / ¥${p.shippingCost})</button>`;
             }).join('');
         }
 
@@ -5243,8 +5250,8 @@
                 const b = document.getElementById(prefix + '-fee-chip-' + v);
                 if (!b) return;
                 b.className = (feeVal === v)
-                    ? 'px-2 py-0.5 rounded-md text-[10px] font-bold border border-indigo-600 bg-indigo-600 text-white transition'
-                    : 'px-2 py-0.5 rounded-md text-[10px] font-bold border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition';
+                    ? 'px-2 py-0.5 rounded-md text-[11px] font-bold border border-indigo-600 bg-indigo-600 text-white transition'
+                    : 'px-2 py-0.5 rounded-md text-[11px] font-bold border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition';
             });
 
             const shipVal = parseNonNegInt(document.getElementById(prefix + '-shipping').value, -1);
@@ -5252,8 +5259,8 @@
                 const b = document.getElementById(prefix + '-ship-chip-' + v);
                 if (!b) return;
                 b.className = (shipVal === v)
-                    ? 'px-2 py-0.5 rounded-md text-[10px] font-bold border border-indigo-600 bg-indigo-600 text-white transition'
-                    : 'px-2 py-0.5 rounded-md text-[10px] font-bold border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition';
+                    ? 'px-2 py-0.5 rounded-md text-[11px] font-bold border border-indigo-600 bg-indigo-600 text-white transition'
+                    : 'px-2 py-0.5 rounded-md text-[11px] font-bold border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition';
             });
         }
 
@@ -5381,7 +5388,7 @@
 
             const dropZoneHtml = `<div id='edit-photo-drop-zone' tabindex='0' role='button' aria-label='写真を追加（ファイル選択）' onclick='document.getElementById("edit-photo-input").click()' class='w-20 h-20 border-2 border-dashed border-indigo-300 hover:border-indigo-500 bg-indigo-50/50 rounded-lg flex flex-col items-center justify-center text-center transition cursor-pointer shrink-0' title='クリックまたはD&Dで写真追加'>
                 <i class='fa-solid fa-plus text-indigo-600 text-sm mb-0.5'></i>
-                <span class='text-[9px] font-bold text-indigo-800'>写真追加</span>
+                <span class='text-[11px] font-bold text-indigo-800'>写真追加</span>
                 <input type='file' id='edit-photo-input' aria-label='写真ファイルを選択' accept='image/*' multiple class='hidden' onclick='event.stopPropagation()' onchange='handleEditPhotoInputChange(event)'>
             </div>`;
 
@@ -5390,8 +5397,8 @@
                 const hash = p.md5Hash || '';
                 return `<div class='relative w-20 h-20 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 shrink-0 group'>
                     <img src='${escapeHtml(url)}' data-photo-url='${escapeHtml(url)}' tabindex='0' role='button' aria-label='原寸表示' onkeydown='if(event.key==="Enter"||event.key===" "){event.preventDefault();window.open(this.dataset.photoUrl, "_blank");}' onclick='window.open(this.dataset.photoUrl, "_blank")' class='w-full h-full object-cover cursor-pointer' title='クリックで原寸表示'>
-                    <span class='absolute top-1 left-1 bg-black/60 text-white text-[9px] font-mono px-1 rounded'>#${idx + 1}</span>
-                    <button type='button' onclick='deleteEditPhotoByIdx(${item.id}, ${idx})' class='absolute top-1 right-1 w-5 h-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[10px] flex items-center justify-center shadow transition' title='写真を削除'><i class='fa-solid fa-xmark'></i></button>
+                    <span class='absolute top-1 left-1 bg-black/60 text-white text-[11px] font-mono px-1 rounded'>#${idx + 1}</span>
+                    <button type='button' onclick='deleteEditPhotoByIdx(${item.id}, ${idx})' class='absolute top-1 right-1 w-5 h-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[11px] flex items-center justify-center shadow transition' title='写真を削除'><i class='fa-solid fa-xmark'></i></button>
                 </div>`;
             }).join('');
 
@@ -5684,15 +5691,15 @@
 
             const dropZoneHtml = `<div id='add-photo-drop-zone' tabindex='0' role='button' aria-label='写真を追加（ファイル選択）' onclick='document.getElementById("add-photo-input").click()' class='w-20 h-20 border-2 border-dashed border-emerald-300 hover:border-emerald-500 bg-emerald-50/50 rounded-lg flex flex-col items-center justify-center text-center transition cursor-pointer shrink-0' title='クリックまたはD&Dで写真追加'>
                 <i class='fa-solid fa-plus text-emerald-600 text-sm mb-0.5'></i>
-                <span class='text-[9px] font-bold text-emerald-800'>写真追加</span>
+                <span class='text-[11px] font-bold text-emerald-800'>写真追加</span>
                 <input type='file' id='add-photo-input' aria-label='写真ファイルを選択' accept='image/*' multiple class='hidden' onclick='event.stopPropagation()' onchange='handleAddPhotoInputChange(event)'>
             </div>`;
 
             const thumbnailsHtml = pendingAddPhotoFiles.map((entry, idx) => `
                 <div class='relative w-20 h-20 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 shrink-0'>
                     <img src='${entry.previewUrl}' class='w-full h-full object-cover'>
-                    <span class='absolute top-1 left-1 bg-black/60 text-white text-[9px] font-mono px-1 rounded'>#${idx + 1}</span>
-                    <button type='button' onclick='removePendingAddPhoto(${idx})' class='absolute top-1 right-1 w-5 h-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[10px] flex items-center justify-center shadow transition' title='選択から除外'><i class='fa-solid fa-xmark'></i></button>
+                    <span class='absolute top-1 left-1 bg-black/60 text-white text-[11px] font-mono px-1 rounded'>#${idx + 1}</span>
+                    <button type='button' onclick='removePendingAddPhoto(${idx})' class='absolute top-1 right-1 w-5 h-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[11px] flex items-center justify-center shadow transition' title='選択から除外'><i class='fa-solid fa-xmark'></i></button>
                 </div>
             `).join('');
 
@@ -5835,7 +5842,7 @@
                         return `
                         <tr class='hover:bg-amber-50/50 transition'>
                             <td class='p-2 font-bold line-clamp-1 max-w-[200px]' title='${safeTitle.replace(/'/g, '&#39;')}'>${safeTitle}</td>
-                            <td class='p-2'><span class='bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded text-[10px] font-bold'>${safeStatus}</span></td>
+                            <td class='p-2'><span class='bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded text-[11px] font-bold'>${safeStatus}</span></td>
                             <td class='p-2 text-slate-500 font-mono text-[11px]'>${safeSoldAt}</td>
                             <td class='p-2 text-right font-mono font-bold text-amber-800'>${safeSize}</td>
                         </tr>
