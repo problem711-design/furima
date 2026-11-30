@@ -37,6 +37,7 @@
         <i class='fa-solid fa-circle-check text-emerald-400'></i>
         <span id='toast-msg'>コピーしました</span>
     </div>
+    <div id='notify-stack' class='fixed bottom-24 right-5 z-[210] flex flex-col gap-2 w-80 max-w-[calc(100vw-2.5rem)]'></div>
 
     <!-- ナビゲーションバー (Yahoo!フリマ出品支援ヘッダー) -->
     <header class='bg-indigo-700 text-white shadow-md sticky top-0 z-30'>
@@ -99,9 +100,16 @@
                     <!-- JavaScriptで動的生成 -->
                 </div>
 
+                <div id='load-error-panel' class='hidden mb-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg px-4 py-3 flex items-center gap-3' role='alert'>
+                    <i class='fa-solid fa-triangle-exclamation text-sm shrink-0'></i>
+                    <p class='text-xs font-bold flex-1'>商品データの読み込みに失敗しました。サーバーとの接続を確認してください。</p>
+                    <button type='button' onclick='retryLoadItems(this)' class='shrink-0 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition'>再読み込み</button>
+                </div>
+
                 <div id='empty-state' class='hidden text-center py-12 bg-white rounded-lg border border-slate-200'>
                     <i class='fa-solid fa-box-open text-3xl text-slate-300 mb-2'></i>
-                    <p class='text-xs text-slate-500 font-medium'>該当する商品が見つかりません</p>
+                    <p id='empty-state-title' class='text-xs text-slate-500 font-medium'>該当する商品が見つかりません</p>
+                    <p id='empty-state-sub' class='text-[11px] text-slate-400 mt-1'>検索条件や絞り込みを変えてお試しください</p>
                 </div>
             </div>
 
@@ -252,7 +260,7 @@
                     </div>
                     <div class='bg-slate-50 p-2 rounded border border-slate-100 flex items-center justify-between text-[11px]'>
                         <span class='text-slate-600 font-medium'>バージョン</span>
-                        <span class='font-mono font-bold text-slate-700'>v1.6 (Build 4)</span>
+                        <span class='font-mono font-bold text-slate-700'>v1.6 (Build 5)</span>
                     </div>
                     <button onclick='openCleanupModal()' class='w-full bg-amber-600 hover:bg-amber-700 text-white font-medium py-1.5 px-2.5 rounded-lg text-xs flex items-center justify-center gap-1.5 transition'>
                         <i class='fa-solid fa-broom text-xs'></i> 売却30日経過写真の整理
@@ -1377,6 +1385,72 @@
             }, 2500);
         }
 
+        // 画面内通知（Batch 2a）: エラー/完了を右下に積む。ルール: 同一文は重複させず件数表示でまとめ、
+        // 表示は最新3件まで（古いものから消える）、自動消去は8秒、常駐指定（sticky）は手動で閉じるまで残す。
+        function notifyError(message) { showNotify(message, 'error', false); }
+        function notifyInfo(message, sticky) { showNotify(message, 'info', !!sticky); }
+        function showNotify(message, kind, sticky) {
+            const stack = document.getElementById('notify-stack');
+            if (!stack) { showToast(message); return; }
+            const existing = Array.prototype.find.call(stack.children, (el) => el.dataset.key === kind + ':' + message);
+            if (existing) {
+                const count = (parseInt(existing.dataset.count || '1', 10) || 1) + 1;
+                existing.dataset.count = String(count);
+                const badge = existing.querySelector('.notify-count');
+                if (badge) { badge.textContent = '×' + count; badge.classList.remove('hidden'); }
+                if (sticky) {
+                    if (existing._hideTimer) { clearTimeout(existing._hideTimer); existing._hideTimer = null; }
+                    existing._sticky = true;
+                } else if (!existing._sticky && existing._hideTimer) {
+                    clearTimeout(existing._hideTimer);
+                    existing._hideTimer = setTimeout(() => existing.remove(), 8000);
+                }
+                return;
+            }
+            while (stack.children.length >= 3) {
+                const oldest = Array.prototype.find.call(stack.children, (el) => !el._sticky) || stack.firstElementChild;
+                if (!oldest) break;
+                if (oldest._hideTimer) clearTimeout(oldest._hideTimer);
+                oldest.remove();
+            }
+            const el = document.createElement('div');
+            el.dataset.key = kind + ':' + message;
+            el.dataset.message = message;
+            el.dataset.count = '1';
+            el._sticky = !!sticky;
+            el.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+            el.className = (kind === 'error' ? 'bg-rose-600' : 'bg-slate-900') + ' text-white rounded-lg shadow-xl px-4 py-3 text-xs font-bold flex items-start gap-2';
+            const msgSpan = document.createElement('span');
+            msgSpan.className = 'flex-1 whitespace-pre-line';
+            msgSpan.textContent = message;
+            const badge = document.createElement('span');
+            badge.className = 'notify-count hidden shrink-0 bg-white/20 rounded px-1';
+            const closeBtn = document.createElement('button');
+            closeBtn.type = 'button';
+            closeBtn.className = 'btn-unstyled shrink-0 opacity-80 hover:opacity-100';
+            closeBtn.setAttribute('aria-label', '閉じる');
+            closeBtn.innerHTML = "<i class='fa-solid fa-xmark'></i>";
+            closeBtn.addEventListener('click', () => { if (el._hideTimer) clearTimeout(el._hideTimer); el.remove(); });
+            el.appendChild(msgSpan);
+            el.appendChild(badge);
+            el.appendChild(closeBtn);
+            stack.appendChild(el);
+            if (!sticky) {
+                el._hideTimer = setTimeout(() => el.remove(), 8000);
+            }
+        }
+
+        async function retryLoadItems(btn) {
+            if (btn) { btn.disabled = true; btn.textContent = '読み込み中…'; }
+            try { await fetchItemsOnly(); }
+            finally { if (btn) { btn.disabled = false; btn.textContent = '再読み込み'; } }
+        }
+
+        function setLoadErrorVisible(visible) {
+            const panel = document.getElementById('load-error-panel');
+            if (panel) panel.classList.toggle('hidden', !visible);
+        }
+
         function bindSafeBackdropClose(modalId, closeFn) {
             const el = document.getElementById(modalId);
             if (!el || typeof closeFn !== 'function') return;
@@ -1930,7 +2004,7 @@
                     body: JSON.stringify(nextSettings)
                 });
                 if (!res.ok) {
-                    alert('設定の保存に失敗しました (Status: ' + res.status + ')');
+                    notifyError('設定の保存に失敗しました (Status: ' + res.status + ')');
                     return false;
                 }
                 const saved = await res.json();
@@ -1952,7 +2026,7 @@
                 if (toastMsg) showToast(toastMsg);
                 return true;
             } catch (e) {
-                alert('設定保存エラー: ' + e.message);
+                notifyError('設定保存エラー: ' + e.message);
                 return false;
             }
         }
@@ -2095,7 +2169,8 @@
             const ship = parseNonNegInt(document.getElementById('setting-preset-ship').value, 210);
             const exp = parseNonNegInt(document.getElementById('setting-preset-exp').value, 55);
             if (!name) {
-                alert('プリセット名を入力してください');
+                notifyError('プリセット名を入力してください');
+                document.getElementById('setting-preset-name').focus();
                 return;
             }
             const nextPresets = (pcSettings.presets || []).map(p => ({ ...p }));
@@ -2136,7 +2211,7 @@
         async function deletePresetByIndex(idx) {
             const presets = pcSettings.presets || [];
             if (presets.length <= 1) {
-                alert('最低1件のプリセットを残す必要があります');
+                notifyError('最低1件のプリセットを残す必要があります');
                 return;
             }
             const target = presets[idx];
@@ -2196,7 +2271,8 @@
             const name = document.getElementById('tpl-editor-name').value.trim();
             const content = document.getElementById('tpl-editor-content').value;
             if (!name || !content) {
-                alert('表示名と挿入テキストを入力してください');
+                notifyError('表示名と挿入テキストを入力してください');
+                document.getElementById(!name ? 'tpl-editor-name' : 'tpl-editor-content').focus();
                 return;
             }
             const currentList = category === 'title' ? (pcSettings.titleTemplates || []) : (category === 'prompt' ? (pcSettings.promptTemplates || []) : (pcSettings.descriptionTemplates || []));
@@ -2322,8 +2398,9 @@
         async function fetchItemsOnly() {
             try {
                 const res = await fetch('/api/items', { headers: getHeaders() });
-                if (!res.ok) return;
+                if (!res.ok) { setLoadErrorVisible(true); return; }
                 allItems = await res.json();
+                setLoadErrorVisible(false);
                 updateStats();
                 renderItems();
 
@@ -2349,7 +2426,7 @@
                         updateLightboxView();
                     }
                 }
-            } catch (e) {}
+            } catch (e) { setLoadErrorVisible(true); }
         }
 
         async function pollServerRevisions() {
@@ -2414,19 +2491,21 @@
         async function restartPcServer() {
             const btn = document.getElementById('restart-server-btn');
             if (!confirm('母艦サーバーを再起動しますか？\n（再起動するとトンネルURLが新しく再発行されます）')) return;
+            let restartSent = false;
             try {
                 if (btn) btn.disabled = true;
                 showToast('サーバーを再起動しています...');
                 const res = await fetch('/api/server/restart', { method: 'POST', headers: getHeaders() });
                 if (res.ok) {
-                    alert('サーバーの再起動リクエストを送信しました。\n数秒後に画面を再読み込みしてください。');
+                    restartSent = true;
+                    notifyInfo('サーバーの再起動リクエストを送信しました。\n数秒後に画面を再読み込みしてください。', true);
                 } else {
-                    alert('再起動に失敗しました (Status: ' + res.status + ')');
+                    notifyError('再起動に失敗しました (Status: ' + res.status + ')');
                 }
             } catch (e) {
-                alert('再起動エラー: ' + e.message);
+                notifyError('再起動エラー: ' + e.message);
             } finally {
-                if (btn) btn.disabled = false;
+                if (btn && !restartSent) btn.disabled = false;
             }
         }
 
@@ -2630,7 +2709,7 @@
                 await fetchItems();
                 showToast(ids.length + '件をゴミ箱へ移動しました');
             } catch (e) {
-                alert('一括ゴミ箱移動に失敗しました: ' + e.message);
+                notifyError('一括ゴミ箱移動に失敗しました: ' + e.message);
             }
         }
 
@@ -2648,7 +2727,7 @@
                 await fetchItems();
                 showToast(ids.length + '件を復元しました');
             } catch (e) {
-                alert('一括復元に失敗しました: ' + e.message);
+                notifyError('一括復元に失敗しました: ' + e.message);
             }
         }
 
@@ -2667,7 +2746,7 @@
                 await fetchItems();
                 showToast(ids.length + '件を完全削除しました');
             } catch (e) {
-                alert('一括完全削除に失敗しました: ' + e.message);
+                notifyError('一括完全削除に失敗しました: ' + e.message);
             }
         }
 
@@ -2774,7 +2853,7 @@
                 await fetchItems();
                 showToast(ids.length + '件を一括更新しました');
             } catch (e) {
-                alert('一括更新に失敗しました: ' + e.message);
+                notifyError('一括更新に失敗しました: ' + e.message);
             }
         }
 
@@ -2851,6 +2930,21 @@
 
             if (items.length === 0) {
                 grid.innerHTML = '';
+                const emptyTitle = document.getElementById('empty-state-title');
+                const emptySub = document.getElementById('empty-state-sub');
+                if (allItems.length === 0) {
+                    if (emptyTitle) emptyTitle.innerText = '商品がまだ登録されていません';
+                    if (emptySub) emptySub.innerText = 'スマホアプリで商品を登録すると、ここに表示されます';
+                } else if (isTrashView) {
+                    if (emptyTitle) emptyTitle.innerText = 'ゴミ箱は空です';
+                    if (emptySub) emptySub.innerText = 'ゴミ箱に移動した商品はここに表示されます';
+                } else if (allItems.every((item) => isItemTrashed(item))) {
+                    if (emptyTitle) emptyTitle.innerText = '表示できる商品がありません';
+                    if (emptySub) emptySub.innerText = 'すべての商品がゴミ箱に入っています';
+                } else {
+                    if (emptyTitle) emptyTitle.innerText = '該当する商品が見つかりません';
+                    if (emptySub) emptySub.innerText = '検索条件や絞り込みを変えてお試しください';
+                }
                 emptyState.classList.remove('hidden');
                 return;
             }
@@ -4812,12 +4906,12 @@
         async function openMergeModal() {
             await fetchSettings();
             if (selectedItemIds.size < 2) {
-                alert('まとめ出品を作成するには、2点以上の商品を選択してください。');
+                notifyError('まとめ出品を作成するには、2点以上の商品を選択してください。');
                 return;
             }
             const selectedCheck = allItems.filter(i => selectedItemIds.has(i.id));
             if (selectedCheck.some(i => !isMergeEligibleStatus(i.status) || isItemTrashed(i))) {
-                alert('売却済み・発送準備中またはゴミ箱内の商品はまとめ買いに含められません。');
+                notifyError('売却済み・発送準備中またはゴミ箱内の商品はまとめ買いに含められません。');
                 return;
             }
 
@@ -4870,7 +4964,8 @@
             const description = document.getElementById('merge-description').value.trim();
 
             if (!title) {
-                alert('商品タイトルを入力してください。');
+                notifyError('商品タイトルを入力してください。');
+                document.getElementById('merge-title').focus();
                 return;
             }
 
@@ -4898,13 +4993,13 @@
                         showToast('まとめ買い商品を作成しました！');
                         fetchItems();
                     } else {
-                        alert('作成失敗: ' + (result.message || 'エラー'));
+                        notifyError('作成失敗: ' + (result.message || 'エラー'));
                     }
                 } else {
-                    alert('サーバー通信エラー (Status: ' + res.status + ')');
+                    notifyError('サーバー通信エラー (Status: ' + res.status + ')');
                 }
             } catch (e) {
-                alert('通信エラー: ' + e.message);
+                notifyError('通信エラー: ' + e.message);
             }
         }
 
@@ -4923,13 +5018,13 @@
                         showToast('まとめ買いを解除し、個別商品を復元しました！');
                         fetchItems();
                     } else {
-                        alert('解除失敗: ' + (result.message || 'エラー'));
+                        notifyError('解除失敗: ' + (result.message || 'エラー'));
                     }
                 } else {
-                    alert('サーバー通信エラー (Status: ' + res.status + ')');
+                    notifyError('サーバー通信エラー (Status: ' + res.status + ')');
                 }
             } catch (e) {
-                alert('通信エラー: ' + e.message);
+                notifyError('通信エラー: ' + e.message);
             }
         }
 
@@ -5283,13 +5378,13 @@
                         renderEditModalPhotos(itemId);
                         showToast('写真を削除しました');
                     } else {
-                        alert('写真削除に失敗: ' + (result.message || '不明なエラー'));
+                        notifyError('写真削除に失敗: ' + (result.message || '不明なエラー'));
                     }
                 } else {
-                    alert('サーバー通信エラー (Status: ' + res.status + ')');
+                    notifyError('サーバー通信エラー (Status: ' + res.status + ')');
                 }
             } catch (e) {
-                alert('通信エラー: ' + e.message);
+                notifyError('通信エラー: ' + e.message);
             }
         }
 
@@ -5317,7 +5412,8 @@
                 : pcSettings.defaultExpenseCost;
 
             if (!title) {
-                alert('商品タイトルを入力してください。');
+                notifyError('商品タイトルを入力してください。');
+                document.getElementById('edit-title').focus();
                 return;
             }
 
@@ -5341,13 +5437,13 @@
                         showToast('商品情報を更新しました！');
                         fetchItems();
                     } else {
-                        alert('更新失敗: ' + (result.message || '不明なエラー'));
+                        notifyError('更新失敗: ' + (result.message || '不明なエラー'));
                     }
                 } else {
-                    alert('サーバー通信エラー (Status: ' + res.status + ')');
+                    notifyError('サーバー通信エラー (Status: ' + res.status + ')');
                 }
             } catch (e) {
-                alert('通信エラー: ' + e.message);
+                notifyError('通信エラー: ' + e.message);
             } finally {
                 if (btn) btn.disabled = false;
             }
@@ -5368,13 +5464,13 @@
                         showToast('商品をゴミ箱へ移動しました');
                         fetchItems();
                     } else {
-                        alert('削除失敗: ' + (result.message || '不明なエラー'));
+                        notifyError('削除失敗: ' + (result.message || '不明なエラー'));
                     }
                 } else {
-                    alert('サーバー通信エラー (Status ' + res.status + ')');
+                    notifyError('サーバー通信エラー (Status: ' + res.status + ')');
                 }
             } catch (e) {
-                alert('通信エラー: ' + e.message);
+                notifyError('通信エラー: ' + e.message);
             }
         }
 
@@ -5391,13 +5487,13 @@
                         showToast('商品をゴミ箱から復元しました');
                         fetchItems();
                     } else {
-                        alert('復元失敗: ' + (result.message || '不明なエラー'));
+                        notifyError('復元失敗: ' + (result.message || '不明なエラー'));
                     }
                 } else {
-                    alert('サーバー通信エラー (Status ' + res.status + ')');
+                    notifyError('サーバー通信エラー (Status: ' + res.status + ')');
                 }
             } catch (e) {
-                alert('通信エラー: ' + e.message);
+                notifyError('通信エラー: ' + e.message);
             }
         }
 
@@ -5416,13 +5512,13 @@
                         showToast('商品を完全に削除しました');
                         fetchItems();
                     } else {
-                        alert('完全削除失敗: ' + (result.message || '不明なエラー'));
+                        notifyError('完全削除失敗: ' + (result.message || '不明なエラー'));
                     }
                 } else {
-                    alert('サーバー通信エラー (Status ' + res.status + ')');
+                    notifyError('サーバー通信エラー (Status: ' + res.status + ')');
                 }
             } catch (e) {
-                alert('通信エラー: ' + e.message);
+                notifyError('通信エラー: ' + e.message);
             }
         }
 
@@ -5446,13 +5542,13 @@
                         showToast('ゴミ箱を空にしました (' + (result.deletedCount || 0) + '件完全削除)');
                         fetchItems();
                     } else {
-                        alert('ゴミ箱の削除に失敗: ' + (result.message || '不明なエラー'));
+                        notifyError('ゴミ箱の削除に失敗: ' + (result.message || '不明なエラー'));
                     }
                 } else {
-                    alert('サーバー通信エラー (Status ' + res.status + ')');
+                    notifyError('サーバー通信エラー (Status: ' + res.status + ')');
                 }
             } catch (e) {
-                alert('通信エラー: ' + e.message);
+                notifyError('通信エラー: ' + e.message);
             }
         }
 
@@ -5560,7 +5656,8 @@
                 : pcSettings.defaultExpenseCost;
 
             if (!title) {
-                alert('商品タイトルを入力してください。');
+                notifyError('商品タイトルを入力してください。');
+                document.getElementById('add-title').focus();
                 return;
             }
 
@@ -5606,13 +5703,13 @@
                         showToast('新規商品（' + stLabel + '）を追加しました' + photoMsg + '！');
                         fetchItems();
                     } else {
-                        alert('追加失敗: ' + (result.message || '不明なエラー'));
+                        notifyError('追加失敗: ' + (result.message || '不明なエラー'));
                     }
                 } else {
-                    alert('サーバー通信エラー (Status: ' + res.status + ')');
+                    notifyError('サーバー通信エラー (Status: ' + res.status + ')');
                 }
             } catch (e) {
-                alert('通信エラー: ' + e.message);
+                notifyError('通信エラー: ' + e.message);
             } finally {
                 if (btn) btn.disabled = false;
             }
@@ -5689,17 +5786,17 @@
                 if (res.ok) {
                     const result = await res.json();
                     if (result.status === 'ok') {
-                        alert('クリーンアップが完了しました。\n削除ファイル数: ' + result.deletedCount + '件\n削減データ容量: ' + result.freedFormatted);
+                        notifyInfo('クリーンアップが完了しました。\n削除ファイル数: ' + result.deletedCount + '件\n削減データ容量: ' + result.freedFormatted);
                         closeCleanupModal();
                         fetchItems();
                     } else {
-                        alert('エラーが発生しました: ' + (result.message || '不明なエラー'));
+                        notifyError('エラーが発生しました: ' + (result.message || '不明なエラー'));
                     }
                 } else {
-                    alert('サーバー通信エラーが発生しました (Status: ' + res.status + ')');
+                    notifyError('サーバー通信エラーが発生しました (Status: ' + res.status + ')');
                 }
             } catch (e) {
-                alert('通信エラーが発生しました: ' + e.message);
+                notifyError('通信エラーが発生しました: ' + e.message);
             } finally {
                 executeBtn.disabled = false;
                 executeBtn.innerHTML = '<i class=\'fa-solid fa-trash-can\'></i> クリーンアップを実行';
