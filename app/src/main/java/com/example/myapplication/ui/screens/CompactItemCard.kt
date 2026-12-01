@@ -19,6 +19,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import com.example.myapplication.ui.theme.FurimaTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -132,7 +133,7 @@ fun CompactItemCard(
                     )
                 } else {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("No Photo", color = Color.DarkGray, fontSize = 11.sp)
+                        Text("No Photo", color = Color.DarkGray, style = FurimaTheme.textRoles.caption)
                     }
                 }
 
@@ -173,7 +174,7 @@ fun CompactItemCard(
                                 else -> statusLabelOf(item.status)
                             },
                             color = Color.White,
-                            fontSize = 10.sp,
+                            style = FurimaTheme.textRoles.badge,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -185,7 +186,7 @@ fun CompactItemCard(
                                 .background(Color(0xFF4F46E5))
                                 .padding(horizontal = 5.dp, vertical = 2.dp)
                         ) {
-                            Text(text = "未同期", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            Text(text = "未同期", color = Color.White, style = FurimaTheme.textRoles.badge, fontWeight = FontWeight.Bold)
                         }
                     } else if (isAllSynced) {
                         Box(
@@ -194,7 +195,7 @@ fun CompactItemCard(
                                 .background(Color(0xFF0284C7))
                                 .padding(horizontal = 5.dp, vertical = 2.dp)
                         ) {
-                            Text(text = "送信済み", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            Text(text = "送信済み", color = Color.White, style = FurimaTheme.textRoles.badge, fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -208,7 +209,7 @@ fun CompactItemCard(
                             Text(
                                 text = "まとめ (${item.mergedChildCount}点)",
                                 color = Color.White,
-                                fontSize = 10.sp,
+                                style = FurimaTheme.textRoles.badge,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -228,7 +229,7 @@ fun CompactItemCard(
                         Text(
                             text = claudeLabelText(claudeLabel.key) + if ((claudeLabel.key == "error" || claudeLabel.key == "done") && claudeLabel.count > 1) " ×${claudeLabel.count}" else "",
                             color = if (claudeLabel.key == "approval") Color.Black else Color.White,
-                            fontSize = 10.sp,
+                            style = FurimaTheme.textRoles.badge,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -247,8 +248,7 @@ fun CompactItemCard(
                         Text(
                             text = "${photos.size}枚",
                             color = Color.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium
+                            style = FurimaTheme.textRoles.badge
                         )
                     }
                 }
@@ -258,7 +258,7 @@ fun CompactItemCard(
             Column(modifier = Modifier.padding(8.dp)) {
                 Text(
                     text = item.title.ifBlank { "無題の商品" },
-                    fontSize = 12.sp,
+                    style = FurimaTheme.textRoles.bodySmall,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -273,13 +273,13 @@ fun CompactItemCard(
                 ) {
                     Text(
                         text = formatter.format(basePrice),
-                        fontSize = 13.sp,
+                        style = FurimaTheme.textRoles.metric,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
                         text = "利益: ${formatter.format(profit)}",
-                        fontSize = 11.sp,
+                        style = FurimaTheme.textRoles.caption,
                         fontWeight = FontWeight.SemiBold,
                         color = Color(0xFF2E7D32)
                     )
@@ -288,7 +288,7 @@ fun CompactItemCard(
                 if (item.useCustomSettings) {
                     Text(
                         text = "個別設定: 手数料${effectiveFee}% / 送料${effectiveShipping}円",
-                        fontSize = 9.sp,
+                        style = FurimaTheme.textRoles.caption,
                         color = Color.Gray,
                         maxLines = 1
                     )

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -68,6 +69,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import com.example.myapplication.ui.theme.FurimaTheme
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.material3.Surface
@@ -372,7 +374,7 @@ fun ItemListScreen(
                     Text(
                         text = if (isSelectionMode) "選択中 (${selectedItemIds.size}件)" else "フリマ出品・売上管理",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
+                        style = FurimaTheme.textRoles.title,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         color = MaterialTheme.colorScheme.onPrimary,
@@ -477,7 +479,7 @@ fun ItemListScreen(
                             ) {
                                 Text(
                                     text = range.label,
-                                    fontSize = 11.sp,
+                                    style = FurimaTheme.textRoles.caption,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                     color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -489,17 +491,17 @@ fun ItemListScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "売上: ${formatter.format(periodSummary.totalSales)}",
-                            fontSize = 11.sp,
+                            style = FurimaTheme.textRoles.caption,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
                             text = " | 利益: ",
-                            fontSize = 11.sp,
+                            style = FurimaTheme.textRoles.caption,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
                             text = formatter.format(periodSummary.totalProfit),
-                            fontSize = 12.sp,
+                            style = FurimaTheme.textRoles.bodySmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -517,8 +519,8 @@ fun ItemListScreen(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { viewModel.setSearchQuery(it) },
-                    placeholder = { Text("検索 (スペースでAND, OR, \"完全一致\")", fontSize = 11.sp) },
-                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp),
+                    placeholder = { Text("検索 (スペースでAND, OR, \"完全一致\")", style = FurimaTheme.textRoles.bodySmall) },
+                    textStyle = FurimaTheme.textRoles.bodySmall,
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     trailingIcon = {
                         if (searchQuery.isNotBlank()) {
@@ -534,7 +536,7 @@ fun ItemListScreen(
                     ),
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("search_input")
                 )
 
@@ -588,7 +590,7 @@ fun ItemListScreen(
                                         text = option.label,
                                         fontWeight = if (sortOption == option) FontWeight.Bold else FontWeight.Normal,
                                         color = if (sortOption == option) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                        fontSize = 13.sp
+                                        style = FurimaTheme.textRoles.body
                                     )
                                 },
                                 onClick = {
@@ -623,8 +625,8 @@ fun ItemListScreen(
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             viewModel.setStatusFilter("ALL")
                         },
-                        label = { Text("すべて (${filteredItems.size})", fontSize = 11.sp) },
-                        modifier = Modifier.height(28.dp)
+                        label = { Text("すべて (${filteredItems.size})", style = FurimaTheme.textRoles.caption) },
+                        modifier = Modifier.heightIn(min = 28.dp)
                     )
                     FilterChip(
                         selected = (statusFilter == "DRAFT"),
@@ -632,8 +634,8 @@ fun ItemListScreen(
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             viewModel.setStatusFilter("DRAFT")
                         },
-                        label = { Text("下書き", fontSize = 11.sp) },
-                        modifier = Modifier.height(28.dp)
+                        label = { Text("下書き", style = FurimaTheme.textRoles.caption) },
+                        modifier = Modifier.heightIn(min = 28.dp)
                     )
                     FilterChip(
                         selected = (statusFilter == "LISTED"),
@@ -641,8 +643,8 @@ fun ItemListScreen(
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             viewModel.setStatusFilter("LISTED")
                         },
-                        label = { Text("出品中", fontSize = 11.sp) },
-                        modifier = Modifier.height(28.dp)
+                        label = { Text("出品中", style = FurimaTheme.textRoles.caption) },
+                        modifier = Modifier.heightIn(min = 28.dp)
                     )
                     FilterChip(
                         selected = (statusFilter == "SHIPPING"),
@@ -650,8 +652,8 @@ fun ItemListScreen(
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             viewModel.setStatusFilter("SHIPPING")
                         },
-                        label = { Text("発送準備中", fontSize = 11.sp) },
-                        modifier = Modifier.height(28.dp)
+                        label = { Text("発送準備中", style = FurimaTheme.textRoles.caption) },
+                        modifier = Modifier.heightIn(min = 28.dp)
                     )
                     FilterChip(
                         selected = (statusFilter == "SOLD"),
@@ -659,13 +661,13 @@ fun ItemListScreen(
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             viewModel.setStatusFilter("SOLD")
                         },
-                        label = { Text("売却済", fontSize = 11.sp) },
-                        modifier = Modifier.height(28.dp)
+                        label = { Text("売却済", style = FurimaTheme.textRoles.caption) },
+                        modifier = Modifier.heightIn(min = 28.dp)
                     )
                 }
                 Text(
                     text = "${visibleItems.size} / ${filteredItems.size}件",
-                    fontSize = 11.sp,
+                    style = FurimaTheme.textRoles.caption,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                 )
             }
@@ -738,14 +740,14 @@ fun ItemListScreen(
                                         ) {
                                             Icon(Icons.Default.ExpandMore, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text("さらに10件表示 (${displayLimit}/${filteredItems.size}件)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                            Text("さらに10件表示 (${displayLimit}/${filteredItems.size}件)", style = FurimaTheme.textRoles.bodySmall, fontWeight = FontWeight.SemiBold)
                                         }
 
                                         OutlinedButton(
                                             onClick = { displayLimit = filteredItems.size },
                                             shape = RoundedCornerShape(20.dp)
                                         ) {
-                                            Text("全件表示", fontSize = 12.sp)
+                                            Text("全件表示", style = FurimaTheme.textRoles.bodySmall)
                                         }
                                     }
                                 }
@@ -781,13 +783,13 @@ fun ItemListScreen(
                                     Text(
                                         text = "${selectedItemsList.size}件 (${selectedSubItemCount}点) 選択中",
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
+                                        style = FurimaTheme.textRoles.body,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                     if (selectedItemsList.size >= 2 && !canMerge) {
                                         Text(
                                             text = "※売却済・発送準備中を含むためまとめ不可",
-                                            fontSize = 10.sp,
+                                            style = FurimaTheme.textRoles.caption,
                                             color = MaterialTheme.colorScheme.error
                                         )
                                     }
@@ -806,7 +808,7 @@ fun ItemListScreen(
                                     ) {
                                         Icon(imageVector = Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(15.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("一括編集", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                                        Text("一括編集", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.bodySmall, maxLines = 1)
                                     }
                                     Button(
                                         onClick = { showBatchTrashConfirmDialog = true },
@@ -818,7 +820,7 @@ fun ItemListScreen(
                                     ) {
                                         Icon(imageVector = Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(15.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("ゴミ箱へ", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                                        Text("ゴミ箱へ", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.bodySmall, maxLines = 1)
                                     }
                                     Button(
                                         onClick = { showMergeDialog = true },
@@ -831,7 +833,7 @@ fun ItemListScreen(
                                     ) {
                                         Icon(imageVector = Icons.Default.MergeType, contentDescription = null, modifier = Modifier.size(15.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("まとめる", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                                        Text("まとめる", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.bodySmall, maxLines = 1)
                                     }
                                 }
                             }

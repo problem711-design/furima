@@ -28,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
+import com.example.myapplication.ui.theme.FurimaTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -152,7 +153,7 @@ internal fun HeaderSyncStatusBadge(
                 Text(
                     text = labelText,
                     color = fgColor,
-                    fontSize = 10.sp,
+                    style = FurimaTheme.textRoles.badge,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -191,7 +192,7 @@ internal fun SyncStatusDetailDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("PCサーバー同期ステータス", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+        title = { Text("PCサーバー同期ステータス", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -200,18 +201,18 @@ internal fun SyncStatusDetailDialog(
                         isConnected -> "接続状態: 接続中\nURL: $serverUrl"
                         else -> "接続状態: 未接続\nURL: $serverUrl"
                     },
-                    fontSize = 12.sp
+                    style = FurimaTheme.textRoles.bodySmall
                 )
                 Text(
                     text = "最終同期完了: $lastSyncText",
-                    fontSize = 12.sp,
+                    style = FurimaTheme.textRoles.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 // Batch A3: 「今すぐ再同期」の結果はダイアログ内に表示する（背後の Snackbar には流さない）
                 if (!retryMessage.isNullOrBlank()) {
                     Text(
                         text = retryMessage,
-                        fontSize = 12.sp,
+                        style = FurimaTheme.textRoles.bodySmall,
                         fontWeight = FontWeight.Bold,
                         color = if (retryIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                     )
@@ -219,7 +220,7 @@ internal fun SyncStatusDetailDialog(
                 if (unsyncedItemsCount > 0) {
                     Text(
                         text = "未送信のローカル写真を含む商品: ${unsyncedItemsCount}件",
-                        fontSize = 12.sp,
+                        style = FurimaTheme.textRoles.bodySmall,
                         fontWeight = FontWeight.SemiBold,
                         color = Color(0xFFB45309)
                     )
@@ -228,7 +229,7 @@ internal fun SyncStatusDetailDialog(
                 if (syncProgress.detailMessage.isNotBlank()) {
                     Text(
                         text = "状態: ${syncProgress.detailMessage}",
-                        fontSize = 12.sp,
+                        style = FurimaTheme.textRoles.bodySmall,
                         fontWeight = FontWeight.Medium
                     )
                 }
@@ -249,7 +250,7 @@ internal fun SyncStatusDetailDialog(
                     }
                     Text(
                         text = progressSubText,
-                        fontSize = 11.sp,
+                        style = FurimaTheme.textRoles.caption,
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -263,7 +264,7 @@ internal fun SyncStatusDetailDialog(
                         Text(
                             text = "エラー詳細:\n${syncProgress.errorDetail}",
                             color = MaterialTheme.colorScheme.onErrorContainer,
-                            fontSize = 11.sp,
+                            style = FurimaTheme.textRoles.caption,
                             modifier = Modifier.padding(10.dp)
                         )
                     }
