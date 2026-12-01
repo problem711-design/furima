@@ -176,6 +176,8 @@ fun CameraXCaptureDialog(
 
     var focusPoint by remember { mutableStateOf<Offset?>(null) }
     var isCapturing by remember { mutableStateOf(false) }
+    // Batch A3: 撮影の失敗はダイアログ内に表示する（背後の画面には流さない）
+    var captureErrorMessage by remember { mutableStateOf<String?>(null) }
     var showShutterFlash by remember { mutableStateOf(false) }
     var showCloseConfirm by remember { mutableStateOf(false) }
     var initError by remember { mutableStateOf<String?>(null) }
@@ -914,6 +916,20 @@ fun CameraXCaptureDialog(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
+                // Batch A3: 撮影失敗のダイアログ内表示
+                if (captureErrorMessage != null) {
+                    Text(
+                        text = captureErrorMessage!!,
+                        color = Color(0xFFFF8A80),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .testTag("camerax_capture_error_text")
+                    )
+                }
+
                 // 最下部アクション行：左 (直前プレビュー＆取消) / 中央 (シャッター) / 右 (完了)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1015,10 +1031,11 @@ fun CameraXCaptureDialog(
                                     itemTitle.ifBlank { "Unassigned" }
                                 )
                                 if (outFile == null) {
-                                    Toast.makeText(context, "保存先ファイルを作成できませんでした", Toast.LENGTH_SHORT).show()
+                                    captureErrorMessage = "保存先ファイルを作成できませんでした"
                                     return@clickable
                                 }
                                 isCapturing = true
+                                captureErrorMessage = null
                                 pendingTempFiles = pendingTempFiles + outFile.absolutePath
                                 showShutterFlash = true
                                 captureUseCase.targetRotation = previewViewRef?.display?.rotation ?: Surface.ROTATION_0
@@ -1063,11 +1080,7 @@ fun CameraXCaptureDialog(
                                                 outFile.delete()
                                             } catch (_: Exception) {
                                             }
-                                            Toast.makeText(
-                                                context,
-                                                "撮影に失敗しました: ${exception.message ?: "エラー"}",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
+                                            captureErrorMessage = "撮影に失敗しました: ${exception.message ?: "エラー"}"
                                         }
                                     }
                                 )

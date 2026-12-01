@@ -380,7 +380,7 @@ fun SettingsStorageScreen(
             onDismissRequest = { presetToDelete = null },
             icon = { Icon(Icons.Default.Delete, contentDescription = null, tint = Color.Red) },
             title = { Text("プリセットの削除") },
-            text = { Text("「${preset.name}」プリセットを削除しますか？") },
+            text = { Text("「${preset.name}」プリセットを削除しますか？（元に戻せません）") },
             confirmButton = {
                 Button(
                     onClick = {
@@ -559,7 +559,7 @@ fun SettingsStorageScreen(
             onDismissRequest = { templateToDelete = null },
             icon = { Icon(Icons.Default.Delete, contentDescription = null, tint = Color.Red) },
             title = { Text("テンプレートの削除") },
-            text = { Text("「${tpl.name}」を削除しますか？") },
+            text = { Text("「${tpl.name}」を削除しますか？（元に戻せません）") },
             confirmButton = {
                 Button(
                     onClick = {

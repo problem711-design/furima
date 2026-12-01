@@ -170,6 +170,8 @@ internal fun SyncStatusDetailDialog(
     serverUrl: String,
     unsyncedItemsCount: Int,
     lastSyncSuccessAt: Long?,
+    retryMessage: String? = null,
+    retryIsError: Boolean = false,
     onRetrySync: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -205,6 +207,15 @@ internal fun SyncStatusDetailDialog(
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                // Batch A3: 「今すぐ再同期」の結果はダイアログ内に表示する（背後の Snackbar には流さない）
+                if (!retryMessage.isNullOrBlank()) {
+                    Text(
+                        text = retryMessage,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (retryIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                    )
+                }
                 if (unsyncedItemsCount > 0) {
                     Text(
                         text = "未送信のローカル写真を含む商品: ${unsyncedItemsCount}件",

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -12,16 +13,16 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertTouchHeightIsAtLeast
-import androidx.compose.ui.test.assertTouchWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.example.myapplication.data.local.ItemEntity
 import com.example.myapplication.data.local.ItemWithPhotos
 import com.example.myapplication.data.server.PcSyncProgress
 import com.example.myapplication.ui.screens.CompactItemCard
 import com.example.myapplication.ui.screens.HeaderSyncStatusBadge
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -93,7 +94,9 @@ class A2SemanticsUiTest {
 
     @Test
     fun `sync badge has click label and at least 48dp touch target`() {
+        var density: Density? = null
         composeTestRule.setContent {
+            density = LocalDensity.current
             MaterialTheme {
                 HeaderSyncStatusBadge(
                     syncProgress = PcSyncProgress(),
@@ -113,7 +116,11 @@ class A2SemanticsUiTest {
             }
         )
         // タップ領域はタッチ境界（minimumInteractiveComponentSize の拡張を含む）で検証する
-        node.assertTouchWidthIsAtLeast(48.dp)
-        node.assertTouchHeightIsAtLeast(48.dp)
+        // ※ assertTouchWidthIsAtLeast 等は本プロジェクトの ui-test 版に無いため、タッチ境界から直接測る
+        val touchBounds = node.fetchSemanticsNode().touchBoundsInRoot
+        with(checkNotNull(density)) {
+            assertTrue(touchBounds.width.toDp() >= 48.dp)
+            assertTrue(touchBounds.height.toDp() >= 48.dp)
+        }
     }
 }

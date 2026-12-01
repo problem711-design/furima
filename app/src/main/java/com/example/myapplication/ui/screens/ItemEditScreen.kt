@@ -65,6 +65,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -218,6 +223,10 @@ fun ItemEditScreen(
     val selectedPhotoKeys = remember(itemId) { mutableStateListOf<String>() }
     var showBulkDeleteConfirmDialog by remember { mutableStateOf(false) }
     var showClaudeSendDialog by remember { mutableStateOf(false) }
+
+    // Batch A3: 画面内通知の受け皿（送信・保存の失敗、送信前ガイダンス）
+    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarScope = rememberCoroutineScope()
     var isSendingToClaude by remember { mutableStateOf(false) }
 
     val pickerLauncher = rememberLauncherForActivityResult(
@@ -499,15 +508,15 @@ fun ItemEditScreen(
     fun tryOpenClaudeSendDialog(): Boolean {
         return when {
             itemId == 0 || hasUnsavedChanges -> {
-                Toast.makeText(context, "保存してからMuseに送ってください", Toast.LENGTH_LONG).show()
+                snackbarScope.launch { snackbarHostState.currentSnackbarData?.dismiss(); snackbarHostState.showSnackbar("保存してからMuseに送ってください") }
                 false
             }
             (loadedItem?.mergedChildCount ?: 0) > 0 -> {
-                Toast.makeText(context, "まとめ商品は個別の子商品から送信してください", Toast.LENGTH_LONG).show()
+                snackbarScope.launch { snackbarHostState.currentSnackbarData?.dismiss(); snackbarHostState.showSnackbar("まとめ商品は個別の子商品から送信してください") }
                 false
             }
             claudeEligiblePhotos.isEmpty() -> {
-                Toast.makeText(context, "PC同期済みの写真が選択されていません", Toast.LENGTH_LONG).show()
+                snackbarScope.launch { snackbarHostState.currentSnackbarData?.dismiss(); snackbarHostState.showSnackbar("PC同期済みの写真が選択されていません") }
                 false
             }
             isSendingToClaude -> false
@@ -600,7 +609,17 @@ fun ItemEditScreen(
                     stampNumber = stamp,
                     onError = { msg ->
                         isSendingToClaude = false
-                        Toast.makeText(context, "送信エラー: $msg", Toast.LENGTH_LONG).show()
+                        snackbarScope.launch {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            val result = snackbarHostState.showSnackbar(
+                                message = "送信エラー: $msg",
+                                actionLabel = "再送する",
+                                duration = SnackbarDuration.Long
+                            )
+                            if (result == SnackbarResult.ActionPerformed) {
+                                showClaudeSendDialog = true
+                            }
+                        }
                     },
                     onSuccess = {
                         isSendingToClaude = false
@@ -629,7 +648,17 @@ fun ItemEditScreen(
                     stampNumber = stamp,
                     onError = { msg ->
                         isSendingToClaude = false
-                        Toast.makeText(context, "送信エラー: $msg", Toast.LENGTH_LONG).show()
+                        snackbarScope.launch {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            val result = snackbarHostState.showSnackbar(
+                                message = "送信エラー: $msg",
+                                actionLabel = "再送する",
+                                duration = SnackbarDuration.Long
+                            )
+                            if (result == SnackbarResult.ActionPerformed) {
+                                showClaudeSendDialog = true
+                            }
+                        }
                     },
                     onSuccess = { result ->
                         isSendingToClaude = false
@@ -842,6 +871,7 @@ fun ItemEditScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text(if (itemId == 0) "新規出品登録" else "出品情報編集") },
@@ -961,11 +991,13 @@ fun ItemEditScreen(
                                 tempCameraPath = pair.second
                                 cameraLauncher.launch(pair.first)
                             } else {
-                                Toast.makeText(
-                                    context,
-                                    "カメラ起動用のURI作成に失敗しました (FileProviderの設定をご確認ください)",
-                                    Toast.LENGTH_LONG
-                                ).show()
+                                snackbarScope.launch {
+                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                    snackbarHostState.showSnackbar(
+                                        "カメラ起動用のURI作成に失敗しました (FileProviderの設定をご確認ください)",
+                                        duration = SnackbarDuration.Long
+                                    )
+                                }
                             }
                         }
                     },
@@ -1676,7 +1708,7 @@ fun ItemEditScreen(
                             },
                             onError = { msg ->
                                 isSaving = false
-                                Toast.makeText(context, "保存エラー: $msg", Toast.LENGTH_LONG).show()
+                                snackbarScope.launch { snackbarHostState.currentSnackbarData?.dismiss(); snackbarHostState.showSnackbar("保存エラー: $msg", duration = SnackbarDuration.Long) }
                             },
                             onSuccess = {
                                 isSaving = false

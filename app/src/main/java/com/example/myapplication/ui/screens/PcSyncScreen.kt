@@ -53,6 +53,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -88,6 +92,7 @@ fun PcSyncScreen(
 
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarScope = rememberCoroutineScope()
 
     var showLogsDialog by remember { mutableStateOf(false) }
 
@@ -377,10 +382,50 @@ fun PcSyncScreen(
             var inputUrl by remember(pcServerUrl) { mutableStateOf(pcServerUrl) }
             var inputToken by remember(pcAuthToken) { mutableStateOf(pcAuthToken) }
             var isSyncing by remember { mutableStateOf(false) }
+
             val isSyncBusy = isSyncing ||
                 syncStatus.phase == SyncPhase.SYNCING_ITEMS ||
                 syncStatus.phase == SyncPhase.UPLOADING_PHOTOS ||
                 syncStatus.phase == SyncPhase.FETCHING_ITEMS
+
+            // Batch A3: 同期の開始処理を一本化し、失敗時の Snackbar「再試行」からも呼べるようにする
+            fun startSync() {
+                // ガードはコンポーズ時点の isSyncBusy ではなく、その場の最新状態で判定する
+                // （Snackbar の「再試行」が掴む古いクロージャでも正しく効くように）
+                if (isSyncing ||
+                    syncStatus.phase == SyncPhase.SYNCING_ITEMS ||
+                    syncStatus.phase == SyncPhase.UPLOADING_PHOTOS ||
+                    syncStatus.phase == SyncPhase.FETCHING_ITEMS
+                ) return
+                snackbarHostState.currentSnackbarData?.dismiss()
+                isSyncing = true
+                viewModel.syncDeltaToPcServer { result ->
+                    isSyncing = false
+                    if (result.isSuccess) {
+                        val freedStr = if (result.freedMb > 0) " (${result.freedMb}MB空けました)" else ""
+                        val missingStr = if (result.missingOriginalPhotosCount > 0) " (送信済み: ${result.missingOriginalPhotosCount}件)" else ""
+                        snackbarScope.launch {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            snackbarHostState.showSnackbar(
+                                "同期成功: ${result.syncedItemsCount}件の商品メタデータ・${result.syncedPhotosCount}枚の新規写真をPCへ送信しました$freedStr$missingStr",
+                                duration = SnackbarDuration.Long
+                            )
+                        }
+                    } else {
+                        snackbarScope.launch {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            val snackbarResult = snackbarHostState.showSnackbar(
+                                message = "同期失敗: ${result.errorMessage ?: "通信エラー"}",
+                                actionLabel = "再試行",
+                                duration = SnackbarDuration.Long
+                            )
+                            if (snackbarResult == SnackbarResult.ActionPerformed) {
+                                startSync()
+                            }
+                        }
+                    }
+                }
+            }
 
             var hasNotificationPermission by remember {
                 mutableStateOf(
@@ -400,7 +445,7 @@ fun PcSyncScreen(
                 } else {
                     "通知はオフのままですが、バックグラウンド同期自体はそのまま利用できます。"
                 }
-                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                snackbarScope.launch { snackbarHostState.currentSnackbarData?.dismiss(); snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Long) }
             }
 
             val scanner = remember(context) {
@@ -479,12 +524,12 @@ fun PcSyncScreen(
                                         if (success) {
                                             Toast.makeText(context, "QRコードから接続情報を読み込みました！", Toast.LENGTH_SHORT).show()
                                         } else {
-                                            Toast.makeText(context, "フリマアプリ用のQRコード形式ではありませんでした", Toast.LENGTH_LONG).show()
+                                            snackbarScope.launch { snackbarHostState.currentSnackbarData?.dismiss(); snackbarHostState.showSnackbar("フリマアプリ用のQRコード形式ではありませんでした", duration = SnackbarDuration.Long) }
                                         }
                                     }
                                 }
                                 .addOnFailureListener { e ->
-                                    Toast.makeText(context, "QRコードの読み取りに失敗しました: ${e.message}", Toast.LENGTH_SHORT).show()
+                                    snackbarScope.launch { snackbarHostState.currentSnackbarData?.dismiss(); snackbarHostState.showSnackbar("QRコードの読み取りに失敗しました: ${e.message}", duration = SnackbarDuration.Long) }
                                 }
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -706,27 +751,7 @@ fun PcSyncScreen(
                         }
 
                         androidx.compose.material3.Button(
-                            onClick = {
-                                isSyncing = true
-                                viewModel.syncDeltaToPcServer { result ->
-                                    isSyncing = false
-                                    if (result.isSuccess) {
-                                        val freedStr = if (result.freedMb > 0) " (${result.freedMb}MB空けました)" else ""
-                                        val missingStr = if (result.missingOriginalPhotosCount > 0) " (送信済み: ${result.missingOriginalPhotosCount}件)" else ""
-                                        Toast.makeText(
-                                            context,
-                                            "同期成功: ${result.syncedItemsCount}件の商品メタデータ・${result.syncedPhotosCount}枚の新規写真をPCへ送信しました$freedStr$missingStr",
-                                            Toast.LENGTH_LONG
-                                        ).show()
-                                    } else {
-                                        Toast.makeText(
-                                            context,
-                                            "同期失敗: ${result.errorMessage ?: "通信エラー"}",
-                                            Toast.LENGTH_LONG
-                                        ).show()
-                                    }
-                                }
-                            },
+                            onClick = { startSync() },
                             enabled = !isSyncBusy,
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4F46E5)),
                             modifier = Modifier

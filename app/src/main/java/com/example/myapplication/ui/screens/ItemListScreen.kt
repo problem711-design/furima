@@ -64,6 +64,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -156,6 +162,12 @@ fun ItemListScreen(
     var showSyncStatusDialog by remember { mutableStateOf(false) }
     var quickActionItem by remember { mutableStateOf<ItemWithPhotos?>(null) }
 
+    // Batch A3: 画面内通知の受け皿（ゴミ箱移動の「元に戻す」導線）と、同期詳細ダイアログ内の再試行結果表示
+    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarScope = rememberCoroutineScope()
+    var syncRetryMessage by remember { mutableStateOf<String?>(null) }
+    var syncRetryIsError by remember { mutableStateOf(false) }
+
     // 表示件数リミット（デフォルト20件、10件ずつ追加可能。詳細/編集から戻った再コンポーズでは維持する）
     var displayLimit by rememberSaveable { mutableIntStateOf(20) }
     var lastFilterKey by rememberSaveable { mutableStateOf("$searchQuery|$statusFilter|${sortOption.name}") }
@@ -217,8 +229,20 @@ fun ItemListScreen(
             },
             onDelete = {
                 quickActionItem = null
+                val trashedItemId = itemWithPhotos.item.id
                 viewModel.deleteItem(itemWithPhotos) {
-                    Toast.makeText(context, "ゴミ箱へ移動しました", Toast.LENGTH_SHORT).show()
+                    // Batch A3: 完了通知に「元に戻す」導線を付ける（既存の復元をその場で呼ぶ）
+                    snackbarScope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        val result = snackbarHostState.showSnackbar(
+                            message = "ゴミ箱へ移動しました",
+                            actionLabel = "元に戻す",
+                            duration = SnackbarDuration.Long
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            viewModel.restoreFromTrash(trashedItemId)
+                        }
+                    }
                 }
             }
         )
@@ -255,7 +279,18 @@ fun ItemListScreen(
                     onClick = {
                         showBatchTrashConfirmDialog = false
                         viewModel.batchMoveToTrash(selectedIdsList) { movedCount ->
-                            Toast.makeText(context, "${movedCount}件をゴミ箱へ移動しました", Toast.LENGTH_SHORT).show()
+                            // Batch A3: 完了通知に「元に戻す」導線を付ける
+                            snackbarScope.launch {
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                                val result = snackbarHostState.showSnackbar(
+                                    message = "${movedCount}件をゴミ箱へ移動しました",
+                                    actionLabel = "元に戻す",
+                                    duration = SnackbarDuration.Long
+                                )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    viewModel.batchRestoreFromTrash(selectedIdsList)
+                                }
+                            }
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
@@ -304,20 +339,22 @@ fun ItemListScreen(
             serverUrl = pcServerUrl,
             unsyncedItemsCount = unsyncedItemsCount,
             lastSyncSuccessAt = lastSyncSuccessAt,
+            retryMessage = syncRetryMessage,
+            retryIsError = syncRetryIsError,
             onRetrySync = {
+                syncRetryMessage = null
                 viewModel.syncDeltaToPcServer { res ->
-                    Toast.makeText(
-                        context,
-                        if (res.isSuccess) "同期完了 (${res.syncedItemsCount}件)" else "同期失敗: ${res.errorMessage ?: "エラー"}",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    // Batch A3: ダイアログが開いたままの結果はダイアログ内に返す
+                    syncRetryIsError = !res.isSuccess
+                    syncRetryMessage = if (res.isSuccess) "同期完了 (${res.syncedItemsCount}件)" else "同期失敗: ${res.errorMessage ?: "エラー"}"
                 }
             },
-            onDismiss = { showSyncStatusDialog = false }
+            onDismiss = { showSyncStatusDialog = false; syncRetryMessage = null }
         )
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         contentWindowInsets = WindowInsets(0),
         topBar = {
             // スリム化したTopAppBar + 同期ステータスバッジ
@@ -358,7 +395,7 @@ fun ItemListScreen(
                                 syncProgress = syncStatusState,
                                 isConnected = isPcServerConnected,
                                 unsyncedItemsCount = unsyncedItemsCount,
-                                onClick = { showSyncStatusDialog = true }
+                                onClick = { syncRetryMessage = null; showSyncStatusDialog = true }
                             )
 
                             IconButton(

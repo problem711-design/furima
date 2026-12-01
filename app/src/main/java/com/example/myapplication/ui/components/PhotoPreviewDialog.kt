@@ -146,6 +146,8 @@ fun PhotoPreviewDialog(
 
     val cachedOriginals = remember { mutableStateMapOf<String, File>() }
     var isFetchingHash by remember { mutableStateOf<String?>(null) }
+    // Batch A3: 原本取得の失敗はダイアログ内に表示する（背後の画面には流さない）
+    var fetchErrorMessage by remember { mutableStateOf<String?>(null) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var showUndoBanner by remember { mutableStateOf(false) }
     var undoResetNonce by remember { mutableIntStateOf(0) }
@@ -201,7 +203,7 @@ fun PhotoPreviewDialog(
             onDismissRequest = { showDeleteConfirmDialog = false },
             icon = { Icon(Icons.Default.Delete, contentDescription = null, tint = Color.Red) },
             title = { Text("写真を削除") },
-            text = { Text("この写真を一覧から削除しますか？") },
+            text = { Text("この写真を削除しますか？（削除すると元に戻せません）") },
             confirmButton = {
                 Button(
                     onClick = {
@@ -260,6 +262,8 @@ fun PhotoPreviewDialog(
             val safeCurrentPage = pagerState.currentPage.coerceIn(0, photos.lastIndex)
             val activePhoto = photos[safeCurrentPage]
             val activeHash = activePhoto.md5Hash.trim().lowercase()
+            // Batch A3: 写真を切り替えたら前回の取得エラー表示は消す
+            LaunchedEffect(activeHash) { fetchErrorMessage = null }
             val hasLoadedOriginal = activePhoto.hasLocalOriginal || cachedOriginals.containsKey(activeHash)
 
             Column(
@@ -471,6 +475,7 @@ fun PhotoPreviewDialog(
                         onClick = {
                             if (isFetchingHash == null) {
                                 isFetchingHash = activeHash
+                                fetchErrorMessage = null
                                 scope.launch {
                                     val fetched = onFetchOriginal(activeHash)
                                     val fetchedExists = withContext(Dispatchers.IO) { fetched != null && fetched.exists() }
@@ -479,7 +484,7 @@ fun PhotoPreviewDialog(
                                         cachedOriginals[activeHash] = fetched
                                         Toast.makeText(context, "PCから高画質原本を取得しました", Toast.LENGTH_SHORT).show()
                                     } else {
-                                        Toast.makeText(context, "PCサーバーから原本を取得できませんでした", Toast.LENGTH_SHORT).show()
+                                        fetchErrorMessage = "PCサーバーから原本を取得できませんでした"
                                     }
                                 }
                             }
@@ -511,6 +516,18 @@ fun PhotoPreviewDialog(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("PCから高画質原本を取得", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         }
+                    }
+                    if (fetchErrorMessage != null) {
+                        Text(
+                            text = fetchErrorMessage!!,
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .padding(top = 6.dp)
+                                .testTag("fetch_original_error_text")
+                        )
                     }
                 }
             }
