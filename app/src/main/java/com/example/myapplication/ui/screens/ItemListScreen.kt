@@ -83,6 +83,10 @@ import kotlinx.coroutines.withContext
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -426,10 +430,12 @@ fun ItemListScreen(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
-                                    .clickable {
+                                    .clickable(role = Role.RadioButton) {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         viewModel.setTimeRange(range)
                                     }
+                                    // Batch A2: 選択状態を色だけでなく semantics でも表す
+                                    .semantics { selected = isSelected }
                                     .padding(horizontal = 7.dp, vertical = 2.dp)
                             ) {
                                 Text(
@@ -503,12 +509,13 @@ fun ItemListScreen(
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         viewModel.toggleSelectionMode()
                     },
+                    colors = IconButtonDefaults.iconButtonColors(
+                        containerColor = if (isSelectionMode) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+                    ),
                     modifier = Modifier
-                        .size(38.dp)
-                        .background(
-                            if (isSelectionMode) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                            shape = CircleShape
-                        )
+                        // Batch A2: .size(38.dp) を外し、標準 IconButton のタップ領域（48dp）に委ねる。
+                        // 選択時の背景は containerColor で塗る（外側 background だと 48dp に膨らみリップルとずれるため）
+                        .semantics { selected = isSelectionMode }
                         .testTag("search_merge_toggle")
                 ) {
                     Icon(
@@ -523,7 +530,7 @@ fun ItemListScreen(
                 Box {
                     IconButton(
                         onClick = { showSortMenu = true },
-                        modifier = Modifier.size(38.dp)
+                        modifier = Modifier // Batch A2: .size(38.dp) を外し、標準 IconButton のタップ領域（48dp）に委ねる
                     ) {
                         Icon(
                             imageVector = Icons.Default.Sort,

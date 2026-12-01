@@ -25,6 +25,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -85,8 +87,12 @@ fun CompactItemCard(
             .then(if (isSelectionMode && !isSelectable) Modifier.alpha(0.5f) else Modifier)
             .combinedClickable(
                 onClick = onClick,
-                onLongClick = onLongClick
+                onLongClick = onLongClick,
+                onClickLabel = if (isSelectionMode) "選択を切り替える" else "詳細を開く",
+                onLongClickLabel = if (isSelectionMode) null else "クイックアクションを開く"
             )
+            // Batch A2: 選択状態を色・枠線だけでなく semantics でも表す
+            .then(if (isSelectionMode) Modifier.semantics { selected = isSelected } else Modifier)
             .border(
                 width = if (isSelected) 2.dp else 0.dp,
                 color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,

@@ -98,6 +98,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -1067,6 +1070,8 @@ fun ItemEditScreen(
                                     ) else Modifier
                                 )
                                 .combinedClickable(
+                                    onClickLabel = if (photoSelectionMode) "選択を切り替える" else "写真をプレビュー",
+                                    onLongClickLabel = if (photoSelectionMode) "写真をプレビュー" else "写真の選択を開始",
                                     onClick = {
                                         if (photoSelectionMode) {
                                             togglePhotoSelection(photoKey)
@@ -1086,6 +1091,11 @@ fun ItemEditScreen(
                                         }
                                     }
                                 )
+                                // Batch A2: タップ対象に名前と選択状態の semantics を持たせる
+                                .semantics {
+                                    contentDescription = "商品写真 ${index + 1}"
+                                    if (photoSelectionMode) selected = isPhotoSelected
+                                }
                                 .testTag("edit_existing_photo_$index")
                         ) {
                             AsyncImage(
@@ -1096,7 +1106,7 @@ fun ItemEditScreen(
                                         .precision(Precision.INEXACT)
                                         .build()
                                 },
-                                contentDescription = "商品写真 ${index + 1}",
+                                contentDescription = null, // Batch A2: 名前はタップ対象（親）側の semantics に寄せた
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -1138,7 +1148,8 @@ fun ItemEditScreen(
                                         modifier = Modifier
                                             .align(Alignment.BottomStart)
                                             .size(width = 56.dp, height = 32.dp)
-                                            .clickable { claudeCancelTarget = claudeSourceJob to (photoEntity?.md5Hash ?: "") }
+                                            .semantics { contentDescription = "加工を取り消す" }
+                                            .clickable(role = Role.Button, onClickLabel = "加工を取り消す") { claudeCancelTarget = claudeSourceJob to (photoEntity?.md5Hash ?: "") }
                                     )
                                 }
                             }
@@ -1193,7 +1204,8 @@ fun ItemEditScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(48.dp)
-                                        .clickable { existingFilePaths.remove(path) }
+                                        .semantics { contentDescription = "写真を削除" }
+                                        .clickable(role = Role.Button, onClickLabel = "写真を削除") { existingFilePaths.remove(path) }
                                         .align(Alignment.TopEnd)
                                         .testTag("remove_existing_photo_$index"),
                                     contentAlignment = Alignment.TopEnd
@@ -1205,7 +1217,7 @@ fun ItemEditScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Close,
-                                            contentDescription = "写真を削除",
+                                            contentDescription = null, // Batch A2: 名前はタップ領域（親 Box）側の semantics に寄せた
                                             tint = Color.White,
                                             modifier = Modifier
                                                 .fillMaxSize()
@@ -1232,6 +1244,8 @@ fun ItemEditScreen(
                                     ) else Modifier
                                 )
                                 .combinedClickable(
+                                    onClickLabel = if (photoSelectionMode) "選択を切り替える" else "写真をプレビュー",
+                                    onLongClickLabel = if (photoSelectionMode) "写真をプレビュー" else "写真の選択を開始",
                                     onClick = {
                                         if (photoSelectionMode) {
                                             togglePhotoSelection(photoKey)
@@ -1251,6 +1265,11 @@ fun ItemEditScreen(
                                         }
                                     }
                                 )
+                                // Batch A2: タップ対象に名前と選択状態の semantics を持たせる
+                                .semantics {
+                                    contentDescription = "追加写真 ${index + 1}"
+                                    if (photoSelectionMode) selected = isPhotoSelected
+                                }
                                 .testTag("edit_new_photo_$index")
                         ) {
                             AsyncImage(
@@ -1261,7 +1280,7 @@ fun ItemEditScreen(
                                         .precision(Precision.INEXACT)
                                         .build()
                                 },
-                                contentDescription = "追加写真 ${index + 1}",
+                                contentDescription = null, // Batch A2: 名前はタップ対象（親）側の semantics に寄せた
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -1289,7 +1308,8 @@ fun ItemEditScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(48.dp)
-                                        .clickable { newImageUris.remove(uri) }
+                                        .semantics { contentDescription = "写真を削除" }
+                                        .clickable(role = Role.Button, onClickLabel = "写真を削除") { newImageUris.remove(uri) }
                                         .align(Alignment.TopEnd)
                                         .testTag("remove_new_photo_$index"),
                                     contentAlignment = Alignment.TopEnd
@@ -1301,7 +1321,7 @@ fun ItemEditScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Close,
-                                            contentDescription = "写真を削除",
+                                            contentDescription = null, // Batch A2: 名前はタップ領域（親 Box）側の semantics に寄せた
                                             tint = Color.White,
                                             modifier = Modifier
                                                 .fillMaxSize()

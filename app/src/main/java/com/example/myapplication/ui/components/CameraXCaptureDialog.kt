@@ -100,6 +100,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1005,7 +1007,9 @@ fun CameraXCaptureDialog(
                             .padding(6.dp)
                             .clip(CircleShape)
                             .background(if (isCapturing) Color.LightGray else Color.White)
-                            .clickable(enabled = !isCapturing && imageCapture != null) {
+                            // Batch A2: シャッターに名前と役割を持たせる
+                            .semantics { contentDescription = "シャッター" }
+                            .clickable(enabled = !isCapturing && imageCapture != null, role = Role.Button, onClickLabel = "撮影") {
                                 val captureUseCase = imageCapture ?: return@clickable
                                 val outFile = storageManager.createTempCameraPhotoFile(
                                     itemTitle.ifBlank { "Unassigned" }
