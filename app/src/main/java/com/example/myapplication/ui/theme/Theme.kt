@@ -9,6 +9,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 
 private val DarkColorScheme = darkColorScheme(
@@ -50,9 +51,17 @@ fun MyApplicationTheme(
         else -> LightColorScheme
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+    // Batch A1: 意味色はテーマの darkTheme 判定に連動させて CompositionLocal で供給する
+    val semanticColors = if (darkTheme) DarkAppSemanticColors else LightAppSemanticColors
+
+    CompositionLocalProvider(
+        LocalAppSemanticColors provides semanticColors,
+        LocalAppTextRoles provides DefaultAppTextRoles
+    ) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = Typography,
+            content = content
+        )
+    }
 }
