@@ -26,6 +26,7 @@ import com.example.myapplication.ui.screens.CompactItemCard
 import com.example.myapplication.ui.screens.HeaderSyncStatusBadge
 import com.example.myapplication.ui.screens.SyncStatusDetailDialog
 import com.example.myapplication.ui.theme.FurimaTheme
+import com.example.myapplication.ui.theme.MyApplicationTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -77,7 +78,7 @@ class A4ListUiTest {
         var clicks = 0
         composeTestRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) {
-                FurimaTheme {
+                MyApplicationTheme {
                     Column(modifier = Modifier.width(200.dp)) {
                         CompactItemCard(
                             itemWithPhotos = makeItem(1),
@@ -108,7 +109,7 @@ class A4ListUiTest {
         var clicks = 0
         composeTestRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) {
-                FurimaTheme {
+                MyApplicationTheme {
                     Column(modifier = Modifier.width(165.dp)) {
                         CompactItemCard(
                             itemWithPhotos = makeRichItem(2),
@@ -148,7 +149,7 @@ class A4ListUiTest {
         try {
             composeTestRule.setContent {
                 CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) {
-                    FurimaTheme {
+                    MyApplicationTheme {
                         Column(modifier = Modifier.width(200.dp)) {
                             CompactItemCard(
                                 itemWithPhotos = ItemWithPhotos(
@@ -189,7 +190,7 @@ class A4ListUiTest {
         val testDensity = Density(1f, 1.5f)
         composeTestRule.setContent {
             CompositionLocalProvider(LocalDensity provides testDensity) {
-                FurimaTheme {
+                MyApplicationTheme {
                     FilterChip(
                         selected = false,
                         onClick = {},
@@ -212,7 +213,7 @@ class A4ListUiTest {
         var retryCalls = 0
         composeTestRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) {
-                FurimaTheme {
+                MyApplicationTheme {
                     SyncStatusDetailDialog(
                         syncProgress = PcSyncProgress(),
                         isConnected = true,
@@ -240,7 +241,7 @@ class A4ListUiTest {
         var clicks = 0
         composeTestRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) {
-                FurimaTheme {
+                MyApplicationTheme {
                     HeaderSyncStatusBadge(
                         syncProgress = PcSyncProgress(),
                         isConnected = true,
