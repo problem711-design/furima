@@ -2,6 +2,7 @@ package com.example.myapplication.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import com.example.myapplication.data.local.isSoldFamilyStatus
+import com.example.myapplication.ui.theme.FurimaTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,7 +27,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 data class ListingWarning(
     val message: String,
@@ -98,7 +98,7 @@ fun ListingValidationBanner(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = if (hasCritical) "出品前チェック（要確認 ${warnings.size}件）" else "出品前メモ（${warnings.size}件）",
-                    fontSize = 12.sp,
+                    style = FurimaTheme.textRoles.bodySmall,
                     fontWeight = FontWeight.Bold,
                     color = accentColor
                 )
@@ -107,7 +107,7 @@ fun ListingValidationBanner(
             warnings.forEach { w ->
                 Text(
                     text = "・${w.message}",
-                    fontSize = 11.sp,
+                    style = FurimaTheme.textRoles.caption,
                     color = if (w.isCritical) Color(0xFF9A3412) else MaterialTheme.colorScheme.onSecondaryContainer
                 )
             }

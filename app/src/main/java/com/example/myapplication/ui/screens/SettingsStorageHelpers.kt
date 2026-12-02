@@ -37,8 +37,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.myapplication.data.local.TextTemplate
+import com.example.myapplication.ui.theme.FurimaTheme
 import java.util.Locale
 
 internal enum class TemplateCategory { TITLE, DESCRIPTION, PROMPT }
@@ -62,21 +62,21 @@ internal fun SectionTemplateDropdown(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("$title (${templates.size}件)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Text("$title (${templates.size}件)", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
             OutlinedButton(
                 onClick = onAddClick,
                 modifier = Modifier.testTag("add_${title}_button")
             ) {
                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("追加", fontSize = 12.sp)
+                Text("追加", style = FurimaTheme.textRoles.bodySmall)
             }
         }
 
         if (templates.isEmpty()) {
             Text(
                 text = "※ 未登録です",
-                fontSize = 11.sp,
+                style = FurimaTheme.textRoles.caption,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
             )
         } else {
@@ -125,7 +125,7 @@ internal fun SectionTemplateDropdown(
                     ) {
                         Text(
                             text = selectedTemplate.content,
-                            fontSize = 11.sp,
+                            style = FurimaTheme.textRoles.caption,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 4,
                             overflow = TextOverflow.Ellipsis
@@ -138,7 +138,7 @@ internal fun SectionTemplateDropdown(
                             TextButton(onClick = { onEditClick(selectedTemplate) }) {
                                 Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
                                 Spacer(modifier = Modifier.width(2.dp))
-                                Text("編集", fontSize = 11.sp)
+                                Text("編集", style = FurimaTheme.textRoles.caption)
                             }
                             TextButton(
                                 onClick = { onDeleteClick(selectedTemplate) },
@@ -146,7 +146,7 @@ internal fun SectionTemplateDropdown(
                             ) {
                                 Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(14.dp))
                                 Spacer(modifier = Modifier.width(2.dp))
-                                Text("削除", fontSize = 11.sp)
+                                Text("削除", style = FurimaTheme.textRoles.caption)
                             }
                         }
                     }

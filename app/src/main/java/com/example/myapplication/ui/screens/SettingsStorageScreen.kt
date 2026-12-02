@@ -1,6 +1,7 @@
 package com.example.myapplication.ui.screens
 
 import android.widget.Toast
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -75,8 +76,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.myapplication.BuildConfig
+import com.example.myapplication.ui.theme.FurimaTheme
 import com.example.myapplication.data.PhotoStorageManager
 import com.example.myapplication.data.ThumbnailCompressionEstimate
 import com.example.myapplication.data.ThumbnailStorageStats
@@ -446,7 +447,7 @@ fun SettingsStorageScreen(
                                     isPromptCategory -> "画像加工プロンプトテンプレート追加"
                                     else -> "商品説明テンプレート追加"
                                 },
-                                fontSize = 16.sp,
+                                style = FurimaTheme.textRoles.title,
                                 fontWeight = FontWeight.Bold
                             )
                         },
@@ -524,16 +525,16 @@ fun SettingsStorageScreen(
                     ) {
                         Text(
                             text = "変数挿入：",
-                            fontSize = 11.sp,
+                            style = FurimaTheme.textRoles.caption,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         AssistChip(
                             onClick = { tplContent += "{title}" },
-                            label = { Text("+ {title} 商品名", fontSize = 11.sp) }
+                            label = { Text("+ {title} 商品名", style = FurimaTheme.textRoles.caption) }
                         )
                         AssistChip(
                             onClick = { tplContent += "{price}" },
-                            label = { Text("+ {price} 価格", fontSize = 11.sp) }
+                            label = { Text("+ {price} 価格", style = FurimaTheme.textRoles.caption) }
                         )
                     }
 
@@ -604,7 +605,7 @@ fun SettingsStorageScreen(
                     Text(
                         text = "設定 & ストレージ管理",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
+                        style = FurimaTheme.textRoles.title,
                         color = MaterialTheme.colorScheme.onPrimary
                     )
                 }
@@ -634,7 +635,7 @@ fun SettingsStorageScreen(
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                             Icon(imageVector = Icons.Default.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("基本費用設定 & プリセット", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text("基本費用設定 & プリセット", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
                         }
 
                         OutlinedButton(
@@ -643,13 +644,13 @@ fun SettingsStorageScreen(
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("追加", fontSize = 12.sp)
+                            Text("追加", style = FurimaTheme.textRoles.bodySmall)
                         }
                     }
 
                     Text(
                         text = "新規出品時に標準適用されるデフォルトプリセットの選択・値編集・削除が行えます（変更すると即座にPCへ同期されます）。",
-                        fontSize = 11.sp,
+                        style = FurimaTheme.textRoles.caption,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                         modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
                     )
@@ -684,7 +685,7 @@ fun SettingsStorageScreen(
                                             }
                                             Text(
                                                 text = preset.name,
-                                                fontSize = 13.sp,
+                                                style = FurimaTheme.textRoles.body,
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
@@ -692,7 +693,7 @@ fun SettingsStorageScreen(
                                         }
                                         Text(
                                             text = "手数料 ${preset.feeRatePercent}% / 送料 ¥${preset.shippingCost} / 経費 ¥${preset.expenseCost}",
-                                            fontSize = 11.sp,
+                                            style = FurimaTheme.textRoles.caption,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
@@ -714,7 +715,7 @@ fun SettingsStorageScreen(
                                             },
                                             modifier = Modifier.testTag("set_default_preset_${preset.id}")
                                         ) {
-                                            Text("標準にする", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            Text("標準にする", style = FurimaTheme.textRoles.caption, fontWeight = FontWeight.Bold)
                                         }
                                     } else {
                                         Surface(
@@ -724,7 +725,7 @@ fun SettingsStorageScreen(
                                             Text(
                                                 text = "デフォルト",
                                                 color = MaterialTheme.colorScheme.onPrimary,
-                                                fontSize = 10.sp,
+                                                style = FurimaTheme.textRoles.badge,
                                                 fontWeight = FontWeight.Bold,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                                             )
@@ -801,11 +802,11 @@ fun SettingsStorageScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(imageVector = Icons.Default.Description, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("タイトル・商品説明テンプレート", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text("タイトル・商品説明テンプレート", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
                     }
                     Text(
                         text = "出品編集画面やまとめ買い作成画面でカーソル位置へワンタップ挿入できる定型文を管理します（PC管理画面とも自動同期）。",
-                        fontSize = 11.sp,
+                        style = FurimaTheme.textRoles.caption,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                     )
 
@@ -881,11 +882,11 @@ fun SettingsStorageScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(imageVector = Icons.Default.FileDownload, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("売上データのCSVエクスポート", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text("売上データのCSVエクスポート", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
                     }
                     Text(
                         text = "出品商品・売却履歴・利益計算の全データをCSV形式で出力し、ExcelやGoogleスプレッドシート等で管理できます。",
-                        fontSize = 11.sp,
+                        style = FurimaTheme.textRoles.caption,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                         modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
                     )
@@ -911,11 +912,11 @@ fun SettingsStorageScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(imageVector = Icons.Default.CleaningServices, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("写真ストレージ管理方針", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text("写真ストレージ管理方針", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
                     }
                     Text(
                         text = "PCへ同期が完了した出品写真は、スマホ端末内では自動的に軽量サムネイルに切り替わり、スマホの空き容量を最大化します。高画質原本の長期保存や売却済み写真のデータクリーンアップは、PC母艦ブラウザ管理画面からワンクリックで安全に実行できます。",
-                        fontSize = 11.sp,
+                        style = FurimaTheme.textRoles.caption,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                         modifier = Modifier.padding(top = 4.dp)
                     )
@@ -932,16 +933,16 @@ fun SettingsStorageScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(imageVector = Icons.Default.PhotoSizeSelectLarge, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("サムネイル保存画質設定", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text("サムネイル保存画質設定", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
                     }
                     Text(
                         text = "一覧表示用サムネイルの保存品質を調整できます。スマホの容量やカメラ性能に合わせて選択してください。",
-                        fontSize = 11.sp,
+                        style = FurimaTheme.textRoles.caption,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                         modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
                     )
 
-                    Text("JPEG圧縮品質: ${thumbQuality.toInt()}%", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    Text("JPEG圧縮品質: ${thumbQuality.toInt()}%", fontWeight = FontWeight.SemiBold, style = FurimaTheme.textRoles.bodySmall)
                     Slider(
                         value = thumbQuality,
                         onValueChange = { thumbQuality = it },
@@ -950,19 +951,19 @@ fun SettingsStorageScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(selected = (thumbQuality.toInt() == 50), onClick = { thumbQuality = 50f }, label = { Text("軽量 (50%)", fontSize = 11.sp) })
-                        FilterChip(selected = (thumbQuality.toInt() == 75), onClick = { thumbQuality = 75f }, label = { Text("標準 (75%)", fontSize = 11.sp) })
-                        FilterChip(selected = (thumbQuality.toInt() == 90), onClick = { thumbQuality = 90f }, label = { Text("高画質 (90%)", fontSize = 11.sp) })
+                        FilterChip(selected = (thumbQuality.toInt() == 50), onClick = { thumbQuality = 50f }, label = { Text("軽量 (50%)", style = FurimaTheme.textRoles.caption) })
+                        FilterChip(selected = (thumbQuality.toInt() == 75), onClick = { thumbQuality = 75f }, label = { Text("標準 (75%)", style = FurimaTheme.textRoles.caption) })
+                        FilterChip(selected = (thumbQuality.toInt() == 90), onClick = { thumbQuality = 90f }, label = { Text("高画質 (90%)", style = FurimaTheme.textRoles.caption) })
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    Text("サムネイル最大解像度", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    Text("サムネイル最大解像度", fontWeight = FontWeight.SemiBold, style = FurimaTheme.textRoles.bodySmall)
                     Spacer(modifier = Modifier.height(4.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(selected = (thumbDim == 320), onClick = { thumbDim = 320 }, label = { Text("小 (320px)", fontSize = 11.sp) })
-                        FilterChip(selected = (thumbDim == 480), onClick = { thumbDim = 480 }, label = { Text("中 (480px・推奨)", fontSize = 11.sp) })
-                        FilterChip(selected = (thumbDim == 640), onClick = { thumbDim = 640 }, label = { Text("大 (640px)", fontSize = 11.sp) })
+                        FilterChip(selected = (thumbDim == 320), onClick = { thumbDim = 320 }, label = { Text("小 (320px)", style = FurimaTheme.textRoles.caption) })
+                        FilterChip(selected = (thumbDim == 480), onClick = { thumbDim = 480 }, label = { Text("中 (480px・推奨)", style = FurimaTheme.textRoles.caption) })
+                        FilterChip(selected = (thumbDim == 640), onClick = { thumbDim = 640 }, label = { Text("大 (640px)", style = FurimaTheme.textRoles.caption) })
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -979,12 +980,12 @@ fun SettingsStorageScreen(
                             Text(
                                 text = "容量シミュレーション & 端末内使用量",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
+                                style = FurimaTheme.textRoles.bodySmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
                                 text = "現在の端末内サムネイル: ${storageStats.thumbnailCount}枚 (${formatStorageBytes(storageStats.thumbnailTotalBytes)}) / 原本: ${storageStats.originalCount}枚 (${formatStorageBytes(storageStats.originalTotalBytes)})",
-                                fontSize = 11.sp,
+                                style = FurimaTheme.textRoles.caption,
                                 modifier = Modifier.testTag("thumbnail_storage_usage_text")
                             )
                             val estKb = String.format(Locale.JAPAN, "%.1f", compressionEstimate.estimatedBytes / 1024.0)
@@ -992,14 +993,14 @@ fun SettingsStorageScreen(
                             val sourceLabel = if (compressionEstimate.usedExistingPhoto) "端末内写真試算" else "標準テスト画像試算"
                             Text(
                                 text = "現在設定での1枚あたり目安サイズ (${sourceLabel}): 約 ${estKb} KB（高画質 ${baseKb} KB 比 ${compressionEstimate.reductionPercent}%削減）",
-                                fontSize = 11.sp,
+                                style = FurimaTheme.textRoles.caption,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier.testTag("thumbnail_estimated_size_text")
                             )
                             Text(
                                 text = "※設定変更は「設定を保存する」後に新しく登録・撮影する写真から適用されます",
-                                fontSize = 10.sp,
+                                style = FurimaTheme.textRoles.caption,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
                             )
                         }
@@ -1027,11 +1028,11 @@ fun SettingsStorageScreen(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .heightIn(min = 48.dp)
                     .testTag("save_settings_button"),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Text("設定を保存する", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("設定を保存する", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
             }
 
             // 最下部：Android Studio同期バージョン表記
@@ -1044,14 +1045,14 @@ fun SettingsStorageScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = "Remix フリマ出品・売上管理",
-                        fontSize = 12.sp,
+                        style = FurimaTheme.textRoles.bodySmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                     )
                     Text(
                         // AUDIT-015: Build 100 到達時の % 100 桁戻りを防ぐため versionCode をそのまま表示する
                         text = "バージョン $versionName (Build $versionCode)",
-                        fontSize = 11.sp,
+                        style = FurimaTheme.textRoles.caption,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                     )
                 }

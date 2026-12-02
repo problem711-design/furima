@@ -73,13 +73,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Precision
 import com.example.myapplication.data.local.PhotoEntity
+import com.example.myapplication.ui.theme.FurimaTheme
 import com.example.myapplication.data.server.ClaudeJobDto
 import com.example.myapplication.ui.screens.claudeLabelColor
 import com.example.myapplication.ui.screens.claudeLabelText
@@ -291,7 +291,7 @@ fun PhotoPreviewDialog(
                             Text(
                                 text = "${safeCurrentPage + 1} / ${photos.size}",
                                 color = Color.White,
-                                fontSize = 13.sp,
+                                style = FurimaTheme.textRoles.body,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier
                                     .padding(horizontal = 10.dp, vertical = 4.dp)
@@ -319,7 +319,7 @@ fun PhotoPreviewDialog(
                                 Text(
                                     text = if (hasLoadedOriginal) "高画質原本" else "サムネイル表示",
                                     color = Color.White,
-                                    fontSize = 11.sp,
+                                    style = FurimaTheme.textRoles.badge,
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.testTag("photo_preview_quality_badge")
                                 )
@@ -387,7 +387,7 @@ fun PhotoPreviewDialog(
                                 Text(
                                     text = claudeLabelText(activeLabelKey),
                                     color = if (activeLabelKey == "approval") Color.Black else Color.White,
-                                    fontSize = 11.sp,
+                                    style = FurimaTheme.textRoles.badge,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier
                                         .padding(horizontal = 10.dp, vertical = 4.dp)
@@ -411,7 +411,7 @@ fun PhotoPreviewDialog(
                                         .heightIn(min = 48.dp)
                                         .testTag("photo_preview_claude_cancel_button")
                                 ) {
-                                    Text("ジョブを取り消す", fontSize = 12.sp, fontWeight = FontWeight.Bold, softWrap = false)
+                                    Text("ジョブを取り消す", style = FurimaTheme.textRoles.bodySmall, fontWeight = FontWeight.Bold, softWrap = false)
                                 }
                             }
                         }
@@ -442,7 +442,7 @@ fun PhotoPreviewDialog(
                             Text(
                                 text = "Muse に送る写真に含める",
                                 color = Color.White,
-                                fontSize = 12.sp,
+                                style = FurimaTheme.textRoles.bodySmall,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -458,7 +458,7 @@ fun PhotoPreviewDialog(
                             ) {
                                 Text(
                                     "選択中 ${selectedCount}枚を Muse に送る",
-                                    fontSize = 12.sp,
+                                    style = FurimaTheme.textRoles.bodySmall,
                                     fontWeight = FontWeight.Bold,
                                     softWrap = false
                                 )
@@ -496,7 +496,7 @@ fun PhotoPreviewDialog(
                         shape = RoundedCornerShape(24.dp),
                         modifier = Modifier
                             .align(Alignment.CenterHorizontally)
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("fetch_original_preview_button")
                     ) {
                         if (fetchingThis) {
@@ -506,7 +506,7 @@ fun PhotoPreviewDialog(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("原本を取得中...", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text("原本を取得中...", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
                         } else {
                             Icon(
                                 imageVector = Icons.Default.CloudDownload,
@@ -514,14 +514,14 @@ fun PhotoPreviewDialog(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("PCから高画質原本を取得", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text("PCから高画質原本を取得", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
                         }
                     }
                     if (fetchErrorMessage != null) {
                         Text(
                             text = fetchErrorMessage!!,
                             color = MaterialTheme.colorScheme.error,
-                            fontSize = 12.sp,
+                            style = FurimaTheme.textRoles.bodySmall,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
                                 .align(Alignment.CenterHorizontally)
@@ -560,7 +560,7 @@ fun PhotoPreviewDialog(
                             Text(
                                 text = "1枚削除しました",
                                 color = Color.White,
-                                fontSize = 13.sp,
+                                style = FurimaTheme.textRoles.body,
                                 fontWeight = FontWeight.Medium
                             )
                             TextButton(
@@ -572,14 +572,14 @@ fun PhotoPreviewDialog(
                                     onUndoDelete?.invoke()
                                 },
                                 modifier = Modifier
-                                    .height(48.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("photo_preview_undo_button")
                             ) {
                                 Text(
                                     text = "元に戻す",
                                     color = Color(0xFF38BDF8),
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp
+                                    style = FurimaTheme.textRoles.body
                                 )
                             }
                         }
@@ -604,7 +604,7 @@ fun PhotoPreviewDialog(
                                 "ピンチで拡大縮小・ダブルタップでズーム切替・左右スワイプで移動"
                         },
                         color = Color.White.copy(alpha = 0.75f),
-                        fontSize = 11.sp
+                        style = FurimaTheme.textRoles.caption
                     )
                 }
             }
@@ -704,7 +704,7 @@ private fun ZoomablePhotoPage(
                     }
             )
         } else {
-            Text("画像を読み込めませんでした", color = Color.LightGray, fontSize = 14.sp)
+            Text("画像を読み込めませんでした", color = Color.LightGray, style = FurimaTheme.textRoles.body)
         }
     }
 }

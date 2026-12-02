@@ -49,6 +49,8 @@ val DefaultAppTextRoles = AppTextRoles(
         fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium,
         fontFeatureSettings = "tnum"
     ),
+    // hud はカメラプレビュー重畳 UI 専用。badge と仕様は同一だが、カメラ側は一括調整できるよう
+    // あえて hud で統一する（A4j レビューでの明記指示、2026-12-02）。通常画面のピルは badge を使う
     hud = TextStyle(fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium)
 )
 

@@ -47,8 +47,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.myapplication.data.local.DefaultSettings
+import com.example.myapplication.ui.theme.FurimaTheme
 import com.example.myapplication.data.local.ItemWithPhotos
 import java.text.NumberFormat
 import java.util.Locale
@@ -131,7 +131,7 @@ fun MergeItemsDialog(
             Text(
                 text = "選択した出品をまとめる (${totalChildCount}点)",
                 fontWeight = FontWeight.Bold,
-                fontSize = 18.sp
+                style = FurimaTheme.textRoles.title
             )
         },
         text = {
@@ -155,7 +155,7 @@ fun MergeItemsDialog(
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
-                        Text("📦 まとめ対象の商品一覧", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text("📦 まとめ対象の商品一覧", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.bodySmall)
                         Spacer(modifier = Modifier.height(4.dp))
                         itemsList.forEach { itemWithPhotos ->
                             Row(
@@ -167,12 +167,12 @@ fun MergeItemsDialog(
                             ) {
                                 Text(
                                     text = "・${itemWithPhotos.item.title}",
-                                    fontSize = 12.sp,
+                                    style = FurimaTheme.textRoles.bodySmall,
                                     modifier = Modifier.weight(1f)
                                 )
                                 Text(
                                     text = formatter.format(itemWithPhotos.item.price),
-                                    fontSize = 12.sp,
+                                    style = FurimaTheme.textRoles.bodySmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 if (itemsList.size > 2) {
@@ -200,7 +200,7 @@ fun MergeItemsDialog(
                                 },
                                 modifier = Modifier.testTag("merge_regenerate_button")
                             ) {
-                                Text("候補が変わったためテキスト・金額を再生成", fontSize = 12.sp)
+                                Text("候補が変わったためテキスト・金額を再生成", style = FurimaTheme.textRoles.bodySmall)
                             }
                         }
                     }
@@ -229,7 +229,7 @@ fun MergeItemsDialog(
                                     isTitleManuallyEdited = true
                                     titleFieldValue = insertMergeTemplateAtCursor(titleFieldValue, tpl.content)
                                 },
-                                label = { Text(tpl.name, fontSize = 11.sp) },
+                                label = { Text(tpl.name, style = FurimaTheme.textRoles.caption) },
                                 modifier = Modifier.testTag("merge_insert_title_template_${tpl.id}")
                             )
                         }
@@ -260,7 +260,7 @@ fun MergeItemsDialog(
                                     isDescriptionManuallyEdited = true
                                     descriptionFieldValue = insertMergeTemplateAtCursor(descriptionFieldValue, tpl.content)
                                 },
-                                label = { Text(tpl.name, fontSize = 11.sp) },
+                                label = { Text(tpl.name, style = FurimaTheme.textRoles.caption) },
                                 modifier = Modifier.testTag("merge_insert_desc_template_${tpl.id}")
                             )
                         }
@@ -303,10 +303,10 @@ fun MergeItemsDialog(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = (shippingText == "210"), onClick = { shippingText = "210" }, label = { Text("210円 (ネコポス/ゆうパケ)", fontSize = 11.sp) })
-                    FilterChip(selected = (shippingText == "450"), onClick = { shippingText = "450" }, label = { Text("450円 (コンパクト)", fontSize = 11.sp) })
-                    FilterChip(selected = (shippingText == "750"), onClick = { shippingText = "750" }, label = { Text("750円 (60サイズ箱)", fontSize = 11.sp) })
-                    FilterChip(selected = (shippingText == "850"), onClick = { shippingText = "850" }, label = { Text("850円 (80サイズ箱)", fontSize = 11.sp) })
+                    FilterChip(selected = (shippingText == "210"), onClick = { shippingText = "210" }, label = { Text("210円 (ネコポス/ゆうパケ)", style = FurimaTheme.textRoles.caption) })
+                    FilterChip(selected = (shippingText == "450"), onClick = { shippingText = "450" }, label = { Text("450円 (コンパクト)", style = FurimaTheme.textRoles.caption) })
+                    FilterChip(selected = (shippingText == "750"), onClick = { shippingText = "750" }, label = { Text("750円 (60サイズ箱)", style = FurimaTheme.textRoles.caption) })
+                    FilterChip(selected = (shippingText == "850"), onClick = { shippingText = "850" }, label = { Text("850円 (80サイズ箱)", style = FurimaTheme.textRoles.caption) })
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -326,10 +326,10 @@ fun MergeItemsDialog(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = (expenseText == "0"), onClick = { isExpenseManuallyEdited = true; expenseText = "0" }, label = { Text("0円", fontSize = 11.sp) })
-                    FilterChip(selected = (expenseText == "55"), onClick = { isExpenseManuallyEdited = true; expenseText = "55" }, label = { Text("55円", fontSize = 11.sp) })
-                    FilterChip(selected = (expenseText == "100"), onClick = { isExpenseManuallyEdited = true; expenseText = "100" }, label = { Text("100円 (箱代)", fontSize = 11.sp) })
-                    FilterChip(selected = (expenseText == "150"), onClick = { isExpenseManuallyEdited = true; expenseText = "150" }, label = { Text("150円 (箱+緩衝材)", fontSize = 11.sp) })
+                    FilterChip(selected = (expenseText == "0"), onClick = { isExpenseManuallyEdited = true; expenseText = "0" }, label = { Text("0円", style = FurimaTheme.textRoles.caption) })
+                    FilterChip(selected = (expenseText == "55"), onClick = { isExpenseManuallyEdited = true; expenseText = "55" }, label = { Text("55円", style = FurimaTheme.textRoles.caption) })
+                    FilterChip(selected = (expenseText == "100"), onClick = { isExpenseManuallyEdited = true; expenseText = "100" }, label = { Text("100円 (箱代)", style = FurimaTheme.textRoles.caption) })
+                    FilterChip(selected = (expenseText == "150"), onClick = { isExpenseManuallyEdited = true; expenseText = "150" }, label = { Text("150円 (箱+緩衝材)", style = FurimaTheme.textRoles.caption) })
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -345,8 +345,8 @@ fun MergeItemsDialog(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = (feeRateText == "5"), onClick = { feeRateText = "5" }, label = { Text("5% (PayPayフリマ等)", fontSize = 11.sp) })
-                    FilterChip(selected = (feeRateText == "10"), onClick = { feeRateText = "10" }, label = { Text("10% (メルカリ等)", fontSize = 11.sp) })
+                    FilterChip(selected = (feeRateText == "5"), onClick = { feeRateText = "5" }, label = { Text("5% (PayPayフリマ等)", style = FurimaTheme.textRoles.caption) })
+                    FilterChip(selected = (feeRateText == "10"), onClick = { feeRateText = "10" }, label = { Text("10% (メルカリ等)", style = FurimaTheme.textRoles.caption) })
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -360,20 +360,20 @@ fun MergeItemsDialog(
                     Column(modifier = Modifier.padding(12.dp)) {
                         Text(
                             text = "💰 まとめ売却の確定利益シミュレーション",
-                            fontSize = 12.sp,
+                            style = FurimaTheme.textRoles.bodySmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "売価 ${formatter.format(inputPrice)} - 手数料(${feeRate}%) ${formatter.format(fee)} - 送料 ${formatter.format(shipping)} - 経費 ${formatter.format(expense)}",
-                            fontSize = 11.sp,
+                            style = FurimaTheme.textRoles.caption,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "確定純利益: ${formatter.format(finalProfit)}",
-                            fontSize = 18.sp,
+                            style = FurimaTheme.textRoles.metric,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )

@@ -36,8 +36,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.myapplication.data.BatchEditSpec
+import com.example.myapplication.ui.theme.FurimaTheme
 import com.example.myapplication.data.BatchPriceMode
 import com.example.myapplication.data.local.DefaultSettings
 import com.example.myapplication.data.local.ItemWithPhotos
@@ -96,7 +96,7 @@ fun BatchEditDialog(
             Text(
                 text = "一括編集 (${selectedItems.size}件)",
                 fontWeight = FontWeight.Bold,
-                fontSize = 18.sp
+                style = FurimaTheme.textRoles.title
             )
         },
         text = {
@@ -108,7 +108,7 @@ fun BatchEditDialog(
             ) {
                 Text(
                     text = "ONにした項目だけを上書きします（OFFの項目は元の値を保持）。",
-                    fontSize = 11.sp,
+                    style = FurimaTheme.textRoles.caption,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
@@ -123,7 +123,7 @@ fun BatchEditDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("ステータスを変更", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text("ステータスを変更", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
                             Switch(
                                 checked = enableStatus,
                                 onCheckedChange = { enableStatus = it },
@@ -140,7 +140,7 @@ fun BatchEditDialog(
                                     FilterChip(
                                         selected = selectedStatus == code,
                                         onClick = { selectedStatus = code },
-                                        label = { Text(label, fontSize = 11.sp) }
+                                        label = { Text(label, style = FurimaTheme.textRoles.caption) }
                                     )
                                 }
                             }
@@ -159,7 +159,7 @@ fun BatchEditDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("費用プリセットを適用", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text("費用プリセットを適用", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
                             Switch(
                                 checked = enableCostPreset,
                                 onCheckedChange = { enableCostPreset = it },
@@ -175,7 +175,7 @@ fun BatchEditDialog(
                                 FilterChip(
                                     selected = useDefaultSettings,
                                     onClick = { useDefaultSettings = true },
-                                    label = { Text("基本設定に従う", fontSize = 11.sp) }
+                                    label = { Text("基本設定に従う", style = FurimaTheme.textRoles.caption) }
                                 )
                                 defaultSettings.presets.forEach { preset ->
                                     FilterChip(
@@ -187,7 +187,7 @@ fun BatchEditDialog(
                                         label = {
                                             Text(
                                                 "${preset.name} (${preset.feeRatePercent}%/¥${preset.shippingCost})",
-                                                fontSize = 11.sp
+                                                style = FurimaTheme.textRoles.caption
                                             )
                                         }
                                     )
@@ -208,7 +208,7 @@ fun BatchEditDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("価格を一括変更", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text("価格を一括変更", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
                             Switch(
                                 checked = enablePrice,
                                 onCheckedChange = { enablePrice = it },
@@ -221,17 +221,17 @@ fun BatchEditDialog(
                                 FilterChip(
                                     selected = priceMode == BatchPriceMode.DELTA_YEN,
                                     onClick = { priceMode = BatchPriceMode.DELTA_YEN },
-                                    label = { Text("±金額 (円)", fontSize = 11.sp) }
+                                    label = { Text("±金額 (円)", style = FurimaTheme.textRoles.caption) }
                                 )
                                 FilterChip(
                                     selected = priceMode == BatchPriceMode.DELTA_PERCENT,
                                     onClick = { priceMode = BatchPriceMode.DELTA_PERCENT },
-                                    label = { Text("±割合 (%)", fontSize = 11.sp) }
+                                    label = { Text("±割合 (%)", style = FurimaTheme.textRoles.caption) }
                                 )
                                 FilterChip(
                                     selected = priceMode == BatchPriceMode.FIXED,
                                     onClick = { priceMode = BatchPriceMode.FIXED },
-                                    label = { Text("固定額に設定", fontSize = 11.sp) }
+                                    label = { Text("固定額に設定", style = FurimaTheme.textRoles.caption) }
                                 )
                             }
                             if (priceMode != BatchPriceMode.FIXED) {
@@ -240,12 +240,12 @@ fun BatchEditDialog(
                                     FilterChip(
                                         selected = isNegativeDelta,
                                         onClick = { isNegativeDelta = true },
-                                        label = { Text("値下げ (-)", fontSize = 11.sp) }
+                                        label = { Text("値下げ (-)", style = FurimaTheme.textRoles.caption) }
                                     )
                                     FilterChip(
                                         selected = !isNegativeDelta,
                                         onClick = { isNegativeDelta = false },
-                                        label = { Text("値上げ (+)", fontSize = 11.sp) }
+                                        label = { Text("値上げ (+)", style = FurimaTheme.textRoles.caption) }
                                     )
                                 }
                             }
@@ -272,7 +272,7 @@ fun BatchEditDialog(
                             )
                             Text(
                                 text = "※ 変更後の価格が 0円未満になる場合は 0円に自動調整されます",
-                                fontSize = 10.sp,
+                                style = FurimaTheme.textRoles.caption,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -296,14 +296,14 @@ fun BatchEditDialog(
                         Column(modifier = Modifier.padding(10.dp)) {
                             Text(
                                 text = "変更サンプル（先頭1件：${sampleItem.title.ifBlank { "無題" }}）",
-                                fontSize = 11.sp,
+                                style = FurimaTheme.textRoles.caption,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "状態：$beforeStatus ➔ $afterStatus ／ 価格：${formatter.format(sampleItem.price)} ➔ ${formatter.format(previewNewPrice)}",
-                                fontSize = 11.sp,
+                                style = FurimaTheme.textRoles.caption,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         }

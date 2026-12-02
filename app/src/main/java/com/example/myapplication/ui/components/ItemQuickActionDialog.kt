@@ -53,9 +53,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.myapplication.data.local.ItemWithPhotos
+import com.example.myapplication.ui.theme.FurimaTheme
 import com.example.myapplication.data.local.isSoldFamilyStatus
 import com.example.myapplication.data.local.statusLabelOf
 import java.io.File
@@ -195,7 +195,7 @@ fun ItemQuickActionDialog(
                             modifier = Modifier.fillMaxSize()
                         )
                     } else {
-                        Text("No Photo", fontSize = 10.sp, color = Color.Gray)
+                        Text("No Photo", style = FurimaTheme.textRoles.caption, color = Color.Gray)
                     }
                 }
 
@@ -205,7 +205,7 @@ fun ItemQuickActionDialog(
                     Text(
                         text = item.title.ifBlank { "無題の商品" },
                         fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
+                        style = FurimaTheme.textRoles.body,
                         maxLines = 1
                     )
                     Spacer(modifier = Modifier.height(2.dp))
@@ -213,7 +213,7 @@ fun ItemQuickActionDialog(
                         Text(
                             text = formatter.format(if (isSoldFam && item.soldPrice > 0) item.soldPrice else item.price),
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
+                            style = FurimaTheme.textRoles.metric,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -227,7 +227,7 @@ fun ItemQuickActionDialog(
                             Text(
                                 text = statusBadgeLabel,
                                 color = Color.White,
-                                fontSize = 10.sp,
+                                style = FurimaTheme.textRoles.badge,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -283,7 +283,7 @@ fun ItemQuickActionDialog(
                     // レビュー §30.4-6: 5ステータスへ直接切り替えるチップ列 (下書き済み・発送準備中を含む)
                     Text(
                         text = "ステータスを変更",
-                        fontSize = 11.sp,
+                        style = FurimaTheme.textRoles.caption,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -303,7 +303,7 @@ fun ItemQuickActionDialog(
                                         onDismiss()
                                     }
                                 },
-                                label = { Text(statusLabelOf(code), fontSize = 11.sp) },
+                                label = { Text(statusLabelOf(code), style = FurimaTheme.textRoles.caption) },
                                 modifier = Modifier.testTag("quick_action_status_chip_$code")
                             )
                         }
@@ -411,8 +411,8 @@ private fun QuickActionButton(
             }
             Spacer(modifier = Modifier.width(12.dp))
             Column {
-                Text(text = label, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
-                Text(text = subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(text = label, fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body, color = MaterialTheme.colorScheme.onSurface)
+                Text(text = subtitle, style = FurimaTheme.textRoles.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

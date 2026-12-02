@@ -76,9 +76,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.myapplication.data.server.SyncPhase
+import com.example.myapplication.ui.theme.FurimaTheme
 import com.example.myapplication.ui.FleaMarketViewModel
 
 @Composable
@@ -115,7 +115,7 @@ fun PcSyncScreen(
                         Text(
                             text = "ログはまだありません",
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                            fontSize = 13.sp
+                            style = FurimaTheme.textRoles.body
                         )
                     } else {
                         LazyColumn(
@@ -127,7 +127,7 @@ fun PcSyncScreen(
                             items(serverLogs.reversed()) { log ->
                                 Text(
                                     text = log,
-                                    fontSize = 11.sp,
+                                    style = FurimaTheme.textRoles.caption,
                                     fontFamily = FontFamily.Monospace,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
@@ -166,7 +166,7 @@ fun PcSyncScreen(
                     Text(
                         text = "PC連携・管理",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
+                        style = FurimaTheme.textRoles.title,
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }
@@ -224,7 +224,7 @@ fun PcSyncScreen(
                                 Text(
                                     text = "PCブラウザ連携",
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp
+                                    style = FurimaTheme.textRoles.title
                                 )
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(
@@ -238,7 +238,7 @@ fun PcSyncScreen(
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = if (isServerRunning) "Webサーバー稼働中" else "サーバー停止中",
-                                        fontSize = 12.sp,
+                                        style = FurimaTheme.textRoles.bodySmall,
                                         fontWeight = FontWeight.Medium,
                                         color = if (isServerRunning) Color(0xFF047857) else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -262,7 +262,7 @@ fun PcSyncScreen(
                         Column {
                             Text(
                                 text = "PCのブラウザで以下のアドレスを開いてください：",
-                                fontSize = 12.sp,
+                                style = FurimaTheme.textRoles.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(modifier = Modifier.height(6.dp))
@@ -285,7 +285,7 @@ fun PcSyncScreen(
                                     Text(
                                         text = serverUrl ?: "IPアドレスを取得中...",
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
+                                        style = FurimaTheme.textRoles.body,
                                         fontFamily = FontFamily.Monospace,
                                         color = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.weight(1f).padding(end = 8.dp)
@@ -325,7 +325,7 @@ fun PcSyncScreen(
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = "認証コード: $serverToken",
-                                fontSize = 11.sp,
+                                style = FurimaTheme.textRoles.caption,
                                 fontFamily = FontFamily.Monospace,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -340,7 +340,7 @@ fun PcSyncScreen(
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = "※ スマホとPCが同一Wi-Fiまたはテザリング接続されている必要があります",
-                                    fontSize = 11.sp,
+                                    style = FurimaTheme.textRoles.caption,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -356,7 +356,7 @@ fun PcSyncScreen(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("アクセスログを見る (${serverLogs.size}件)", fontSize = 12.sp)
+                                Text("アクセスログを見る (${serverLogs.size}件)", style = FurimaTheme.textRoles.bodySmall)
                             }
                         }
                     }
@@ -364,9 +364,8 @@ fun PcSyncScreen(
                     AnimatedVisibility(visible = !isServerRunning) {
                         Text(
                             text = "スイッチをONにすると、スマホ内にWebサーバーが起動します。PCブラウザから商品の写真閲覧・新規出品・編集・説明文コピーが可能になります。",
-                            fontSize = 13.sp,
+                            style = FurimaTheme.textRoles.body,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-                            lineHeight = 18.sp
                         )
                     }
                 }
@@ -482,7 +481,7 @@ fun PcSyncScreen(
                             Text(
                                 text = "母艦PCサーバー連携 (第2世代)",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp
+                                style = FurimaTheme.textRoles.body
                             )
                         }
 
@@ -498,7 +497,7 @@ fun PcSyncScreen(
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = if (isPcConnected) "接続中" else "未接続",
-                                fontSize = 11.sp,
+                                style = FurimaTheme.textRoles.caption,
                                 fontWeight = FontWeight.Medium,
                                 color = if (isPcConnected) Color(0xFF047857) else MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -508,7 +507,7 @@ fun PcSyncScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = "PC側画面のQRコードをスキャンするかアドレスを入力し、差分写真の高速送信とスマホ側の自動容量削減を行います。",
-                        fontSize = 12.sp,
+                        style = FurimaTheme.textRoles.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
@@ -590,7 +589,7 @@ fun PcSyncScreen(
                                     Text(
                                         text = "送信済み写真一覧 (${missingOriginalItems.size}件)",
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
+                                        style = FurimaTheme.textRoles.body,
                                         color = Color(0xFF0369A1)
                                     )
                                     IconButton(
@@ -623,7 +622,7 @@ fun PcSyncScreen(
                                     for (itemWithPhotos in missingOriginalItems) {
                                         Text(
                                             text = "• ${itemWithPhotos.item.title} (ID: ${itemWithPhotos.item.id})",
-                                            fontSize = 11.sp,
+                                            style = FurimaTheme.textRoles.caption,
                                             fontFamily = FontFamily.Monospace,
                                             color = Color(0xFF075985)
                                         )
@@ -643,9 +642,8 @@ fun PcSyncScreen(
                             Column(modifier = Modifier.padding(12.dp)) {
                                 Text(
                                     text = "画面オフ中の同期進捗を通知バーに表示できます（未許可でも同期は実行されます）。",
-                                    fontSize = 12.sp,
+                                    style = FurimaTheme.textRoles.bodySmall,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    lineHeight = 17.sp
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 FilledTonalButton(
@@ -656,7 +654,7 @@ fun PcSyncScreen(
                                         .minimumInteractiveComponentSize()
                                         .testTag("request_sync_notification_permission_button")
                                 ) {
-                                    Text("通知を許可", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("通知を許可", style = FurimaTheme.textRoles.bodySmall, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -681,7 +679,7 @@ fun PcSyncScreen(
                                 ) {
                                     Text(
                                         text = syncStatus.detailMessage.ifBlank { "同期処理中..." },
-                                        fontSize = 12.sp,
+                                        style = FurimaTheme.textRoles.bodySmall,
                                         fontWeight = FontWeight.Medium,
                                         color = if (syncStatus.phase == SyncPhase.ERROR) {
                                             MaterialTheme.colorScheme.onErrorContainer
@@ -697,7 +695,7 @@ fun PcSyncScreen(
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
                                             text = "${syncStatus.progressPercent.coerceIn(0, 100)}%",
-                                            fontSize = 11.sp,
+                                            style = FurimaTheme.textRoles.caption,
                                             fontFamily = FontFamily.Monospace,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary
@@ -718,7 +716,7 @@ fun PcSyncScreen(
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         text = syncStatus.errorDetail.orEmpty(),
-                                        fontSize = 11.sp,
+                                        style = FurimaTheme.textRoles.caption,
                                         color = MaterialTheme.colorScheme.error
                                     )
                                 }
@@ -747,7 +745,7 @@ fun PcSyncScreen(
                                 .testTag("test_pc_connection_button"),
                             contentPadding = PaddingValues(vertical = 12.dp)
                         ) {
-                            Text("接続確認", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text("接続確認", style = FurimaTheme.textRoles.body, fontWeight = FontWeight.SemiBold)
                         }
 
                         androidx.compose.material3.Button(
@@ -762,7 +760,7 @@ fun PcSyncScreen(
                         ) {
                             Text(
                                 if (isSyncBusy) "同期中..." else "差分同期＆容量解放",
-                                fontSize = 13.sp,
+                                style = FurimaTheme.textRoles.body,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1
                             )

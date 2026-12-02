@@ -1,6 +1,10 @@
 package com.example.myapplication.ui.components
 
 import android.content.Context
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.CaptureRequest
@@ -104,7 +108,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
@@ -113,6 +116,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Precision
 import com.example.myapplication.data.PhotoStorageManager
+import com.example.myapplication.ui.theme.FurimaTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -126,6 +130,21 @@ import kotlin.math.roundToInt
 
 @Composable
 fun CameraXCaptureDialog(
+    itemTitle: String,
+    onPhotosCaptured: (List<String>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    // 計画 §9 の判断（2026-12-02、陛下の指示で上限ありに決定）: カメラ画面の文字は
+    // 端末の文字拡大に追従するが、プレビューの視認性を守るため拡大率を 1.3 倍で頭打ちにする。
+    val density = LocalDensity.current
+    val cappedDensity = Density(density.density, minOf(density.fontScale, 1.3f))
+    CompositionLocalProvider(LocalDensity provides cappedDensity) {
+        CameraXCaptureDialogContent(itemTitle, onPhotosCaptured, onDismiss)
+    }
+}
+
+@Composable
+private fun CameraXCaptureDialogContent(
     itemTitle: String,
     onPhotosCaptured: (List<String>) -> Unit,
     onDismiss: () -> Unit
@@ -597,7 +616,7 @@ fun CameraXCaptureDialog(
                     Text(
                         text = msg,
                         color = Color.White,
-                        fontSize = 13.sp,
+                        style = FurimaTheme.textRoles.body,
                         modifier = Modifier.padding(16.dp)
                     )
                 }
@@ -760,7 +779,7 @@ fun CameraXCaptureDialog(
                     Text(
                         text = "保存解像度:",
                         color = Color.White.copy(alpha = 0.78f),
-                        fontSize = 10.sp,
+                        style = FurimaTheme.textRoles.hud,
                         modifier = Modifier.padding(end = 6.dp)
                     )
                     Surface(
@@ -779,7 +798,7 @@ fun CameraXCaptureDialog(
                         Text(
                             text = if (isHighResMode) "フル解像度" else "標準 2048px",
                             color = Color.White,
-                            fontSize = 11.sp,
+                            style = FurimaTheme.textRoles.hud,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
@@ -846,7 +865,7 @@ fun CameraXCaptureDialog(
                                 Text(
                                     text = String.format(Locale.US, "%.1fx", preset),
                                     color = if (active) Color.Black else Color.White,
-                                    fontSize = 11.sp,
+                                    style = FurimaTheme.textRoles.hud,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
@@ -857,7 +876,7 @@ fun CameraXCaptureDialog(
                     Text(
                         text = String.format(Locale.US, "現在 %.1fx", currentZoom),
                         color = Color.White.copy(alpha = 0.85f),
-                        fontSize = 11.sp
+                        style = FurimaTheme.textRoles.hud
                     )
                 }
 
@@ -874,9 +893,9 @@ fun CameraXCaptureDialog(
                         Text(
                             text = "明るさ",
                             color = Color.White,
-                            fontSize = 11.sp,
+                            style = FurimaTheme.textRoles.hud,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.width(44.dp)
+                            modifier = Modifier.widthIn(min = 44.dp)
                         )
                         Slider(
                             value = evIndex.toFloat(),
@@ -901,10 +920,10 @@ fun CameraXCaptureDialog(
                         Text(
                             text = if (evIndex == 0) "0.0 EV" else evFormatted,
                             color = if (evIndex == 0) Color.White else Color(0xFFFACC15),
-                            fontSize = 11.sp,
+                            style = FurimaTheme.textRoles.hud,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
-                                .width(58.dp)
+                                .widthIn(min = 58.dp)
                                 .clickable {
                                     evIndex = 0
                                     activeCamera?.cameraControl?.setExposureCompensationIndex(0)
@@ -921,7 +940,7 @@ fun CameraXCaptureDialog(
                     Text(
                         text = captureErrorMessage!!,
                         color = Color(0xFFFF8A80),
-                        fontSize = 12.sp,
+                        style = FurimaTheme.textRoles.bodySmall,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -977,7 +996,7 @@ fun CameraXCaptureDialog(
                                     Text(
                                         text = "${capturedPaths.size}",
                                         color = Color.White,
-                                        fontSize = 10.sp,
+                                        style = FurimaTheme.textRoles.hud,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                     )
@@ -1008,7 +1027,7 @@ fun CameraXCaptureDialog(
                             Text(
                                 text = "タップでピント",
                                 color = Color.White.copy(alpha = 0.7f),
-                                fontSize = 11.sp
+                                style = FurimaTheme.textRoles.hud
                             )
                         }
                     }
@@ -1126,7 +1145,7 @@ fun CameraXCaptureDialog(
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = if (capturedPaths.isEmpty()) "完了" else "完了(${capturedPaths.size})",
-                                fontSize = 13.sp,
+                                style = FurimaTheme.textRoles.body,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1
                             )

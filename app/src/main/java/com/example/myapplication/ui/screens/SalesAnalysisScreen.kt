@@ -1,6 +1,7 @@
 package com.example.myapplication.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,8 +51,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.myapplication.data.local.ItemEntity
+import com.example.myapplication.ui.theme.FurimaTheme
 import com.example.myapplication.data.local.isSoldFamilyStatus
 import com.example.myapplication.data.local.ItemWithPhotos
 import com.example.myapplication.ui.FleaMarketViewModel
@@ -259,7 +260,7 @@ fun SalesAnalysisScreen(
                     Text(
                         text = "売上 & 価格帯・日数分析",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
+                        style = FurimaTheme.textRoles.title,
                         color = MaterialTheme.colorScheme.onPrimary
                     )
                 }
@@ -282,7 +283,7 @@ fun SalesAnalysisScreen(
                     FilterChip(
                         selected = (timeRange == range),
                         onClick = { viewModel.setTimeRange(range) },
-                        label = { Text(range.label, fontWeight = FontWeight.Bold, fontSize = 12.sp) },
+                        label = { Text(range.label, fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.bodySmall) },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -305,7 +306,7 @@ fun SalesAnalysisScreen(
                         Text(
                             text = "📊 ${timeRange.label}の実績サマリー",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
+                            style = FurimaTheme.textRoles.body,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                         Box(
@@ -318,7 +319,7 @@ fun SalesAnalysisScreen(
                                 text = "利益率: $overallProfitMargin%",
                                 color = MaterialTheme.colorScheme.onPrimary,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp
+                                style = FurimaTheme.textRoles.badge
                             )
                         }
                     }
@@ -327,14 +328,14 @@ fun SalesAnalysisScreen(
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column {
-                            Text("総売上金額", fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
-                            Text(formatter.format(totalSales), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Text("総売上金額", style = FurimaTheme.textRoles.caption, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
+                            Text(formatter.format(totalSales), style = FurimaTheme.textRoles.title, fontWeight = FontWeight.Bold)
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text("総純利益額", fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
+                            Text("総純利益額", style = FurimaTheme.textRoles.caption, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
                             Text(
                                 formatter.format(totalProfit),
-                                fontSize = 20.sp,
+                                style = FurimaTheme.textRoles.title,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -346,11 +347,11 @@ fun SalesAnalysisScreen(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
-                        Text("売却点数: ${soldItems.size}点", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        Text("売却点数: ${soldItems.size}点", fontWeight = FontWeight.SemiBold, style = FurimaTheme.textRoles.bodySmall)
                         Text(
                             "平均単価: ${if (soldItems.isNotEmpty()) formatter.format(totalSales / soldItems.size) else "¥0"}",
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.sp
+                            style = FurimaTheme.textRoles.bodySmall
                         )
                     }
 
@@ -360,9 +361,9 @@ fun SalesAnalysisScreen(
 
                     // 経費・手数料内訳の詳細
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("手数料合計: ${formatter.format(totalFees)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
-                        Text("送料合計: ${formatter.format(totalShipping)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
-                        Text("資材費合計: ${formatter.format(totalExpenses)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                        Text("手数料合計: ${formatter.format(totalFees)}", style = FurimaTheme.textRoles.caption, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                        Text("送料合計: ${formatter.format(totalShipping)}", style = FurimaTheme.textRoles.caption, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                        Text("資材費合計: ${formatter.format(totalExpenses)}", style = FurimaTheme.textRoles.caption, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
                     }
                 }
             }
@@ -370,7 +371,7 @@ fun SalesAnalysisScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             // ② スマート・インサイト（人気ライン・売上No.1・平均日数・まとめ買い節約）
-            Text("💡 分析ハイライト", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text("💡 分析ハイライト", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
             Spacer(modifier = Modifier.height(8.dp))
 
             if (soldItems.isEmpty()) {
@@ -380,7 +381,7 @@ fun SalesAnalysisScreen(
                 ) {
                     Text(
                         text = "${timeRange.label}の売却データがまだありません。売却済み商品が登録されると自動分析が表示されます。",
-                        fontSize = 12.sp,
+                        style = FurimaTheme.textRoles.bodySmall,
                         color = Color.Gray,
                         modifier = Modifier.padding(14.dp)
                     )
@@ -437,7 +438,7 @@ fun SalesAnalysisScreen(
             Spacer(modifier = Modifier.height(18.dp))
 
             // ③ 価格帯別の詳細分析テーブル ＆ 構成比バー
-            Text("🎯 価格帯別の売上・点数内訳", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text("🎯 価格帯別の売上・点数内訳", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
             Spacer(modifier = Modifier.height(8.dp))
 
             Card(
@@ -456,11 +457,11 @@ fun SalesAnalysisScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(tier.label, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Text(tier.label, fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.bodySmall)
                                 Text(
                                     "${tier.count}点 (${countShare}%)",
                                     fontWeight = FontWeight.SemiBold,
-                                    fontSize = 12.sp,
+                                    style = FurimaTheme.textRoles.bodySmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
@@ -481,15 +482,15 @@ fun SalesAnalysisScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("売上: ${formatter.format(tier.totalSales)}", fontSize = 11.sp, color = Color.Gray)
+                                Text("売上: ${formatter.format(tier.totalSales)}", style = FurimaTheme.textRoles.caption, color = Color.Gray)
                                 Text(
                                     "利益: ${formatter.format(tier.totalProfit)} (利益率 ${tier.profitMargin}%)",
-                                    fontSize = 11.sp,
+                                    style = FurimaTheme.textRoles.caption,
                                     color = Color.DarkGray
                                 )
                                 Text(
                                     "平均: ${if (tier.count > 0) String.format(Locale.JAPAN, "%.1f日", tier.avgLeadTimeDays) else "-"}",
-                                    fontSize = 11.sp,
+                                    style = FurimaTheme.textRoles.caption,
                                     color = Color.Gray
                                 )
                             }
@@ -505,7 +506,7 @@ fun SalesAnalysisScreen(
             Spacer(modifier = Modifier.height(18.dp))
 
             // ④ 売却スピード（日数）の内訳
-            Text("⚡ 売却スピードの内訳", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text("⚡ 売却スピードの内訳", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
             Spacer(modifier = Modifier.height(8.dp))
 
             Card(
@@ -531,13 +532,13 @@ fun SalesAnalysisScreen(
                 onClick = { viewModel.exportAllToCsv(context) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
+                    .heightIn(min = 50.dp)
                     .testTag("export_csv_full_button"),
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Icon(imageVector = Icons.Default.FileDownload, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("全売上データをCSVで出力 (Excel/共有)", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text("全売上データをCSVで出力 (Excel/共有)", style = FurimaTheme.textRoles.body, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -574,9 +575,9 @@ fun InsightItemCard(
             Spacer(modifier = Modifier.width(12.dp))
 
             Column {
-                Text(text = title, fontSize = 11.sp, color = Color.Gray, fontWeight = FontWeight.Medium)
-                Text(text = headline, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                Text(text = description, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(text = title, style = FurimaTheme.textRoles.caption, color = Color.Gray, fontWeight = FontWeight.Medium)
+                Text(text = headline, style = FurimaTheme.textRoles.body, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text(text = description, style = FurimaTheme.textRoles.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -590,11 +591,11 @@ fun SpeedRow(label: String, count: Int, total: Int) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text = label, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Text(text = label, style = FurimaTheme.textRoles.bodySmall, fontWeight = FontWeight.Medium)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text = "${count}件", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(text = "${count}件", style = FurimaTheme.textRoles.bodySmall, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.width(6.dp))
-            Text(text = "(${percent}%)", fontSize = 11.sp, color = Color.Gray)
+            Text(text = "(${percent}%)", style = FurimaTheme.textRoles.caption, color = Color.Gray)
         }
     }
 }

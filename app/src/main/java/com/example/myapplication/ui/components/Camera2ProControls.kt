@@ -1,5 +1,8 @@
 package com.example.myapplication.ui.components
 
+import com.example.myapplication.ui.theme.FurimaTheme
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
 import android.content.Context
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraMetadata
@@ -40,7 +43,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
 internal enum class CameraGuideMode {
@@ -104,15 +106,15 @@ internal fun Camera2ProControlsPanel(
             Text(
                 text = "簡易マニュアル調整 (対応項目のみ表示)",
                 color = Color(0xFFFACC15),
-                fontSize = 11.sp,
+                style = FurimaTheme.textRoles.hud,
                 fontWeight = FontWeight.Bold
             )
             TextButton(
                 onClick = onResetAll,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                modifier = Modifier.height(32.dp)
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text("Auto戻し", color = Color.White, fontSize = 11.sp)
+                Text("Auto戻し", color = Color.White, style = FurimaTheme.textRoles.hud)
             }
         }
 
@@ -126,8 +128,8 @@ internal fun Camera2ProControlsPanel(
                 Text(
                     text = if (manualIso == null) "ISO: Auto" else "ISO: $manualIso",
                     color = Color.White,
-                    fontSize = 11.sp,
-                    modifier = Modifier.width(74.dp)
+                    style = FurimaTheme.textRoles.hud,
+                    modifier = Modifier.widthIn(min = 74.dp)
                 )
                 Slider(
                     value = currentIsoVal.toFloat(),
@@ -158,11 +160,11 @@ internal fun Camera2ProControlsPanel(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("SS:", color = Color.White, fontSize = 11.sp)
+                    Text("SS:", color = Color.White, style = FurimaTheme.textRoles.hud)
                     FilterChip(
                         selected = manualShutterNanos == null,
                         onClick = { onShutterChange(null) },
-                        label = { Text("Auto", fontSize = 10.sp) },
+                        label = { Text("Auto", style = FurimaTheme.textRoles.hud) },
                         colors = FilterChipDefaults.filterChipColors(
                             labelColor = Color.White,
                             selectedLabelColor = Color.Black,
@@ -173,7 +175,7 @@ internal fun Camera2ProControlsPanel(
                         FilterChip(
                             selected = manualShutterNanos == preset.nanos,
                             onClick = { onShutterChange(preset.nanos) },
-                            label = { Text(preset.label, fontSize = 10.sp) },
+                            label = { Text(preset.label, style = FurimaTheme.textRoles.hud) },
                             colors = FilterChipDefaults.filterChipColors(
                                 labelColor = Color.White,
                                 selectedLabelColor = Color.Black,
@@ -210,7 +212,7 @@ internal fun Camera2ProControlsPanel(
                         onClick = {
                             onAwbChange(if (mode == CameraMetadata.CONTROL_AWB_MODE_AUTO) null else mode)
                         },
-                        label = { Text(label, fontSize = 10.sp) },
+                        label = { Text(label, style = FurimaTheme.textRoles.hud) },
                         colors = FilterChipDefaults.filterChipColors(
                             labelColor = Color.White,
                             selectedLabelColor = Color.Black,

@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.myapplication.data.local.ItemWithPhotos
+import com.example.myapplication.ui.theme.FurimaTheme
 import com.example.myapplication.data.local.isSoldFamilyStatus
 import com.example.myapplication.ui.FleaMarketViewModel
 import java.text.NumberFormat
@@ -328,7 +329,7 @@ fun TrashScreen(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "ゴミ箱に入れた商品は30日後に自動で完全削除されます。それまではいつでも元の出品一覧へ復元できます。",
-                        fontSize = 12.sp,
+                        style = FurimaTheme.textRoles.bodySmall,
                         lineHeight = 16.sp,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
@@ -360,7 +361,7 @@ fun TrashScreen(
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "削除した商品はここに30日間保管され、いつでも復元できます。",
-                            fontSize = 12.sp,
+                            style = FurimaTheme.textRoles.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                         )
                     }
@@ -441,7 +442,7 @@ fun TrashScreen(
                                         } else {
                                             Text(
                                                 text = "写真なし",
-                                                fontSize = 10.sp,
+                                                style = FurimaTheme.textRoles.caption,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
@@ -453,7 +454,7 @@ fun TrashScreen(
                                         Text(
                                             text = item.title.ifBlank { "無題の商品" },
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 14.sp,
+                                            style = FurimaTheme.textRoles.body,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             color = MaterialTheme.colorScheme.onSurface
@@ -466,7 +467,7 @@ fun TrashScreen(
                                             Text(
                                                 text = formatter.format(displayPrice),
                                                 fontWeight = FontWeight.Bold,
-                                                fontSize = 13.sp,
+                                                style = FurimaTheme.textRoles.metric,
                                                 color = MaterialTheme.colorScheme.primary
                                             )
                                             Surface(
@@ -475,7 +476,7 @@ fun TrashScreen(
                                             ) {
                                                 Text(
                                                     text = "完全削除まであと ${remainingDays}日",
-                                                    fontSize = 10.sp,
+                                                    style = FurimaTheme.textRoles.badge,
                                                     fontWeight = FontWeight.Bold,
                                                     color = MaterialTheme.colorScheme.onErrorContainer,
                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -485,7 +486,7 @@ fun TrashScreen(
                                         Spacer(modifier = Modifier.height(2.dp))
                                         Text(
                                             text = "削除日時 ${dateFormat.format(Date(deletedAt))}",
-                                            fontSize = 11.sp,
+                                            style = FurimaTheme.textRoles.caption,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
@@ -514,7 +515,7 @@ fun TrashScreen(
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("元に戻す", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                        Text("元に戻す", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.bodySmall)
                                     }
 
                                     OutlinedButton(
@@ -533,7 +534,7 @@ fun TrashScreen(
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("完全削除", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                        Text("完全削除", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.bodySmall)
                                     }
                                 }
                             }
@@ -560,7 +561,7 @@ fun TrashScreen(
                             Text(
                                 text = "${targetIds.size}件選択",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
+                                style = FurimaTheme.textRoles.body,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             Spacer(modifier = Modifier.weight(1f))
@@ -576,7 +577,7 @@ fun TrashScreen(
                             ) {
                                 Icon(imageVector = Icons.Default.RestoreFromTrash, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("一括復元", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Text("一括復元", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.bodySmall)
                             }
                             Button(
                                 onClick = { showBatchPermanentConfirm = true },
@@ -585,7 +586,7 @@ fun TrashScreen(
                             ) {
                                 Icon(imageVector = Icons.Default.DeleteForever, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("完全削除", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Text("完全削除", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.bodySmall)
                             }
                         }
                     }

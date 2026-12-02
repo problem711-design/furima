@@ -1,6 +1,6 @@
 # 開発進捗・引き継ぎログ (Progress & Handover Log)
 
-**現在バージョン: `v1.6 (Build 18)` (`versionName = "1.6"`, `versionCode = 1618`)**（2026-12-02 時点）
+**現在バージョン: `v1.6 (Build 24)` (`versionName = "1.6"`, `versionCode = 1624`)**（2026-12-02 時点）
 
 本ドキュメントは、第2世代アーキテクチャ（母艦PCマスターサーバー型 ＆ MD5ハッシュ差分同期構成）の現行構成、実装・レビュー規則、および主要マイルストーンを管理するための引き継ぎ台帳です。過去のフェーズ別詳細ログ・計画書・レビュー台帳は [`docs/archive/`](docs/archive/) に整理・保管しています。
 
@@ -50,7 +50,82 @@
 
 ## 3. 主要マイルストーン履歴（整理版）
 
-### `v1.6 (Build 18)` — 2026-12-02（最新）
+### `v1.6 (Build 24)` — 2026-12-02（最新）
+
+Android UI 改善 Batch A4j（レイアウト＋タイポグラフィ移行・カメラ）:
+
+- CameraXCaptureDialog（11 件）と Camera2ProControls（7 件）の直接指定を A1 の文字役割へ移行し、fontSize 直接指定を 0 件にした。色は変更なし（A5 の担当）
+- 割り当て: カメラ上の操作ラベル・チップ・数値表示（11sp・10sp）はすべて hud へ。状態メッセージ 13sp と「完了」ボタン 13sp は body、撮影エラー 12sp は bodySmall
+- カメラ HUD の拡大上限（計画 §9、2026-12-02 に陛下が「一応付ける。サイズは任せる」と決定）: `CameraXCaptureDialog` の入口で LocalDensity の fontScale を 1.3 倍で頭打ちにして内側へ提供する（上限値は Muse の裁量で 1.3 に決定。プレビュー視認性と読みやすさの釣り合い）。Camera2ProControls も同じダイアログ内にあるため一括で効く
+- 不要になった `androidx.compose.ui.unit.sp` の import を両ファイルから除去
+- テスト: カメラ画面は実機・権限前提のため、本バッチでは新規 UI テストを追加しない
+- バージョン表記 4 か所を Build 24 / 1624 へ統一
+- レビューについて: 陛下の指示（2026-12-02）により、A4e〜A4j は一括で Google AI Studio のレビューに回し、全部通ったら陛下が push する。Muse 側は一括ステージング（android-a4-bulk）と合本引き継ぎファイルを用意した
+- レビュー是正（AI Studio 一括レビュー結果 `docs/REVIEW_ANDROID_A4E_TO_A4J.md`、重大度「高」なし・「中」6 件を全件コードで検証のうえ反映）:
+  - A4e: PhotoPreviewDialog のピル 2 件（画質バッジ・Muse ラベル）を caption → badge に是正。原本取得ボタンと Undo の固定 `.height(48.dp)` を `.heightIn(min = 48.dp)` へ。ItemQuickActionDialog の主価格を body → metric + Bold へ
+  - A4f: TrashScreen の期限ピルを caption → badge へ、カード主価格を body → metric + Bold へ
+  - A4g: PcSyncScreen の冗長な lineHeight 明示 2 件（役割定義と同値）を削除し、`.sp` import も除去
+  - A4h: 「設定を保存する」ボタンの固定 `.height(48.dp)` を `.heightIn(min = 48.dp)` へ
+  - A4i: 「利益率」ピルを caption → badge へ、CSV 出力ボタンの固定 `.height(50.dp)` を `.heightIn(min = 50.dp)` へ
+  - A4j: 「Auto戻し」ボタンの固定 `.height(32.dp)` を `.heightIn(min = 48.dp)` へ（A2 の操作系 48dp 基準に合わせた）。スライダー横ラベルの固定 `.width(...)` 3 件を `.widthIn(min = ...)` へ。AppRoles の hud に「カメラ重畳は hud で統一、通常画面のピルは badge」という使い分けをコメントで明記
+  - 台帳ルールの明記（レビュー低指摘への回答）: 主要金額は原則 metric。ただし元 20sp 級の画面最大ヒーロー数値（詳細の純利益・売上分析の総売上/総純利益）は title + Bold とする。MergeItemsDialog の確定純利益はダイアログ内サマリーのため metric + Bold で統一する
+  - 見送った低指摘: A4h ドロップダウン内テキストの bodySmall 揃え（後続調整候補）、A4g「差分同期＆容量解放」ボタンの maxLines（経過観察）
+
+### `v1.6 (Build 23)` — 2026-12-02（最新）
+
+Android UI 改善 Batch A4i（レイアウト＋タイポグラフィ移行・売上分析）:
+
+- SalesAnalysisScreen の直接指定 29 件を A1 の文字役割へ移行し、fontSize 直接指定を 0 件にした。色は変更なし（A5 の担当）
+- 個別判断: 画面題字 17sp は title へ。総売上金額・総純利益額の 20sp は、役割に 20sp が無く画面最大の数字として残すため title + Bold とした（A4c の純利益 20sp と同じ扱い。metric は 13sp で小さすぎる）。節見出し 15sp は body + Bold、残りは機械変換（14sp=body / 12sp=bodySmall / 11sp=caption）
+- 不要になった `androidx.compose.ui.unit.sp` の import を除去
+- テスト: 売上分析画面は ViewModel 前提のため、本バッチでは新規 UI テストを追加しない（A4f〜A4h と同じ制約）
+- バージョン表記 4 か所を Build 23 / 1623 へ統一
+- レビューについて: 陛下の指示（2026-12-02）により、A4e〜A4j は一括で Google AI Studio のレビューに回し、全部通ったら陛下が push する。Muse 側は一括ステージング（android-a4-bulk）と合本引き継ぎファイルを用意した
+
+### `v1.6 (Build 22)` — 2026-12-02（最新）
+
+Android UI 改善 Batch A4h（レイアウト＋タイポグラフィ移行・設定＆容量）:
+
+- SettingsStorageScreen（35 件）と SettingsStorageHelpers（6 件）の直接指定を A1 の文字役割へ移行し、fontSize 直接指定を 0 件にした。色は変更なし（A5 の担当）
+- 個別判断: 画面題字 17sp とテンプレート編集バーの題字 16sp は title へ。節見出し 15sp ×5 は body + Bold。「デフォルト」10sp は Surface のピル型チップのため badge、その他の 10sp（注意書き）は caption。残りは機械変換（14sp・13sp=body / 12sp=bodySmall / 11sp=caption）
+- 不要になった `androidx.compose.ui.unit.sp` の import を両ファイルから除去
+- テスト: 設定画面は ViewModel 前提のため、本バッチでは新規 UI テストを追加しない（A4f・A4g と同じ制約）
+- バージョン表記 4 か所を Build 22 / 1622 へ統一
+- レビューについて: 陛下の指示（2026-12-02）により、A4e〜A4j は一括で Google AI Studio のレビューに回し、全部通ったら陛下が push する。Muse 側は一括ステージング（android-a4-bulk）と合本引き継ぎファイルを用意した
+
+### `v1.6 (Build 21)` — 2026-12-02（最新）
+
+Android UI 改善 Batch A4g（レイアウト＋タイポグラフィ移行・PC連携）:
+
+- PcSyncScreen の直接指定 23 件を A1 の文字役割へ移行し、fontSize 直接指定を 0 件にした。色は変更なし（A5 の担当）
+- 個別判断: 画面題字 17sp と節見出し 16sp は title へ（元の Bold は維持）。節見出し 15sp は body + Bold。残りは機械変換（13sp=body / 12sp=bodySmall / 11sp=caption）
+- 説明文 2 件の lineHeight（18.sp / 17.sp）は移行後の役割と対で既存の行間を保つため明示のまま維持（A4c・A4f と同じ扱い）。`.sp` の import はこの 2 件のために残る
+- テスト: PcSyncScreen は ViewModel 前提のため、本バッチでは新規 UI テストを追加しない（A4f と同じ制約。移行は機械変換＋見出しの個別判断のみで、既存テスト群が回帰を見る）
+- バージョン表記 4 か所を Build 21 / 1621 へ統一
+- レビューについて: 陛下の指示（2026-12-02）により、A4e〜A4j は一括で Google AI Studio のレビューに回し、全部通ったら陛下が push する。Muse 側は一括ステージング（android-a4-bulk）と合本引き継ぎファイルを用意した
+
+### `v1.6 (Build 20)` — 2026-12-02（最新）
+
+Android UI 改善 Batch A4f（レイアウト＋タイポグラフィ移行・ゴミ箱）:
+
+- TrashScreen の直接指定 12 件を A1 の文字役割へ移行し、fontSize 直接指定を 0 件にした（14sp=body / 13sp=body / 12sp=bodySmall / 11sp・10sp=caption の機械変換、元の fontWeight は維持）。色は変更なし（A5 の担当）
+- 案内文の `lineHeight = 16.sp` は bodySmall と対で既存の行間を保つため明示のまま維持（A4c の商品説明文と同じ扱い）。`.sp` の import はこの 1 件のために残る
+- テスト: TrashScreen は ViewModel＋DB 前提で単体テストの対象にしにくく、本バッチでは新規 UI テストを追加しない（移行は機械変換のみで、既存テスト群が回帰を見る）。この制約はレビューへも明示する
+- バージョン表記 4 か所を Build 20 / 1620 へ統一
+- レビューについて: 陛下の指示（2026-12-02）により、A4e〜A4j は一括で Google AI Studio のレビューに回し、全部通ったら陛下が push する。Muse 側は一括ステージング（android-a4-bulk）と合本引き継ぎファイルを用意した
+
+### `v1.6 (Build 19)` — 2026-12-02
+
+Android UI 改善 Batch A4e（レイアウト＋タイポグラフィ移行・その他ダイアログ群）:
+
+- 残りのダイアログ・バナー 5 ファイル（MergeItemsDialog / BatchEditDialog / PhotoPreviewDialog / ItemQuickActionDialog / ListingValidationBanner）の直接指定 59 件を A1 の文字役割へ移行し、fontSize 直接指定を 0 件にした。色は変更なし（A5 の担当）
+- 個別判断: ダイアログの題字 18sp は title（16sp）へ（役割体系に合わせた縮小、元の Bold は維持）。MergeItemsDialog の「確定純利益」18sp は主要金額のため metric + Bold（A4b の純利益と同じ扱い）。ItemQuickActionDialog のステータスバッジ 10sp はピル型のため badge、その他の 10sp（注意書き・No Photo）は caption。15sp の商品タイトルは body + Bold
+- 不要になった `androidx.compose.ui.unit.sp` の import を 5 ファイルから除去
+- テスト: `A4OtherDialogUiTest` を追加（出品前チェックバナーの 1.5 倍での表示）。参照シンボルと文言はツリーで事前確認済み
+- バージョン表記 4 か所を Build 19 / 1619 へ統一
+- **push 承認待ち（陛下の承認後に 1 回だけ push）**
+
+### `v1.6 (Build 18)` — 2026-12-02
 
 Android UI 改善 Batch A4d（レイアウト＋タイポグラフィ移行・送信系ダイアログ）:
 
