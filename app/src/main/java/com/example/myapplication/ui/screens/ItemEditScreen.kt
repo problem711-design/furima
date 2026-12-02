@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -941,7 +942,7 @@ fun ItemEditScreen(
                     contentPadding = PaddingValues(horizontal = 8.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(52.dp)
+                        .heightIn(min = 52.dp)
                         .semantics(mergeDescendants = true) {}
                         .testTag("take_photo_camerax_button"),
                     colors = ButtonDefaults.buttonColors(
@@ -958,7 +959,7 @@ fun ItemEditScreen(
                         text = "アプリ内カメラ",
                         style = FurimaTheme.textRoles.body,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -1004,7 +1005,7 @@ fun ItemEditScreen(
                     contentPadding = PaddingValues(horizontal = 8.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(52.dp)
+                        .heightIn(min = 52.dp)
                         .semantics(mergeDescendants = true) {}
                         .testTag("launch_standard_camera_button")
                 ) {
@@ -1018,7 +1019,7 @@ fun ItemEditScreen(
                         text = "標準カメラ",
                         style = FurimaTheme.textRoles.body,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -1035,7 +1036,7 @@ fun ItemEditScreen(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
+                    .heightIn(min = 48.dp)
                     .testTag("pick_images_button")
             ) {
                 Icon(imageVector = Icons.Default.PhotoLibrary, contentDescription = null)
@@ -1153,37 +1154,14 @@ fun ItemEditScreen(
                                     labelVisitSnapshot
                                 )
                             }
-                            if (claudeLabelKey != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomStart)
-                                        .padding(3.dp)
-                                        .background(claudeLabelColor(claudeLabelKey), RoundedCornerShape(4.dp))
-                                        .padding(horizontal = 4.dp, vertical = 1.dp)
-                                ) {
-                                    Text(
-                                        text = claudeLabelText(claudeLabelKey),
-                                        color = if (claudeLabelKey == "approval") Color.Black else Color.White,
-                                        style = FurimaTheme.textRoles.badge,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                            // フェーズ 6-10 (§37.4 / §40.3): アクティブなラベルのチップに余白つきタップ領域を重ね、源泉ジョブの取消ダイアログを開く。
+                            // フェーズ 6-10 (§37.4 / §40.3): アクティブなラベルはタップで取消ダイアログを開く。
                             // 選択モード中はサムネイル全体タップが選択トグル優先のため、チップタップは置かない
-                            if (!photoSelectionMode && (claudeLabelKey == "processing" || claudeLabelKey == "approval" || claudeLabelKey == "startwait" || claudeLabelKey == "waiting")) {
-                                val claudeSourceJob = photoEntity?.md5Hash?.takeIf { it.isNotBlank() }?.let { md5 ->
+                            val claudeSourceJob = if (!photoSelectionMode && (claudeLabelKey == "processing" || claudeLabelKey == "approval" || claudeLabelKey == "startwait" || claudeLabelKey == "waiting")) {
+                                photoEntity?.md5Hash?.takeIf { it.isNotBlank() }?.let { md5 ->
                                     viewModel.claudePhotoLabelSourceJob(loadedItem?.syncUuid ?: "", labelBundleUuids, md5, claudeJobsForLabels)
                                 }
-                                if (claudeSourceJob != null) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.BottomStart)
-                                            .size(width = 56.dp, height = 32.dp)
-                                            .semantics { contentDescription = "加工を取り消す" }
-                                            .clickable(role = Role.Button, onClickLabel = "加工を取り消す") { claudeCancelTarget = claudeSourceJob to (photoEntity?.md5Hash ?: "") }
-                                    )
-                                }
+                            } else {
+                                null
                             }
                             // フェーズ 6-14 (§48.5-4 任意): Muse 送信順番号の表示 (送信対象の写真のみ、§46 の番号スタンプと一致)
                             val sendOrderNumber = if (photoSelectionMode && isPhotoSelected) {
@@ -1196,22 +1174,13 @@ fun ItemEditScreen(
                             } else {
                                 null
                             }
-                            if (sendOrderNumber != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopStart)
-                                        .padding(3.dp)
-                                        .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
-                                        .padding(horizontal = 4.dp, vertical = 1.dp)
-                                ) {
-                                    Text(
-                                        text = "#$sendOrderNumber",
-                                        color = Color.White,
-                                        style = FurimaTheme.textRoles.badge,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                            EditPhotoOverlayBadges(
+                                claudeLabelKey = claudeLabelKey,
+                                sendOrderNumber = sendOrderNumber,
+                                onCancelClaudeLabel = claudeSourceJob?.let { job ->
+                                    { claudeCancelTarget = job to (photoEntity?.md5Hash ?: "") }
                                 }
-                            }
+                            )
                             if (photoSelectionMode) {
                                 Box(
                                     modifier = Modifier
@@ -1721,7 +1690,7 @@ fun ItemEditScreen(
                 enabled = title.isNotBlank() && !isSaving,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
+                    .heightIn(min = 50.dp)
                     .testTag("save_item_button")
             ) {
                 if (isSaving) {

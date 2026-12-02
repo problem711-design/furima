@@ -1,27 +1,26 @@
 package com.example
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.example.myapplication.data.local.TextTemplate
+import com.example.myapplication.ui.screens.EditPhotoOverlayBadges
 import com.example.myapplication.ui.screens.TemplateInsertDropdown
 import com.example.myapplication.ui.screens.claudeLabelText
-import com.example.myapplication.ui.theme.FurimaTheme
 import com.example.myapplication.ui.theme.MyApplicationTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,7 +30,8 @@ import org.robolectric.annotation.Config
 /**
  * Batch A4b（編集のタイポグラフィ移行）の検証:
  * フォント拡大 1.5 倍相当でも、テンプレート選択ドロップダウンの表示と選択が保たれること、
- * および写真上の Muse ラベル／送信順番号チップ（8sp → badge へ下限是正）が表示されること。
+ * および実コンポーザブル EditPhotoOverlayBadges（90dp サムネイル枠）で Muse ラベル／送信順番号
+ * （8sp → badge へ下限是正）と取消タップ領域（56dp 以上＋チップ幅追従）が正しく動作すること。
  * 編集全画面は ViewModel＋DB が必要なため対象外（一覧・A3 と同じ理由）。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -61,6 +61,7 @@ class A4EditUiTest {
                 }
             }
         }
+        composeTestRule.onNodeWithTag("template_dropdown").assertIsDisplayed()
         composeTestRule.onNodeWithTag("template_dropdown").performClick()
         composeTestRule.onNodeWithText("定型文A").assertIsDisplayed()
         composeTestRule.onNodeWithText("本文Bです").assertIsDisplayed()
@@ -69,40 +70,41 @@ class A4EditUiTest {
     }
 
     @Test
-    fun `photo overlay chips show at font scale 1_5`() {
+    fun `photo overlay chips and cancel overlay work in 90dp cell at font scale 1_5`() {
+        val testDensity = Density(1f, 1.5f)
+        var cancelClicks = 0
         composeTestRule.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) {
+            CompositionLocalProvider(LocalDensity provides testDensity) {
                 MyApplicationTheme {
-                    Box {
-                        Box(
-                            modifier = Modifier
-                                .background(Color.Black)
-                                .padding(horizontal = 4.dp, vertical = 1.dp)
-                        ) {
-                            Text(
-                                text = claudeLabelText("processing"),
-                                color = Color.White,
-                                style = FurimaTheme.textRoles.badge,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .background(Color.Black)
-                                .padding(horizontal = 4.dp, vertical = 1.dp)
-                        ) {
-                            Text(
-                                text = "#1",
-                                color = Color.White,
-                                style = FurimaTheme.textRoles.badge,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                    Box(modifier = Modifier.size(90.dp).testTag("photo_cell_box")) {
+                        EditPhotoOverlayBadges(
+                            claudeLabelKey = "processing",
+                            sendOrderNumber = 1,
+                            onCancelClaudeLabel = { cancelClicks++ },
+                            cancelOverlayTag = "photo_cancel_overlay"
+                        )
                     }
                 }
             }
         }
         composeTestRule.onNodeWithText(claudeLabelText("processing")).assertIsDisplayed()
         composeTestRule.onNodeWithText("#1").assertIsDisplayed()
+        val cancelNode = composeTestRule.onNodeWithTag("photo_cancel_overlay")
+        cancelNode.assertIsDisplayed()
+        cancelNode.assertHasClickAction()
+        val cancelBounds = cancelNode.fetchSemanticsNode().boundsInRoot
+        val cellBounds = composeTestRule.onNodeWithTag("photo_cell_box").fetchSemanticsNode().boundsInRoot
+        with(testDensity) {
+            assertTrue(
+                "Cancel overlay width should be at least 56dp (was ${cancelBounds.width.toDp()})",
+                cancelBounds.width.toDp() >= 56.dp
+            )
+            assertTrue(
+                "Cancel overlay should stay within 90dp cell height (was ${cancelBounds.height.toDp()})",
+                cancelBounds.height.toDp() <= cellBounds.height.toDp() + 0.5.dp
+            )
+        }
+        cancelNode.performClick()
+        assertEquals(1, cancelClicks)
     }
 }

@@ -1,8 +1,16 @@
 package com.example.myapplication.ui.screens
 
 import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -15,13 +23,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.example.myapplication.ui.theme.FurimaTheme
 import java.text.NumberFormat
 import java.util.Locale
@@ -52,7 +65,7 @@ internal fun TemplateInsertDropdown(
             readOnly = true,
             singleLine = true,
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            textStyle = MaterialTheme.typography.bodySmall,
+            textStyle = FurimaTheme.textRoles.bodySmall,
             modifier = Modifier
                 .menuAnchor()
                 .fillMaxWidth()
@@ -132,4 +145,70 @@ fun claudeJobStatusText(status: String): String = when (status) {
     "approved" -> "開始待ち"
     "processing" -> "加工中"
     else -> status
+}
+
+@Composable
+internal fun EditPhotoOverlayBadges(
+    claudeLabelKey: String?,
+    sendOrderNumber: Int?,
+    onCancelClaudeLabel: (() -> Unit)? = null,
+    cancelOverlayTag: String? = null
+) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (claudeLabelKey != null) {
+            Box(
+                contentAlignment = Alignment.BottomStart,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .then(
+                        if (onCancelClaudeLabel != null) {
+                            Modifier
+                                .widthIn(min = 56.dp)
+                                .heightIn(min = 32.dp)
+                                .semantics { contentDescription = "加工を取り消す" }
+                                .clickable(
+                                    role = Role.Button,
+                                    onClickLabel = "加工を取り消す",
+                                    onClick = onCancelClaudeLabel
+                                )
+                                .then(
+                                    if (cancelOverlayTag != null) Modifier.testTag(cancelOverlayTag) else Modifier
+                                )
+                        } else {
+                            Modifier
+                        }
+                    )
+            ) {
+                Box(
+                    modifier = Modifier
+                        .padding(3.dp)
+                        .background(claudeLabelColor(claudeLabelKey), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                ) {
+                    Text(
+                        text = claudeLabelText(claudeLabelKey),
+                        color = if (claudeLabelKey == "approval") Color.Black else Color.White,
+                        style = FurimaTheme.textRoles.badge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+        if (sendOrderNumber != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(3.dp)
+                    .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 4.dp, vertical = 1.dp)
+            ) {
+                Text(
+                    text = "#$sendOrderNumber",
+                    color = Color.White,
+                    style = FurimaTheme.textRoles.badge,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
 }

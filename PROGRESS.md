@@ -62,7 +62,7 @@ Android UI 改善 Batch A4b（レイアウト＋タイポグラフィ移行・�
 - 不要になった `androidx.compose.ui.unit.sp` の import を両ファイルから除去
 - テスト: `A4EditUiTest` を追加（テンプレート選択ドロップダウンの 1.5 倍での表示・選択、写真チップ 2 種の表示）。参照シンボルの実在はツリーで事前確認済み（Build 15 の教訓）。編集全画面は ViewModel＋DB が必要なため対象外
 - バージョン表記 4 か所を Build 16 / 1616 へ統一
-- レビューについて: Gemini API（Hydrogen）の 503 混雑が 2026-12-01 夜〜12-02 夕方まで続き、計 60 回超の試行でも第 1 回が取得できなかった。陛下の指示（2026-12-02）により、API レビューを経ずに 1 回 push し、レビューは Google AI Studio で陛下が実施する。AI Studio の指摘が出たら次バッチ以降で反映する
+- レビュー是正（AI Studio レビュー反映）: `ItemEditScreen` のカメラ・ギャラリー・保存ボタン 4 箇所を固定 `.height(...)` から `.heightIn(min = ...)`（ギャラリーは `48.dp` 下限、カメラ 2 ボタンは `maxLines = 2`）へ変更し拡大時の文字切れを防止。`ItemEditHelpers` の `TemplateInsertDropdown` 内 `OutlinedTextField` も `FurimaTheme.textRoles.bodySmall` へ統一。写真オーバーレイを `EditPhotoOverlayBadges` として共通化し、加工取消のタップ領域が拡大時のチップ幅へ追従するよう `widthIn(min = 56.dp).heightIn(min = 32.dp)` でチップを包む構造に改めたうえで、`A4EditUiTest` を実コンポーザブル＋`90.dp` 枠＋タップ境界検証へ更新した（なお「純利益」の `metric` 13sp 化と大見出し `titleMedium` 残置は現行方針・A5 送りとして維持）
 
 ### `v1.6 (Build 15)` — 2026-12-01
 
