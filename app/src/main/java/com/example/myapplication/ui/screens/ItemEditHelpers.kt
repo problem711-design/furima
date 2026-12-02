@@ -22,7 +22,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.sp
+import com.example.myapplication.ui.theme.FurimaTheme
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -66,10 +66,10 @@ internal fun TemplateInsertDropdown(
                 DropdownMenuItem(
                     text = {
                         Column {
-                            Text(tpl.name, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text(tpl.name, fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
                             Text(
                                 text = tpl.content.replace("\n", " "),
-                                fontSize = 11.sp,
+                                style = FurimaTheme.textRoles.caption,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis

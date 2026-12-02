@@ -112,7 +112,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -122,6 +121,7 @@ import com.example.myapplication.data.local.ItemEntity
 import com.example.myapplication.data.local.isSoldFamilyStatus
 import com.example.myapplication.data.local.PhotoEntity
 import com.example.myapplication.ui.FleaMarketViewModel
+import com.example.myapplication.ui.theme.FurimaTheme
 import com.example.myapplication.data.server.ClaudeJobDto
 import com.example.myapplication.ui.components.CameraXCaptureDialog
 import com.example.myapplication.ui.components.ClaudeJobCancelDialog
@@ -905,7 +905,7 @@ fun ItemEditScreen(
                 ) {
                     Text(
                         text = "Muse承認待ち ${pendingClaudeApprovals.size} 件（タップで確認）",
-                        fontSize = 13.sp,
+                        style = FurimaTheme.textRoles.body,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     )
@@ -956,7 +956,7 @@ fun ItemEditScreen(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "アプリ内カメラ",
-                        fontSize = 14.sp,
+                        style = FurimaTheme.textRoles.body,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1016,7 +1016,7 @@ fun ItemEditScreen(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "標準カメラ",
-                        fontSize = 14.sp,
+                        style = FurimaTheme.textRoles.body,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1040,7 +1040,7 @@ fun ItemEditScreen(
             ) {
                 Icon(imageVector = Icons.Default.PhotoLibrary, contentDescription = null)
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("端末のギャラリーから写真を選択", fontSize = 13.sp)
+                Text("端末のギャラリーから写真を選択", style = FurimaTheme.textRoles.body)
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -1057,7 +1057,7 @@ fun ItemEditScreen(
                     Text(
                         "${selectedPhotoCount}枚選択中",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp
+                        style = FurimaTheme.textRoles.body
                     )
                     Spacer(modifier = Modifier.weight(1f))
                     Button(
@@ -1065,16 +1065,16 @@ fun ItemEditScreen(
                         enabled = selectedPhotoCount > 0,
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     ) {
-                        Text("削除", fontSize = 12.sp)
+                        Text("削除", style = FurimaTheme.textRoles.bodySmall)
                     }
                     Button(
                         onClick = { tryOpenClaudeSendDialog() },
                         enabled = selectedPhotoCount > 0 && !isSendingToClaude
                     ) {
-                        Text("Museに送る", fontSize = 12.sp)
+                        Text("Museに送る", style = FurimaTheme.textRoles.bodySmall)
                     }
                     OutlinedButton(onClick = { exitPhotoSelectionMode() }) {
-                        Text("解除", fontSize = 12.sp)
+                        Text("解除", style = FurimaTheme.textRoles.bodySmall)
                     }
                 }
             }
@@ -1164,7 +1164,7 @@ fun ItemEditScreen(
                                     Text(
                                         text = claudeLabelText(claudeLabelKey),
                                         color = if (claudeLabelKey == "approval") Color.Black else Color.White,
-                                        fontSize = 8.sp,
+                                        style = FurimaTheme.textRoles.badge,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -1207,7 +1207,7 @@ fun ItemEditScreen(
                                     Text(
                                         text = "#$sendOrderNumber",
                                         color = Color.White,
-                                        fontSize = 8.sp,
+                                        style = FurimaTheme.textRoles.badge,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -1369,7 +1369,7 @@ fun ItemEditScreen(
                 Text(
                     text = "※ 写真を追加すると、PC送信時（無圧縮ZIP）にまとめて転送できます",
                     color = Color.Gray,
-                    fontSize = 12.sp
+                    style = FurimaTheme.textRoles.bodySmall
                 )
             }
 
@@ -1439,7 +1439,7 @@ fun ItemEditScreen(
             Spacer(modifier = Modifier.height(14.dp))
 
             // ステータス選択
-            Text(text = "ステータス", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(text = "ステータス", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
             Spacer(modifier = Modifier.height(4.dp))
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -1522,10 +1522,10 @@ fun ItemEditScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text("個別費用設定 (カスタマイズ)", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("個別費用設定 (カスタマイズ)", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
                             Text(
                                 if (useCustomSettings) "個別設定を適用中" else "デフォルト設定 (手数料${defaultSettings.defaultFeeRatePercent}% / 送料${defaultSettings.defaultShippingCost}円 / 経費${defaultSettings.defaultExpenseCost}円)",
-                                fontSize = 11.sp,
+                                style = FurimaTheme.textRoles.caption,
                                 color = Color.Gray
                             )
                         }
@@ -1542,7 +1542,7 @@ fun ItemEditScreen(
                         if (defaultSettings.presets.isNotEmpty()) {
                             Text(
                                 text = "プリセットから一括反映",
-                                fontSize = 11.sp,
+                                style = FurimaTheme.textRoles.caption,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1562,7 +1562,7 @@ fun ItemEditScreen(
                                         label = {
                                             Text(
                                                 "${preset.name} (${preset.feeRatePercent}%/¥${preset.shippingCost})",
-                                                fontSize = 11.sp
+                                                style = FurimaTheme.textRoles.caption
                                             )
                                         },
                                         modifier = Modifier.testTag("edit_apply_preset_${preset.id}")
@@ -1582,8 +1582,8 @@ fun ItemEditScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilterChip(selected = (feeRatePercentText == "5"), onClick = { feeRatePercentText = "5" }, label = { Text("5% (PayPay等)", fontSize = 11.sp) })
-                            FilterChip(selected = (feeRatePercentText == "10"), onClick = { feeRatePercentText = "10" }, label = { Text("10% (メルカリ等)", fontSize = 11.sp) })
+                            FilterChip(selected = (feeRatePercentText == "5"), onClick = { feeRatePercentText = "5" }, label = { Text("5% (PayPay等)", style = FurimaTheme.textRoles.caption) })
+                            FilterChip(selected = (feeRatePercentText == "10"), onClick = { feeRatePercentText = "10" }, label = { Text("10% (メルカリ等)", style = FurimaTheme.textRoles.caption) })
                         }
 
                         Spacer(modifier = Modifier.height(10.dp))
@@ -1597,9 +1597,9 @@ fun ItemEditScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilterChip(selected = (shippingCostText == "210"), onClick = { shippingCostText = "210" }, label = { Text("210円 (ネコポス/ゆうパケ)", fontSize = 11.sp) })
-                            FilterChip(selected = (shippingCostText == "450"), onClick = { shippingCostText = "450" }, label = { Text("450円 (コンパクト)", fontSize = 11.sp) })
-                            FilterChip(selected = (shippingCostText == "750"), onClick = { shippingCostText = "750" }, label = { Text("750円 (60サイズ)", fontSize = 11.sp) })
+                            FilterChip(selected = (shippingCostText == "210"), onClick = { shippingCostText = "210" }, label = { Text("210円 (ネコポス/ゆうパケ)", style = FurimaTheme.textRoles.caption) })
+                            FilterChip(selected = (shippingCostText == "450"), onClick = { shippingCostText = "450" }, label = { Text("450円 (コンパクト)", style = FurimaTheme.textRoles.caption) })
+                            FilterChip(selected = (shippingCostText == "750"), onClick = { shippingCostText = "750" }, label = { Text("750円 (60サイズ)", style = FurimaTheme.textRoles.caption) })
                         }
 
                         Spacer(modifier = Modifier.height(10.dp))
@@ -1626,20 +1626,20 @@ fun ItemEditScreen(
                         Column(modifier = Modifier.padding(10.dp)) {
                             Text(
                                 text = "🧮 利益シミュレーション",
-                                fontSize = 12.sp,
+                                style = FurimaTheme.textRoles.bodySmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = "売価 ${formatter.format(basePrice)} - 手数料(${effectiveFeePercent}%) ${formatter.format(calculatedFee)} - 送料 ${formatter.format(effectiveShipping)} - 経費 ${formatter.format(effectiveExpense)}",
-                                fontSize = 11.sp,
+                                style = FurimaTheme.textRoles.caption,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "純利益: ${formatter.format(estimatedProfit)}",
-                                fontSize = 16.sp,
+                                style = FurimaTheme.textRoles.metric,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -1731,9 +1731,9 @@ fun ItemEditScreen(
                         color = MaterialTheme.colorScheme.onPrimary
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("写真処理・保存中...", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text("写真処理・保存中...", style = FurimaTheme.textRoles.body, fontWeight = FontWeight.Bold)
                 } else {
-                    Text("保存する", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("保存する", style = FurimaTheme.textRoles.title, fontWeight = FontWeight.Bold)
                 }
             }
         }
