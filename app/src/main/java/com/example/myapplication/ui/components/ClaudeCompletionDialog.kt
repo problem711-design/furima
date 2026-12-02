@@ -11,8 +11,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.myapplication.data.server.ClaudeJobDto
+import com.example.myapplication.ui.theme.FurimaTheme
 
 /**
  * 「Museに送る」完了通知ダイアログ (フェーズ 5-5)。
@@ -39,15 +39,15 @@ fun ClaudeCompletionDialog(
                 if (job.errors.isNotEmpty()) {
                     Text("失敗: ${job.errors.size}枚")
                 }
-                Text("テンプレート: ${job.templateName}", fontSize = 12.sp)
+                Text("テンプレート: ${job.templateName}", style = FurimaTheme.textRoles.bodySmall)
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     "加工済みの写真は元の商品フォルダへ返却され、同期でこの端末にも届きます。",
-                    fontSize = 12.sp
+                    style = FurimaTheme.textRoles.bodySmall
                 )
                 if (remainingCount > 1) {
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text("他に未確認の完了が ${remainingCount - 1} 件あります。", fontSize = 12.sp)
+                    Text("他に未確認の完了が ${remainingCount - 1} 件あります。", style = FurimaTheme.textRoles.bodySmall)
                 }
             }
         },

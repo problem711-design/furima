@@ -39,11 +39,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.myapplication.data.local.TextTemplate
+import com.example.myapplication.ui.theme.FurimaTheme
 import com.example.myapplication.data.server.ClaudeReferenceDto
 
 /**
@@ -126,7 +126,7 @@ fun ClaudeSendDialog(
         AlertDialog(
             onDismissRequest = { showRegisterConfirm = false },
             title = { Text("テンプレートに登録しますか？") },
-            text = { Text("このプロンプトをテンプレートに登録すると、次回から一覧で選べるようになります。登録しなくても送信はできます。", fontSize = 13.sp) },
+            text = { Text("このプロンプトをテンプレートに登録すると、次回から一覧で選べるようになります。登録しなくても送信はできます。", style = FurimaTheme.textRoles.body) },
             confirmButton = {
                 TextButton(onClick = {
                     // レビュー 67-3: 仮入れタイトルは改行を空白へ置換してから先頭 20 文字を取る
@@ -170,7 +170,7 @@ fun ClaudeSendDialog(
                     val err = registerError
                     if (err != null) {
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text(err, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                        Text(err, style = FurimaTheme.textRoles.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
                 }
             },
@@ -226,14 +226,14 @@ fun ClaudeSendDialog(
                     pickerError -> {
                         Text(
                             "参考画像の取得に失敗しました。PCサーバーとの接続を確認して、開き直してください。",
-                            fontSize = 13.sp,
+                            style = FurimaTheme.textRoles.body,
                             color = MaterialTheme.colorScheme.error
                         )
                     }
                     pickerReferences.isEmpty() -> {
                         Text(
                             "参考画像がありません。PCの管理画面（Muse連携の「参考画像」）から登録してください。",
-                            fontSize = 13.sp
+                            style = FurimaTheme.textRoles.body
                         )
                     }
                     else -> {
@@ -259,7 +259,7 @@ fun ClaudeSendDialog(
                                     )
                                     Text(
                                         ref.displayName.ifBlank { ref.fileName },
-                                        fontSize = 10.sp,
+                                        style = FurimaTheme.textRoles.caption,
                                         maxLines = 1
                                     )
                                 }
@@ -303,7 +303,7 @@ fun ClaudeSendDialog(
                     )
                     Text(
                         previewRef.displayName.ifBlank { previewRef.fileName },
-                        fontSize = 13.sp,
+                        style = FurimaTheme.textRoles.body,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -333,18 +333,18 @@ fun ClaudeSendDialog(
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     "選択した写真 ${photoCount}枚を、画像加工ジョブとしてPCへ送ります。",
-                    fontSize = 13.sp
+                    style = FurimaTheme.textRoles.body
                 )
                 if (excludedCount > 0) {
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         "※ PC未同期の写真 ${excludedCount}枚は対象外です（先に同期してください）",
-                        fontSize = 12.sp,
+                        style = FurimaTheme.textRoles.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-                Text("プロンプト（タイトルを押すと本文を表示）", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("プロンプト（タイトルを押すと本文を表示）", style = FurimaTheme.textRoles.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // 先頭行: 手打ち (§35.2.1)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -358,7 +358,7 @@ fun ClaudeSendDialog(
                         checked = useCustom,
                         onCheckedChange = { useCustom = true }
                     )
-                    Text("プロンプトを手打ち", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("プロンプトを手打ち", style = FurimaTheme.textRoles.body, fontWeight = FontWeight.Bold)
                 }
                 if (useCustom) {
                     OutlinedTextField(
@@ -370,17 +370,17 @@ fun ClaudeSendDialog(
                     )
                     Text(
                         "${customTrimmed.length} / 4,000 文字",
-                        fontSize = 11.sp,
+                        style = FurimaTheme.textRoles.caption,
                         color = if (customTrimmed.length > 4000) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (freeTextHistory.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text("前回の手打ちを再利用", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("前回の手打ちを再利用", style = FurimaTheme.textRoles.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         freeTextHistory.forEach { h ->
                             TextButton(onClick = { customText = h }) {
                                 Text(
                                     h.replace("\n", " ").take(24),
-                                    fontSize = 12.sp,
+                                    style = FurimaTheme.textRoles.bodySmall,
                                     maxLines = 1
                                 )
                             }
@@ -406,7 +406,7 @@ fun ClaudeSendDialog(
                         )
                         Text(
                             tpl.name,
-                            fontSize = 13.sp,
+                            style = FurimaTheme.textRoles.body,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -419,7 +419,7 @@ fun ClaudeSendDialog(
                     if (expandedBodyId == tpl.id) {
                         Text(
                             tpl.content,
-                            fontSize = 12.sp,
+                            style = FurimaTheme.textRoles.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 48.dp, end = 8.dp, bottom = 6.dp)
                         )
@@ -428,12 +428,12 @@ fun ClaudeSendDialog(
                 if (templates.isEmpty()) {
                     Text(
                         "プロンプトテンプレートは未登録です（設定画面で登録できます）。手打ちはそのまま使えます。",
-                        fontSize = 12.sp,
+                        style = FurimaTheme.textRoles.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-                Text("送り先", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("送り先", style = FurimaTheme.textRoles.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 queueOptions.forEach { (value, label, desc) ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -447,8 +447,8 @@ fun ClaudeSendDialog(
                             onClick = { queue = value }
                         )
                         Column {
-                            Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            Text(desc, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(label, style = FurimaTheme.textRoles.body, fontWeight = FontWeight.Bold)
+                            Text(desc, style = FurimaTheme.textRoles.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -466,20 +466,20 @@ fun ClaudeSendDialog(
                         checked = stampNumber,
                         onCheckedChange = { stampNumber = it }
                     )
-                    Text("番号を振る", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("番号を振る", style = FurimaTheme.textRoles.body, fontWeight = FontWeight.Bold)
                 }
                 val effectivePromptText = if (useCustom) customText else (selected?.content ?: "")
                 if (effectivePromptText.contains("番号なし")) {
                     Text(
                         "※本文に「番号なし」が含まれるため、番号は振られません",
-                        fontSize = 12.sp,
+                        style = FurimaTheme.textRoles.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
                 }
                 // フェーズ 6-13 (§47.10): 参考画像の添付 (チェック ON でピッカーを開く)
                 if (onFetchReferences != null) {
                     Spacer(modifier = Modifier.height(12.dp))
-                    Text("参考画像（任意）", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("参考画像（任意）", style = FurimaTheme.textRoles.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -505,14 +505,14 @@ fun ClaudeSendDialog(
                                 }
                             }
                         )
-                        Text("参考画像を添付する", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text("参考画像を添付する", style = FurimaTheme.textRoles.body, fontWeight = FontWeight.Bold)
                     }
                     if (attachReference) {
                         val ref = selectedReference
                         if (ref == null) {
                             Text(
                                 "未選択です。選ぶまで送信できません。",
-                                fontSize = 12.sp,
+                                style = FurimaTheme.textRoles.bodySmall,
                                 color = MaterialTheme.colorScheme.error
                             )
                             TextButton(onClick = { showReferencePicker = true }) {
@@ -528,7 +528,7 @@ fun ClaudeSendDialog(
                                 )
                                 Text(
                                     ref.displayName.ifBlank { ref.fileName },
-                                    fontSize = 12.sp,
+                                    style = FurimaTheme.textRoles.bodySmall,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier
                                         .weight(1f)
@@ -551,7 +551,7 @@ fun ClaudeSendDialog(
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         "PCサーバー未接続のため送信できません。",
-                        fontSize = 12.sp,
+                        style = FurimaTheme.textRoles.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
                 }

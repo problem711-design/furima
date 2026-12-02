@@ -13,8 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.myapplication.data.server.ClaudeJobDto
+import com.example.myapplication.ui.theme.FurimaTheme
 import com.example.myapplication.ui.screens.claudeJobStatusText
 
 // フェーズ 6-10 (§37.4): ラベルチップ / プレビューから開くジョブ取消ダイアログ。
@@ -30,12 +30,12 @@ fun ClaudeJobCancelDialog(
         title = { Text("ジョブの取り消し", fontWeight = FontWeight.Bold) },
         text = {
             Column {
-                Text("テンプレート「${job.templateName.ifBlank { "(名称なし)" }}」", fontSize = 14.sp)
-                Text("写真 ${job.photos.size} 枚 / 現在の状態: ${claudeJobStatusText(job.status)}", fontSize = 14.sp)
+                Text("テンプレート「${job.templateName.ifBlank { "(名称なし)" }}」", style = FurimaTheme.textRoles.body)
+                Text("写真 ${job.photos.size} 枚 / 現在の状態: ${claudeJobStatusText(job.status)}", style = FurimaTheme.textRoles.body)
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "取り消しはこのジョブ全体に効きます。まだ処理されていない写真は加工されません。すでに返却済みの加工結果はそのまま残ります。",
-                    fontSize = 12.sp,
+                    style = FurimaTheme.textRoles.bodySmall,
                     color = Color.Gray
                 )
             }

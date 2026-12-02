@@ -33,9 +33,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.myapplication.data.server.ClaudeJobDto
+import com.example.myapplication.ui.theme.FurimaTheme
 import java.io.File
 
 /**
@@ -71,12 +71,12 @@ fun ClaudeApprovalDialog(
             Column {
                 Text(
                     "「Museに送る」ジョブの実行承認が求められています。承認待ち ${totalPendingCount} 件のうち、古い順に ${jobs.size} 件を表示しています。",
-                    fontSize = 13.sp
+                    style = FurimaTheme.textRoles.body
                 )
                 if (totalPendingCount > jobs.size) {
                     Text(
                         "残り ${totalPendingCount - jobs.size} 件は今回の対象に含まれません（承認待ちのまま残ります）。",
-                        fontSize = 12.sp
+                        style = FurimaTheme.textRoles.bodySmall
                     )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
@@ -134,7 +134,7 @@ fun ClaudeApprovalDialog(
                                 ) {
                                     Text(
                                         "写真",
-                                        fontSize = 10.sp,
+                                        style = FurimaTheme.textRoles.caption,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -144,18 +144,18 @@ fun ClaudeApprovalDialog(
                                 Text(
                                     job.itemTitle,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
+                                    style = FurimaTheme.textRoles.body,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     "写真${job.photos.size}枚・${job.templateName}・${queueLabel}",
-                                    fontSize = 11.sp
+                                    style = FurimaTheme.textRoles.caption
                                 )
                                 Text(
                                     "送信元: ${if (job.origin == "phone") "スマホ" else "PC"}" +
                                         if (elapsedText.isNotBlank()) "・${elapsedText}" else "",
-                                    fontSize = 11.sp
+                                    style = FurimaTheme.textRoles.caption
                                 )
                             }
                         }
@@ -164,11 +164,11 @@ fun ClaudeApprovalDialog(
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     "チェックを外したジョブは待機リストへ戻ります（あとからPCの一覧で送れます）。取りやめたいジョブはチェックを外して待機へ戻し、PCのジョブ一覧から取り消してください。",
-                    fontSize = 12.sp
+                    style = FurimaTheme.textRoles.bodySmall
                 )
                 Text(
                     "「いったん閉じる」を選んでもサーバー側の状態は変わりません（承認待ちは10分で自動的に待機へ戻ります）。",
-                    fontSize = 12.sp
+                    style = FurimaTheme.textRoles.bodySmall
                 )
             }
         },

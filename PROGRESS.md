@@ -1,6 +1,6 @@
 # 開発進捗・引き継ぎログ (Progress & Handover Log)
 
-**現在バージョン: `v1.6 (Build 17)` (`versionName = "1.6"`, `versionCode = 1617`)**（2026-12-02 時点）
+**現在バージョン: `v1.6 (Build 18)` (`versionName = "1.6"`, `versionCode = 1618`)**（2026-12-02 時点）
 
 本ドキュメントは、第2世代アーキテクチャ（母艦PCマスターサーバー型 ＆ MD5ハッシュ差分同期構成）の現行構成、実装・レビュー規則、および主要マイルストーンを管理するための引き継ぎ台帳です。過去のフェーズ別詳細ログ・計画書・レビュー台帳は [`docs/archive/`](docs/archive/) に整理・保管しています。
 
@@ -50,7 +50,19 @@
 
 ## 3. 主要マイルストーン履歴（整理版）
 
-### `v1.6 (Build 17)` — 2026-12-02（最新）
+### `v1.6 (Build 18)` — 2026-12-02（最新）
+
+Android UI 改善 Batch A4d（レイアウト＋タイポグラフィ移行・送信系ダイアログ）:
+
+- Muse 送信系ダイアログ 4 ファイル（ClaudeSendDialog / ClaudeApprovalDialog / ClaudeCompletionDialog / ClaudeJobCancelDialog）の直接指定 40 件を A1 の文字役割へ移行し、fontSize 直接指定を 0 件にした。色は変更なし（A5 の担当）
+- 移行はサイズ基準の機械変換（14sp・13sp=body / 12sp=bodySmall / 11sp・10sp=caption）＋元の fontWeight 維持。10sp の 2 件（参考画像のファイル名、「写真」プレースホルダ）はいずれも背景なしの小ラベルのため badge でなく caption とした（badge はピル型チップ用という A4a の線引きを維持）
+- 不要になった `androidx.compose.ui.unit.sp` の import を 4 ファイルから除去
+- テスト: `A4DialogUiTest` を追加（取消・完了ダイアログの 1.5 倍での表示と確定操作）。参照シンボルとボタンの文言はツリーで事前確認済み
+- 残りのダイアログ群（MergeItemsDialog / BatchEditDialog / PhotoPreviewDialog / ItemQuickActionDialog / ListingValidationBanner、計 59 件）は次のバッチで扱う
+- バージョン表記 4 か所を Build 18 / 1618 へ統一
+- レビューについて: Gemini API（Hydrogen）の 503 混雑が続いているため、陛下の指示（2026-12-02）により API レビューを経ずに push し、レビューは A4c（Build 17）と合わせて Google AI Studio で陛下が実施する。指摘が出たら次バッチ以降で反映する
+
+### `v1.6 (Build 17)` — 2026-12-02
 
 Android UI 改善 Batch A4c（レイアウト＋タイポグラフィ移行・詳細）:
 
