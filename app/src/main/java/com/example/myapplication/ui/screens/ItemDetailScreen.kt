@@ -79,6 +79,7 @@ import com.example.myapplication.data.local.isSoldFamilyStatus
 import com.example.myapplication.data.local.mergedChildStatusLabelOf
 import com.example.myapplication.data.local.statusLabelOf
 import com.example.myapplication.ui.FleaMarketViewModel
+import com.example.myapplication.ui.theme.FurimaTheme
 import com.example.myapplication.data.server.ClaudeJobDto
 import com.example.myapplication.ui.components.ClaudeJobCancelDialog
 import com.example.myapplication.ui.components.ListingValidationBanner
@@ -279,7 +280,7 @@ fun ItemDetailScreen(
                     ) {
                         Text(
                             text = "選択中: ${selectedPhotoIdsForGallery.size} / ${photos.size}枚",
-                            fontSize = 12.sp,
+                            style = FurimaTheme.textRoles.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -287,13 +288,13 @@ fun ItemDetailScreen(
                                 onClick = { selectedPhotoIdsForGallery = photos.map { it.id }.toSet() },
                                 modifier = Modifier.testTag("gallery_select_all_button")
                             ) {
-                                Text("全選択", fontSize = 12.sp)
+                                Text("全選択", style = FurimaTheme.textRoles.bodySmall)
                             }
                             TextButton(
                                 onClick = { selectedPhotoIdsForGallery = emptySet() },
                                 modifier = Modifier.testTag("gallery_clear_all_button")
                             ) {
-                                Text("解除", fontSize = 12.sp)
+                                Text("解除", style = FurimaTheme.textRoles.bodySmall)
                             }
                         }
                     }
@@ -512,7 +513,7 @@ fun ItemDetailScreen(
 
                 Text(
                     text = "登録: ${dateFormat.format(Date(currentItem.createdAt))}",
-                    fontSize = 11.sp,
+                    style = FurimaTheme.textRoles.caption,
                     color = Color.Gray
                 )
             }
@@ -534,7 +535,7 @@ fun ItemDetailScreen(
             ) {
                 Icon(imageVector = Icons.Default.FolderZip, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("他アプリでZIP共有 (LocalSend / QuickShare等)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text("他アプリでZIP共有 (LocalSend / QuickShare等)", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
             }
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -563,7 +564,7 @@ fun ItemDetailScreen(
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         if (isExportingGallery) "保存中..." else "ギャラリーに保存",
-                        fontSize = 11.sp,
+                        style = FurimaTheme.textRoles.caption,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -579,7 +580,7 @@ fun ItemDetailScreen(
                 ) {
                     Icon(imageVector = Icons.Default.ContentCopy, contentDescription = null)
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("出品文をコピー", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text("出品文をコピー", style = FurimaTheme.textRoles.caption, fontWeight = FontWeight.SemiBold)
                 }
             }
 
@@ -596,13 +597,13 @@ fun ItemDetailScreen(
                         Text(
                             text = "🎁 まとめ買い同梱商品 (${currentItem.mergedChildCount}点)",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
+                            style = FurimaTheme.textRoles.body,
                             color = MaterialTheme.colorScheme.onTertiaryContainer
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = currentItem.mergedChildTitles,
-                            fontSize = 12.sp,
+                            style = FurimaTheme.textRoles.bodySmall,
                             color = MaterialTheme.colorScheme.onTertiaryContainer
                         )
                     }
@@ -620,11 +621,11 @@ fun ItemDetailScreen(
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
-                        Text("📝 商品説明文", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("📝 商品説明文", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = currentItem.description,
-                            fontSize = 13.sp,
+                            style = FurimaTheme.textRoles.body,
                             lineHeight = 18.sp
                         )
                     }
@@ -660,7 +661,7 @@ fun ItemDetailScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("出品設定価格:", color = Color.Gray)
-                        Text(formatter.format(currentItem.price), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text(formatter.format(currentItem.price), fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.metric)
                     }
                     if (isSoldFamilyStatus(currentItem.status)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -669,8 +670,8 @@ fun ItemDetailScreen(
                         }
                         if (currentItem.soldAt != null) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("売却成立日時:", color = Color.Gray, fontSize = 12.sp)
-                                Text(dateFormat.format(Date(currentItem.soldAt)), fontSize = 12.sp)
+                                Text("売却成立日時:", color = Color.Gray, style = FurimaTheme.textRoles.bodySmall)
+                                Text(dateFormat.format(Date(currentItem.soldAt)), style = FurimaTheme.textRoles.bodySmall)
                             }
                         }
                     }
@@ -692,11 +693,11 @@ fun ItemDetailScreen(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("想定/確定純利益:", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text("想定/確定純利益:", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
                         Text(
                             formatter.format(calculatedProfit),
                             fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp,
+                            style = FurimaTheme.textRoles.title,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -767,7 +768,7 @@ fun ItemDetailScreen(
                                     Text(
                                         text = claudeLabelText(claudeLabelKey),
                                         color = if (claudeLabelKey == "approval") Color.Black else Color.White,
-                                        fontSize = 8.sp,
+                                        style = FurimaTheme.textRoles.badge,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
