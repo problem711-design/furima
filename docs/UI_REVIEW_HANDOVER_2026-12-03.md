@@ -97,6 +97,48 @@ Build 32 の再レビュー（高 1・中 1・低 2）を受け、ユーザー�
 - **結果の返し方**: 従来どおり、この引き継ぎ書へ結果を追記してコミットしてほしい。
 - ローカルでは Kotlin コンパイルができないため、コンパイルと単体テストは CI（build-check）の結果で確認する。
 
+### Build 34 Android 側レビュー結果（2026-12-03 実施、コミット `397b505` 差分監査）
+
+- **判定: 軽微〜中程度の要是正あり（高指摘 0 件 / 新規中 1 件〔4 箇所〕・既存中一部未完 1 件・低 4 件）**
+- **検証**:
+  - `git show 397b505` 全 31 ファイル（Android UI 22 / テーマ 1 / Web 関連 3 / テスト 4 / ドキュメント 1）の差分および関連ソースを突合監査。
+  - `node --test tools/tests/*.test.mjs` **22/22 合格**（バージョン表記一致検証含む）。Android の全変更 `.kt` 26 ファイルに対し `import` 整合の静的点検を実施し、必須 `import` / `@OptIn` の欠落なしを確認（Kotlin 実コンパイル・Robolectric テストはローカル SDK 不在のため CI 確認対象）。
+- **§1.7 確認観点ごとの検証結果**:
+  1. **高 4・中 24（＋低 26）の是正妥当性**:
+     - **高 4 件**: 全 4 件の是正を確認（解消）。
+       - ① `ItemListHeaderComponents.kt:275-286` `SyncStatusDetailDialog` の再同期ボタンから `onDismiss()` 除去＋`A3FeedbackUiTest.kt:43-61` へ `dismissCalls == 0` 検証追加。
+       - ② `ItemDetailScreen.kt:530-585` 下部アクションボタン 3 件（`share_photos_button` / `export_to_gallery_button` / `copy_listing_text_button`）を `.heightIn(min = 48.dp)` へ統一。
+       - ③ `ItemQuickActionDialog.kt:241-244` 本文 `Column` へ `.verticalScroll(rememberScrollState())` 追加＋タイトル `maxLines = 1, overflow = TextOverflow.Ellipsis` 追加。
+       - ④ `CameraXCaptureDialog.kt:1122-1146` 完了ボタンへ `disabledContentColor = Color.White`・`.heightIn(min = 48.dp)`・`overflow = TextOverflow.Ellipsis` 追加。
+     - **中 24 件**: 23 件は解消（48dp タップ領域確保、`toggleable`/`selectable` 化による二重クリックノード解消、意味色トークン／`colorScheme.error` 移行、承認待ちバナー、個別費用行 `weight(1f)`、プレビューエラー文字の明赤 `0xFFFF8A80` 統一）。ただし **`05_edit_detail` 中 #3 の一部（`ItemDetailScreen.kt:668-688` サマリーカード内の未設定 `textRoles`）が未反映のまま残存**（下記参照）。
+     - **低 26 件**: おおむね解消（ただし Build 34 編集による不要化分を含め未使用 import 13 件が残存）。
+  2. **新規不具合・挙動点検**:
+     - **`toggleable` / `selectable` 選択行（要修正・新規中指摘あり）**: `ItemEditScreen.kt:1182-1199, 1286-1304`（親 `Box(.size(48.dp))`）と `TrashScreen.kt:404-422`（`Card` 全体 88dp 超）は正常。一方、`PhotoPreviewDialog.kt:427-450` と `ClaudeSendDialog.kt:443-507` の 4 行は `Checkbox(onCheckedChange = null)` / `RadioButton(onClick = null)` 化したことで M3 内部の 48dp 領域付与が外れ、**親 `Row` に `.minimumInteractiveComponentSize()` / `.heightIn(min = 48.dp)` が無いためタップ領域が 48dp 未満へ縮小している**（詳細下記）。
+     - **期間トグル二重 `Box`（`ItemListScreen.kt:438-468`）**: 外側 `Box(.minimumInteractiveComponentSize().clickable(role = Role.RadioButton).semantics { selected = isSelected })` と内側視覚ピル `Box` の分離は意図どおり機能。ただし 3 連 `48dp` 化で左ブロック最小幅が約 `152dp` へ広がったため、右側集計 `Row` との狭幅競合に注意が必要（低）。
+     - **`PcSyncScreen.kt:748-764` 手動同期ボタン**: 直書き `0xFF4F46E5` を外し既定 `Button`（`primary` / `onPrimary`）へ変更。隣の「接続確認」（`OutlinedButton`）との視覚階層およびテーマ連動コントラストともに **問題なし**。
+     - **`CameraXCaptureDialog.kt:1122-1126` カメラ完了ボタン無効時表示**: `disabledContentColor = Color.White` により暗背景で文字が沈む高指摘は解消済み。ただし完全不透明の白は活性テキストと同輝度のため、無効らしさの視認向上には半透明白（例: `alpha = 0.55f〜0.65f`）の検討余地あり（低）。
+  3. **見送り 7 件の妥当性**:
+     - テストのパッケージ配置変更（1 件）・UI テスト強化（3 件）・クイックアクション「まとめ解除」アイコン色 `0xFFE65100`（1 件）の切り離し判断はいずれも **妥当**。
+     - `ClaudeWorkflowController.kt` の広域 `catch`（1 件）についても、監視ループ（`L523-525`）は `CancellationException` 再送出済みであり、UI 是正バッチから切り離して別バッチ精査とする判断は **妥当**（なお `resolveBundleUuids` `L319`・`L410` 等 `suspend` 内ループの `catch (_: Exception)` は残っているため後続精査対象として妥当）。
+
+- **Build 34 残存・新規指摘一覧**:
+  - **【中 1・新規回帰】`PhotoPreviewDialog.kt` / `ClaudeSendDialog.kt` の選択行 4 箇所でタップ領域が `48dp` 未満へ縮小**:
+    - `PhotoPreviewDialog.kt:427-450`（「Muse に送る写真に含める」`Row.toggleable` + `Checkbox(onCheckedChange = null)`：高さ約 `20〜24dp` へ縮小）。
+    - `ClaudeSendDialog.kt:443-458`（「送り先」`Row.selectable` + `RadioButton(onClick = null)` + `.padding(vertical = 2.dp)`：2 行テキストでも約 `40dp` 台前半で `48dp` 未満）。
+    - `ClaudeSendDialog.kt:463-475`（「番号を振る」`Row.toggleable` + `Checkbox(onCheckedChange = null)` + `.padding(vertical = 2.dp)`：高さ約 `24dp` へ縮小）。
+    - `ClaudeSendDialog.kt:488-507`（「参考画像を添付する」`Row.toggleable` + `Checkbox(onCheckedChange = null)` + `.padding(vertical = 2.dp)`：同上）。
+    - **原因と対処**: Material 3 の `Checkbox` / `RadioButton` は `onCheckedChange` / `onClick` に `null` を渡すと内部の `.minimumInteractiveComponentSize()` が適用されない。これら 4 つの親 `Row` へ `.minimumInteractiveComponentSize()`（または `.heightIn(min = 48.dp)`）を付与すること。
+  - **【中 2・既存未完】`ItemDetailScreen.kt:668-688` 売上・利益サマリーカード内の `textRoles` 不統一が残存（旧 `05_edit_detail` 中 #3 の一部）**:
+    - 同カード内の「出品設定価格」（`L663-664`：`bodySmall` / `metric`）・「売却成立日時」（`L673-674`：`bodySmall`）と並びながら、「実際の売却価格」（`L668-669`）・「販売手数料」（`L679-680`）・「送料」（`L683-684`）・「梱包材・経費」（`L687-688`）のラベル／金額 `Text` 8 件が `style` 未指定のまま残っている（ラベル `FurimaTheme.textRoles.bodySmall`・金額 `FurimaTheme.textRoles.metric` へ統一が必要）。
+  - **【低 1】`ItemListScreen.kt:430-494` 期間トグルと右側集計行の横幅競合**:
+    - 左側期間トグルが `48dp × 3 + 4dp × 2 = 152dp` となり狭幅端末（360dp 等）・文字拡大時の余裕が減少。親 `Row`（`L430`）および右側集計 `Row`（`L472`）に `Modifier.weight(...)` がないため、「売上: ...」テキストが残り幅を占めると後続の利益額 `Text` が押し出されて見えなくなる恐れがある（右側 `Row` または「売上」側に `weight(1f, fill = false)` 等の配分、および `L438` への `.selectableGroup()` 追加が望ましい）。
+  - **【低 2】`CameraXCaptureDialog.kt:1122-1126, 776-797` 無効ボタン表現と解像度ピル背景サイズ**:
+    - 完了ボタン `disabledContentColor = Color.White` は可読性を回復したが、活性テキストと同明度のため無効らしさには `Color.White.copy(alpha = 0.55f〜0.65f)` 等の方が明瞭。また解像度ピル（`L779-789`）は `Surface` 自体へ `.minimumInteractiveComponentSize()` を付けたため背景塗りピル自体が高さ `48dp` に伸びる（機能上は問題なし）。
+  - **【低 3】未使用 `import` の残存（10 ファイル計 13 件）**:
+    - Build 34 の変更により不要化したものを含め以下が残存：`Camera2ProControls.kt:28`（`height`）、`CameraXCaptureDialog.kt:3,9,14`（`Context`, `Range`, `CameraSelector`）、`ClaudeJobCancelDialog.kt:14`（`Color`）、`ItemQuickActionDialog.kt:62`（`File`）、`ListingValidationBanner.kt:26`（`Color`）、`CompactItemCard.kt:40`（`sp`）、`ItemListHeaderComponents.kt:43`（`sp`）、`ItemListScreen.kt:42,90`（`Card`, `sp`）、`SettingsStorageScreen.kt:70`（`Color`）、`TrashScreen.kt:68`（`sp`）。
+  - **【低 4】軽微なセマンティクス／スタイル補足**:
+    - `ClaudeSendDialog.kt:442`（送り先 `RadioButton` 列）および `ItemListScreen.kt:438`（期間トグル `Row`）へ `.selectableGroup()` が未付与。`ItemDetailScreen.kt:446`（`TopAppBar` タイトル `Text(currentItem.title)`）は長文時の `maxLines = 1, overflow = TextOverflow.Ellipsis` / `textRoles.title` 未指定。
+
 ## 2. この再レビューの目的と範囲
 
 - 目的: UI 改善で変更したコード全体を最終再レビューし、見落としを洗い出す。
@@ -202,4 +244,4 @@ Build 32 の再レビュー（高 1・中 1・低 2）を受け、ユーザー�
 ## 7. 次にやること
 
 1. ブラウザ側（Build 33）: **再々レビュー完了・指摘なし（クローズ）**。
-2. Android 側: Build 34 で是正しコミット済み。レビュー担当エージェントによるレビュー待ち（§1.7 の依頼を参照）。
+2. Android 側（Build 34）: **レビュー完了（高 0・中 2〔新規回帰 1＋既存未完 1〕・低 4）**。実装担当側で上記の中 2 件（`PhotoPreviewDialog` / `ClaudeSendDialog` 選択行の `minimumInteractiveComponentSize()` 復元、`ItemDetailScreen` サマリーカードの `textRoles` 統一）および必要に応じて低 4 件・CI（`build-check`）通過を確認のうえ、再確認へ回す（見送り 7 件は別バッチ管理で妥当）。
