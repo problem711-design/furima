@@ -9,8 +9,9 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import com.example.myapplication.data.local.TextTemplate
 import com.example.myapplication.data.server.ClaudeJobDto
@@ -228,13 +229,13 @@ class A4DialogUiTest {
         }
         // 参考画像の添付チェック（行全体が clickable）→ ピッカーを開く
         // clickable は子をマージしないため、未マージのツリーで「クリック可能かつ子孫に当該文言を持つ」ノードを探す
-        // 送信ダイアログ本体は縦スクロールで、この行は 1.5 倍フォントでは画面外にあるため、
-        // 先にスクロールして表示してからクリックする（CI #102・#103: スクロールなしでは
-        // クリックが届かずピッカーが開かなかった）
+        // 送信ダイアログ本体は縦スクロールで、この行は 1.5 倍フォントでは画面外にあり、
+        // 座標クリックが届かない（CI #102・#103）。スクロール操作は Robolectric で
+        // ハングしたため（CI #104）、座標を使わずセマンティクスのクリック動作を直接実行する
         composeTestRule.onNode(
             hasClickAction() and hasAnyDescendant(hasText("参考画像を添付する")),
             useUnmergedTree = true
-        ).performScrollTo().performClick()
+        ).performSemanticsAction(SemanticsActions.OnClick)
         // ピッカーの取得は LaunchedEffect の非同期処理のため、グリッドにファイル名が
         // 現れるまで待つ（CI #102: waitForIdle だけでは取得完了前に進み失敗した）
         composeTestRule.waitUntil(timeoutMillis = 5_000) {
