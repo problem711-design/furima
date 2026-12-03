@@ -50,6 +50,25 @@
 - **【低 2】一部サムネイルの `alt` 漏れとテスト網羅の軽微な不足**（`tools/web/dashboard.html:3115, 3585` / `tools/tests/dashboard-ui-phase6-16.test.mjs:123, 226`）
   - `renderItemCard`（`L3115`）と `renderClaudeReferencesGrid`（`L3585`）の `<img>` に `alt=''` が未設定。また `dashboard-ui-phase6-16.test.mjs:123` のテスト名が「全 16 モーダル」表記（実モーダル 17 個）、`L226` の Escape 検証も順序（`claude-custom-register-modal` が `photo-viewer-modal` より先か）までは未検証で、`notifyError`/`showConfirm`/`prefers-reduced-motion` のテストも引き続き未追加。
 
+## 1.6 Build 32 再レビュー指摘への対応と再々レビュー依頼（2026-12-03 追加）
+
+Build 32 の再レビュー（高 1・中 1・低 2）を受け、ユーザーの指示により **v1.6 Build 33** で是正し、本引き継ぎ書とあわせてコミットした。
+
+### 対応内容
+
+- **高（createItem の失敗通知デッドコード）**: 解消。`closeAddModal()` の前に `expectedPhotos` へ件数を退避し、判定と通知文に使うよう変更した（レビュー担当の指摘どおりの原因・方針）。
+- **中（ジョブ操作・参考画像 API のエラー通知）**: `dismissClaudeJobError`・`moveClaudeJob`・`ackClaudeJob`・`cancelClaudeJob`・`postViewerClaudeJob`・`deleteClaudeReference`・`openClaudeReferenceFolder`・`saveLightboxPhotoAsReference` の失敗通知を `notifyError` へ統一した。
+- **低 1（jsStr の & 未エスケープ）**: `jsStr` の先頭に `.replace(/&/g, '\\u0026')` を追加した。`&quot;` を含む文字列でも属性展開で構文が壊れないことをローカルで検証済み（往復復元も一致）。
+- **低 2（alt 漏れ・テスト不足）**: 商品カードのサムネイルと参考画像一覧（管理グリッド）の img へ `alt=''` を追加。§52 テストは対象を全 17 モーダル（confirm-modal を追加）へ拡張しタイトルを「全 17 モーダル」へ是正。新規テストに Escape チェーンの処理順序（登録確認モーダルが写真ビューアーより先）の検証と `jsStr` の `&` エスケープの存在検証を追加した。
+- 検証: node テスト **22/22 合格**（マージ済みツリーで確認）。
+
+### 再々レビュー依頼（レビュー担当エージェントへ）
+
+- **対象**: Build 33 の差分（Build 32 からの差分）。
+- **確認してほしい点**: 上記 4 件が正しく解消しているか、特に `createItem` の退避タイミング（アップロードループ開始前に退避できているか）と、通知統一による副作用（成功通知まで変わっていないか）。新たな不具合があれば指摘してほしい。
+- **結果の返し方**: 前回同様、この引き継ぎ書へ結果を追記してコミットしてほしい。
+- Android 側の修正は未着手のまま。
+
 ## 2. この再レビューの目的と範囲
 
 - 目的: UI 改善で変更したコード全体を最終再レビューし、見落としを洗い出す。
@@ -154,5 +173,5 @@
 
 ## 7. 次にやること
 
-1. ブラウザ側（Build 32 再レビュー完了）: 新規発見の **高 1（`createItem` の `pendingAddPhotoFiles` 判定順序バグ）** を中心に是正要否を判断（中 1・低 2 含む）。
+1. ブラウザ側（Build 33 で再レビュー指摘 4 件を是正済み）: レビュー担当エージェントによる再々レビュー待ち（§1.6 の依頼を参照）。
 2. Android 側: 高 4 件（中 24・低 33）を最優先に、修正バッチの着手可否をユーザーの判断で決める（未着手）。

@@ -120,7 +120,7 @@ test('§52 項目1: #toast が z-[200] 最前面で _hideTimer により連打�
     assert.ok(classSet.has('translate-y-20'));
 });
 
-test('§52 項目2: 全 16 モーダル背景が bindSafeBackdropClose 経由となりドラッグアウトで閉じない', () => {
+test('§52 項目2: 全 17 モーダル背景が bindSafeBackdropClose 経由となりドラッグアウトで閉じない', () => {
     const html = readFileSync(htmlPath, 'utf8');
     const modalIds = [
         'batch-edit-modal',
@@ -138,7 +138,8 @@ test('§52 項目2: 全 16 モーダル背景が bindSafeBackdropClose 経由と
         'add-modal',
         'edit-modal',
         'settings-modal',
-        'template-editor-modal'
+        'template-editor-modal',
+        'confirm-modal'
     ];
     for (const id of modalIds) {
         const line = html.split('\n').find(l => l.includes(`id='${id}'`));
@@ -171,7 +172,7 @@ test('§52 項目2: 全 16 モーダル背景が bindSafeBackdropClose 経由と
         'closeClaudeReferencesModal', 'closeClaudeReferencePicker', 'closeClaudeReferencePreview', 'closeClaudeCustomRegisterModal',
         'closePhotoTrashModal', 'closePhotoTrashPreview', 'closeClaudeJobsModal',
         'closeCleanupModal', 'closeAddModal', 'closeEditModal', 'closeSettingsModal',
-        'closeTemplateEditorModal'
+        'closeTemplateEditorModal', 'closeConfirmDialog'
     ];
     const sandbox = {
         document: {
@@ -224,4 +225,8 @@ test('全モーダルが基盤 (backdrop / フォーカス管理 / ARIA / Escape
     const keydownMatch = html.match(/キーボードショートカット[\s\S]*?\n            \}\);/);
     assert.ok(keydownMatch, 'キーボードショートカットのハンドラが見つからない');
     assert.ok(keydownMatch[0].includes('claude-custom-register-modal'), 'Escape チェーンに登録確認モーダルがない');
+    const regIdx = keydownMatch[0].indexOf('claude-custom-register-modal');
+    const viewerIdx = keydownMatch[0].indexOf('photo-viewer-modal');
+    assert.ok(regIdx >= 0 && viewerIdx >= 0 && regIdx < viewerIdx, 'Escape チェーンで登録確認モーダルが写真ビューアーより先に処理されていない');
+    assert.ok(html.includes("replace(/&/g,"), 'jsStr に & のエスケープがない');
 });

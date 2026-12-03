@@ -284,7 +284,7 @@
                     </div>
                     <div class='bg-slate-50 p-2 rounded border border-slate-100 flex items-center justify-between text-[11px]'>
                         <span class='text-slate-600 font-medium'>バージョン</span>
-                        <span class='font-mono font-bold text-slate-700'>v1.6 (Build 32)</span>
+                        <span class='font-mono font-bold text-slate-700'>v1.6 (Build 33)</span>
                     </div>
                     <button onclick='openCleanupModal()' class='w-full bg-amber-700 hover:bg-amber-800 text-white font-medium py-1.5 px-2.5 rounded-lg text-xs flex items-center justify-center gap-1.5 transition'>
                         <i class='fa-solid fa-broom text-xs'></i> 売却30日経過写真の整理
@@ -3112,7 +3112,7 @@
 
                     <!-- サムネイル画像 -->
                     <div class='relative aspect-square bg-slate-100 overflow-hidden cursor-pointer group' tabindex='0' role='button' aria-label='写真ビューアーを開く' onkeydown='if(event.key==="Enter"||event.key===" "){event.preventDefault();openPhotoViewer(${item.id});}' onclick='openPhotoViewer(${item.id})'>
-                        ${mainPhoto ? `<img src='${escapeHtml(mainPhoto)}' draggable='true' data-photo-url='${escapeHtml(mainPhoto)}' ondragstart='handlePhotoDragStart(event, this.dataset.photoUrl)' class='w-full h-full object-cover group-hover:scale-105 transition duration-200 ${trashed ? 'opacity-80' : ''}'>` : `<div class='w-full h-full flex items-center justify-center text-slate-300'><i class='fa-solid fa-image text-3xl'></i></div>`}
+                        ${mainPhoto ? `<img src='${escapeHtml(mainPhoto)}' alt='' draggable='true' data-photo-url='${escapeHtml(mainPhoto)}' ondragstart='handlePhotoDragStart(event, this.dataset.photoUrl)' class='w-full h-full object-cover group-hover:scale-105 transition duration-200 ${trashed ? 'opacity-80' : ''}'>` : `<div class='w-full h-full flex items-center justify-center text-slate-300'><i class='fa-solid fa-image text-3xl'></i></div>`}
                         <div class='absolute top-1.5 left-1.5 flex gap-1 flex-wrap'>
                             ${trashed
                                 ? `<span class='px-2 py-0.5 rounded text-xs font-black shadow-sm bg-rose-700 text-white'>ゴミ箱</span>`
@@ -3174,7 +3174,7 @@
 
         // onclick='...' 属性へ文字列を安全に埋め込むための JS 文字列リテラル化 (シングルクォートと < をエスケープ)
         function jsStr(value) {
-            return JSON.stringify(String(value == null ? '' : value)).replace(/'/g, '\\u0027').replace(/</g, '\\u003c');
+            return JSON.stringify(String(value == null ? '' : value)).replace(/&/g, '\\u0026').replace(/'/g, '\\u0027').replace(/</g, '\\u003c');
         }
 
         function escapeHtml(str) {
@@ -3582,7 +3582,7 @@
                 const name = escapeHtml(r.displayName || r.fileName || r.md5);
                 return `<div class='bg-white border border-slate-200 rounded-lg overflow-hidden shadow-sm flex flex-col'>
                     <button type='button' onclick='openClaudeReferencePreview(${idx}, "manage")' class='btn-unstyled w-full relative aspect-square bg-slate-100 flex items-center justify-center p-1 overflow-hidden cursor-pointer shrink-0 group' title='クリックで拡大プレビュー'>
-                        <img src='/api/claude/references/${r.md5}/thumb' class='max-w-full max-h-full object-contain group-hover:scale-[1.03] transition'>
+                        <img src='/api/claude/references/${r.md5}/thumb' alt='' class='max-w-full max-h-full object-contain group-hover:scale-[1.03] transition'>
                         <span class='absolute bottom-1 right-1 bg-black/60 text-white text-[11px] px-1.5 py-0.5 rounded opacity-0 group-hover:opacity-100 transition'><i class='fa-solid fa-magnifying-glass-plus'></i></span>
                     </button>
                     <div class='p-1.5 space-y-1 shrink-0'>
@@ -3622,7 +3622,7 @@
                     }
                 }
             } catch (e) {
-                showToast('エラー: ' + e.message);
+                notifyError('エラー: ' + e.message);
             }
         }
 
@@ -3633,7 +3633,7 @@
                 if (!res.ok || data.status === 'error') throw new Error(data.message || 'フォルダを開けませんでした');
                 showToast('取り込み箱フォルダを開きました。画像を入れたら一覧を開き直してください');
             } catch (e) {
-                showToast('エラー: ' + e.message);
+                notifyError('エラー: ' + e.message);
             }
         }
 
@@ -3655,7 +3655,7 @@
                 showToast(data.alreadyRegistered ? 'すでに参考画像に登録されています' : '参考画像コレクションへ保存しました');
                 refreshClaudeReferencesCount();
             } catch (e) {
-                showToast('エラー: ' + e.message);
+                notifyError('エラー: ' + e.message);
             }
         }
 
@@ -3958,7 +3958,7 @@
                 }
                 await refreshClaudeJobsList();
             } catch (e) {
-                showToast('エラー: ' + e.message);
+                notifyError('エラー: ' + e.message);
             }
          }); }
 
@@ -4061,7 +4061,7 @@
                 showToast(queue === 'waiting' ? '待機リストへ移しました' : '送信しました（スマホに承認リクエストが届きます）');
                 await refreshClaudeJobsList();
             } catch (e) {
-                showToast('エラー: ' + e.message);
+                notifyError('エラー: ' + e.message);
             }
          }); }
 
@@ -4073,7 +4073,7 @@
                 showToast('完了を確認しました（全端末で共有されます）');
                 await refreshClaudeJobsList();
             } catch (e) {
-                showToast('エラー: ' + e.message);
+                notifyError('エラー: ' + e.message);
             }
          }); }
 
@@ -4086,7 +4086,7 @@
                 showToast('ジョブを取り消しました');
                 await refreshClaudeJobsList();
             } catch (e) {
-                showToast('エラー: ' + e.message);
+                notifyError('エラー: ' + e.message);
             }
          }); }
 
@@ -4252,7 +4252,7 @@
                 if (data.templateRegistered) await fetchSettings();
                 openClaudeJobsModal(queue === 'waiting' ? "waiting" : "active");
             } catch (e) {
-                showToast('エラー: ' + e.message);
+                notifyError('エラー: ' + e.message);
             }
             // 成功時は選択が消えて無効のまま、失敗時は選択が残るので現在の状態で再評価する
             updateViewerSelectionBar(photos.length);
@@ -5820,6 +5820,7 @@
                     const result = await res.json();
                     if (result.status === 'ok') {
                         let uploaded = 0;
+                        const expectedPhotos = pendingAddPhotoFiles.length;
                         if (pendingAddPhotoFiles.length > 0 && result.id) {
                             showToast('商品登録完了。写真 (' + pendingAddPhotoFiles.length + '枚) をアップロード中...');
                             for (const entry of pendingAddPhotoFiles) {
@@ -5843,8 +5844,8 @@
                         const photoMsg = uploaded > 0 ? ' (写真' + uploaded + '枚)' : '';
                         closeAddModal();
                         showToast('新規商品（' + stLabel + '）を追加しました' + photoMsg + '！');
-                        if (pendingAddPhotoFiles.length > 0 && uploaded < pendingAddPhotoFiles.length) {
-                            notifyError('商品は登録しましたが、写真は ' + uploaded + ' / ' + pendingAddPhotoFiles.length + ' 枚のみアップロードされました。残りは商品編集から追加してください。');
+                        if (expectedPhotos > 0 && uploaded < expectedPhotos) {
+                            notifyError('商品は登録しましたが、写真は ' + uploaded + ' / ' + expectedPhotos + ' 枚のみアップロードされました。残りは商品編集から追加してください。');
                         }
                         fetchItems();
                     } else {
