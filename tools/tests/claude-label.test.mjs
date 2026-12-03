@@ -1,5 +1,5 @@
 // フェーズ 6-10 (§41.5): 共通ゴールデン仕様表の JS 側テスト (node --test)。
-// DashboardHtml.cs の verbatim 文字列から導出関数を切り出し、
+// dashboard.html のスクリプトから導出関数を切り出し、
 // app/src/test/resources/claude_label_fixtures.json の全ケースで
 // 写真ラベル (claudePhotoLabel) とミューズカラム 5 タイル (updateClaudeColumn) を検証する。
 // 実行: node --test tools/tests/ (リポジトリのどこからでも動くようパスは相対解決する)

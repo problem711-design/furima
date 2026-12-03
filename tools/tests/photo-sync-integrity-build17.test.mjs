@@ -1,5 +1,5 @@
 // Build 17: PC 管理画面の写真削除ターゲット構築 (空 MD5 壊れ参照の救済除去) と
-// DashboardHtml.cs / WebDashboardHtml.kt 内スクリプト構文検証 (node --test tools/tests/)
+// dashboard.html / WebDashboardHtml.kt 内スクリプト構文検証 (node --test tools/tests/)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -26,7 +26,7 @@ function extractBlock(src, marker) {
     throw new Error('波括弧が閉じない: ' + marker);
 }
 
-test('DashboardHtml.cs 内の inline script 構文が有効で buildViewerTrashTargets が正常動作する', () => {
+test('dashboard.html 内の inline script 構文が有効で buildViewerTrashTargets が正常動作する', () => {
     const html = readFileSync(path.join(repoRoot, 'tools', 'web', 'dashboard.html'), 'utf8');
     const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
     assert.ok(scriptMatch, 'tools/web/dashboard.html の inline script が見つからない');
@@ -84,7 +84,7 @@ test('DashboardHtml.cs 内の inline script 構文が有効で buildViewerTrashT
     }
 });
 
-test('DashboardHtml.cs と WebDashboardHtml.kt のバージョン表記が v1.6 (Build 31) に統一されている', () => {
+test('dashboard.html と WebDashboardHtml.kt のバージョン表記が v1.6 (Build 32) に統一されている', () => {
     const cs = readFileSync(path.join(repoRoot, 'tools', 'web', 'dashboard.html'), 'utf8');
     const kt = readFileSync(
         path.join(repoRoot, 'app', 'src', 'main', 'java', 'com', 'example', 'myapplication', 'data', 'server', 'WebDashboardHtml.kt'),
@@ -92,9 +92,9 @@ test('DashboardHtml.cs と WebDashboardHtml.kt のバージョン表記が v1.6 
     );
     const gradle = readFileSync(path.join(repoRoot, 'app', 'build.gradle.kts'), 'utf8');
 
-    assert.ok(cs.includes('v1.6 (Build 31)'), 'DashboardHtml.cs のバージョン表記が未更新');
-    assert.ok(kt.includes('v1.6 (Build 31)'), 'WebDashboardHtml.kt のバージョン表記が未更新');
-    assert.ok(gradle.includes('versionCode = 1631'), 'app/build.gradle.kts の versionCode が未更新');
+    assert.ok(cs.includes('v1.6 (Build 32)'), 'dashboard.html のバージョン表記が未更新');
+    assert.ok(kt.includes('v1.6 (Build 32)'), 'WebDashboardHtml.kt のバージョン表記が未更新');
+    assert.ok(gradle.includes('versionCode = 1632'), 'app/build.gradle.kts の versionCode が未更新');
 });
 
 test('wakeClaudePatrol は lastKnownClaudeRevision を先行更新しない', () => {

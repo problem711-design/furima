@@ -120,7 +120,7 @@ test('§52 項目1: #toast が z-[200] 最前面で _hideTimer により連打�
     assert.ok(classSet.has('translate-y-20'));
 });
 
-test('§52 項目2: 全 15 モーダル背景が bindSafeBackdropClose 経由となりドラッグアウトで閉じない', () => {
+test('§52 項目2: 全 16 モーダル背景が bindSafeBackdropClose 経由となりドラッグアウトで閉じない', () => {
     const html = readFileSync(htmlPath, 'utf8');
     const modalIds = [
         'batch-edit-modal',
@@ -130,6 +130,7 @@ test('§52 項目2: 全 15 モーダル背景が bindSafeBackdropClose 経由と
         'claude-references-modal',
         'claude-reference-picker-modal',
         'claude-reference-preview-modal',
+        'claude-custom-register-modal',
         'photo-trash-modal',
         'photo-trash-preview-modal',
         'claude-jobs-modal',
@@ -167,7 +168,7 @@ test('§52 項目2: 全 15 モーダル背景が bindSafeBackdropClose 経由と
     };
     const stubNames = [
         'closeBatchEditModal', 'closeMergeModal', 'closePhotoViewer', 'closePhotoLightbox',
-        'closeClaudeReferencesModal', 'closeClaudeReferencePicker', 'closeClaudeReferencePreview',
+        'closeClaudeReferencesModal', 'closeClaudeReferencePicker', 'closeClaudeReferencePreview', 'closeClaudeCustomRegisterModal',
         'closePhotoTrashModal', 'closePhotoTrashPreview', 'closeClaudeJobsModal',
         'closeCleanupModal', 'closeAddModal', 'closeEditModal', 'closeSettingsModal',
         'closeTemplateEditorModal'
@@ -203,4 +204,24 @@ test('§52 項目2: 全 15 モーダル背景が bindSafeBackdropClose 経由と
     editModal.dispatch('mousedown', editModal);
     editModal.dispatch('click', editModal);
     assert.equal(ctx.closedCount.closeEditModal, 1, '背景直接クリックでモーダルが閉じなかった');
+});
+
+test('全モーダルが基盤 (backdrop / フォーカス管理 / ARIA / Escape) に登録されている', () => {
+    const html = readFileSync(htmlPath, 'utf8');
+    const modalIds = [...new Set([...html.matchAll(/id='([a-z0-9-]+-modal)'/g)].map((m) => m[1]))];
+    assert.ok(modalIds.length >= 17, 'モーダルが 17 個未満しか見つからない: ' + modalIds.length);
+    const backdropMatch = html.match(/function initSafeModalBackdrops\(\) \{[\s\S]*?\n        \}/);
+    assert.ok(backdropMatch, 'initSafeModalBackdrops が見つからない');
+    const focusMatch = html.match(/function initModalFocusManagement\(\) \{[\s\S]*?const focusableSel/);
+    assert.ok(focusMatch, 'initModalFocusManagement が見つからない');
+    for (const id of modalIds) {
+        assert.ok(backdropMatch[0].includes("'" + id + "'"), 'backdrop 未登録: ' + id);
+        assert.ok(focusMatch[0].includes("'" + id + "'"), 'フォーカス管理未登録: ' + id);
+        const tagMatch = html.match(new RegExp("<div id='" + id + "'[^>]*>"));
+        assert.ok(tagMatch && tagMatch[0].includes("role='dialog'"), 'role=dialog なし: ' + id);
+        assert.ok(tagMatch && tagMatch[0].includes("aria-modal='true'"), 'aria-modal なし: ' + id);
+    }
+    const keydownMatch = html.match(/キーボードショートカット[\s\S]*?\n            \}\);/);
+    assert.ok(keydownMatch, 'キーボードショートカットのハンドラが見つからない');
+    assert.ok(keydownMatch[0].includes('claude-custom-register-modal'), 'Escape チェーンに登録確認モーダルがない');
 });

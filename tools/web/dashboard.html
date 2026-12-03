@@ -284,7 +284,7 @@
                     </div>
                     <div class='bg-slate-50 p-2 rounded border border-slate-100 flex items-center justify-between text-[11px]'>
                         <span class='text-slate-600 font-medium'>バージョン</span>
-                        <span class='font-mono font-bold text-slate-700'>v1.6 (Build 31)</span>
+                        <span class='font-mono font-bold text-slate-700'>v1.6 (Build 32)</span>
                     </div>
                     <button onclick='openCleanupModal()' class='w-full bg-amber-700 hover:bg-amber-800 text-white font-medium py-1.5 px-2.5 rounded-lg text-xs flex items-center justify-center gap-1.5 transition'>
                         <i class='fa-solid fa-broom text-xs'></i> 売却30日経過写真の整理
@@ -422,7 +422,7 @@
                         <input type='number' id='merge-price' oninput='updateMergeCalculations()' class='w-full p-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-purple-500'>
                     </div>
                     <div>
-                        <label class='block font-bold text-slate-700 mb-1'>元商品合計額 / 値引</label>
+                        <span class='block font-bold text-slate-700 mb-1'>元商品合計額 / 値引</span>
                         <div id='merge-discount-text' class='p-2 bg-slate-100 rounded-lg text-slate-600 font-mono font-bold text-center'>¥0</div>
                     </div>
                 </div>
@@ -565,8 +565,8 @@
                     <i class='fa-solid fa-cloud-arrow-up text-indigo-500 text-xl mb-1'></i>
                     <p class='text-xs font-bold text-slate-700'>PCから画像ファイルをドラッグ＆ドロップして写真を追加</p>
                     <p class='text-[11px] text-slate-500'>JPG, PNG 等の画像ファイルを直接ドロップして本商品に追加できます</p>
-                    <input type='file' id='photo-drop-file-input' aria-label='写真ファイルを選択' accept='image/*' multiple class='hidden' onclick='event.stopPropagation()' onchange='handleFileInputChange(event)'>
                 </div>
+                <input type='file' id='photo-drop-file-input' aria-label='写真ファイルを選択' accept='image/*' multiple class='hidden' onchange='handleFileInputChange(event)'>
 
                 <!-- 写真プレビュー表示グリッド -->
                 <div id='viewer-photos-container' class='space-y-4'>
@@ -793,7 +793,7 @@
     </div>
 
     <!-- フェーズ 6-8: 手打ちプロンプトのテンプレート登録確認モーダル (送信直前フロー専用) -->
-    <div id='claude-custom-register-modal' class='fixed inset-0 bg-black/70 z-[60] hidden flex items-center justify-center p-3 sm:p-5'>
+    <div id='claude-custom-register-modal' role='dialog' aria-modal='true' aria-label='テンプレート登録の確認' class='fixed inset-0 bg-black/70 z-[60] hidden flex items-center justify-center p-3 sm:p-5'>
         <div class='bg-white rounded-xl max-w-md w-full shadow-2xl border border-slate-200 p-5'>
             <div id='claude-custom-register-step1'>
                 <p class='text-sm font-bold text-slate-800 mb-1'>このプロンプトをテンプレートに登録しますか？</p>
@@ -912,9 +912,9 @@
                 <!-- ① 商品写真セクション -->
                 <div class='space-y-2'>
                     <div class='flex items-center justify-between'>
-                        <label class='font-bold text-slate-700 flex items-center gap-1.5'>
+                        <span class='font-bold text-slate-700 flex items-center gap-1.5'>
                             <i class='fa-solid fa-camera text-emerald-700'></i> 商品写真 (<span id='add-photo-count'>0</span>枚)
-                        </label>
+                        </span>
                         <span class='text-[11px] text-slate-500'>※ 登録確定時にアップロードされます</span>
                     </div>
                     <div id='add-photo-preview-grid' class='flex flex-wrap gap-2 items-center'></div>
@@ -946,7 +946,7 @@
 
                 <!-- ステータス選択チップ -->
                 <div>
-                    <label class='block font-bold text-slate-700 mb-1.5'>ステータス</label>
+                    <span class='block font-bold text-slate-700 mb-1.5'>ステータス</span>
                     <input type='hidden' id='add-status' value='DRAFT'>
                     <div class='flex flex-wrap gap-2'>
                         <button type='button' id='add-status-chip-DRAFT' onclick='setModalStatus("add", "DRAFT")' class='px-3 py-1.5 rounded-lg text-xs font-bold border transition'>下書き中</button>
@@ -1052,9 +1052,9 @@
                 <!-- ① 商品写真管理セクション -->
                 <div class='space-y-2'>
                     <div class='flex items-center justify-between'>
-                        <label class='font-bold text-slate-700 flex items-center gap-1.5'>
+                        <span class='font-bold text-slate-700 flex items-center gap-1.5'>
                             <i class='fa-solid fa-images text-indigo-600'></i> 商品写真 (<span id='edit-photo-count'>0</span>枚)
-                        </label>
+                        </span>
                         <button type='button' id='edit-open-folder-btn' class='text-[11px] font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 transition'>
                             <i class='fa-regular fa-folder-open'></i> PCフォルダを開く
                         </button>
@@ -1096,7 +1096,7 @@
 
                 <!-- ステータス選択チップ -->
                 <div>
-                    <label class='block font-bold text-slate-700 mb-1.5'>ステータス</label>
+                    <span class='block font-bold text-slate-700 mb-1.5'>ステータス</span>
                     <input type='hidden' id='edit-status' value='LISTED'>
                     <div class='flex flex-wrap gap-2'>
                         <button type='button' id='edit-status-chip-DRAFT' onclick='setModalStatus("edit", "DRAFT")' class='px-3 py-1.5 rounded-lg text-xs font-bold border transition'>下書き中</button>
@@ -1275,7 +1275,7 @@
                     </div>
                     <p class='text-[11px] text-slate-500 leading-relaxed'>Muse 端末側の Tailscale IP を登録すると、そのアドレスからのジョブ実行系アクセスだけが合鍵なしで通るようになります（スマホでの承認は今までどおり必要です）。<span class='font-bold text-rose-600'>PC 自身のアドレスではありません</span>。空欄にすると無効です。この設定はスマホと同期されません。</p>
                     <div class='flex items-center gap-2'>
-                        <label class='sr-only' for='settings-trusted-claude-ip'>信頼済みClaude IP</label><input type='text' id='settings-trusted-claude-ip' placeholder='例: 100.x.x.x（空欄で無効）' class='flex-1 border border-slate-300 rounded-md px-2.5 py-1.5 text-xs font-mono' />
+                        <label class='sr-only' for='settings-trusted-claude-ip'>Muse 巡回用の許可アドレス</label><input type='text' id='settings-trusted-claude-ip' placeholder='例: 100.x.x.x（空欄で無効）' class='flex-1 border border-slate-300 rounded-md px-2.5 py-1.5 text-xs font-mono' />
                         <button type='button' onclick='saveTrustedClaudeIp()' class='px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-md font-bold text-[11px] transition'>保存</button>
                     </div>
                     <div class='bg-slate-50 border border-slate-200 rounded-md p-2.5 text-[11px] flex items-center justify-between gap-2'>
@@ -1414,6 +1414,14 @@
         // 画面内通知（Batch 2a）: エラー/完了を右下に積む。ルール: 同一文は重複させず件数表示でまとめ、
         // 表示は最新3件まで（古いものから消える）、自動消去は8秒、常駐指定（sticky）は手動で閉じるまで残す。
         function notifyError(message) { showNotify(message, 'error', false); }
+
+        // 二重送信防止: 同じ対象への操作が実行中の間は再入を抑止する
+        const inFlightOps = new Set();
+        async function guardedOp(key, fn) {
+            if (inFlightOps.has(key)) return;
+            inFlightOps.add(key);
+            try { return await fn(); } finally { inFlightOps.delete(key); }
+        }
         function notifyInfo(message, sticky) { showNotify(message, 'info', !!sticky); }
         function showNotify(message, kind, sticky) {
             const stack = document.getElementById('notify-stack');
@@ -1666,6 +1674,7 @@
                 ['claude-references-modal', closeClaudeReferencesModal],
                 ['claude-reference-picker-modal', closeClaudeReferencePicker],
                 ['claude-reference-preview-modal', closeClaudeReferencePreview],
+                ['claude-custom-register-modal', closeClaudeCustomRegisterModal],
                 ['photo-trash-modal', closePhotoTrashModal],
                 ['photo-trash-preview-modal', closePhotoTrashPreview],
                 ['claude-jobs-modal', closeClaudeJobsModal],
@@ -1682,7 +1691,7 @@
         // モーダルのフォーカス管理: 開いたらモーダル内へ移動し、閉じたら元の要素へ戻す。開いている間は Tab をモーダル内に留める
         const modalFocusStack = [];
         function initModalFocusManagement() {
-            const modalIds = ['batch-edit-modal', 'merge-modal', 'photo-viewer-modal', 'photo-lightbox-modal', 'claude-references-modal', 'claude-reference-picker-modal', 'claude-reference-preview-modal', 'photo-trash-modal', 'photo-trash-preview-modal', 'claude-jobs-modal', 'cleanup-modal', 'add-modal', 'edit-modal', 'settings-modal', 'template-editor-modal', 'confirm-modal'];
+            const modalIds = ['batch-edit-modal', 'merge-modal', 'photo-viewer-modal', 'photo-lightbox-modal', 'claude-references-modal', 'claude-reference-picker-modal', 'claude-reference-preview-modal', 'claude-custom-register-modal', 'photo-trash-modal', 'photo-trash-preview-modal', 'claude-jobs-modal', 'cleanup-modal', 'add-modal', 'edit-modal', 'settings-modal', 'template-editor-modal', 'confirm-modal'];
             const focusableSel = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
             const visibleFocusables = (root) => Array.from(root.querySelectorAll(focusableSel)).filter((n) => !n.disabled && n.type !== 'hidden' && n.offsetParent !== null);
             modalIds.forEach((id) => {
@@ -1749,6 +1758,14 @@
                     if (e.key === 'Escape') {
                         e.preventDefault();
                         closeConfirmDialog(false);
+                    }
+                    return;
+                }
+                const customRegisterModal = document.getElementById('claude-custom-register-modal');
+                if (customRegisterModal && !customRegisterModal.classList.contains('hidden')) {
+                    if (e.key === 'Escape') {
+                        e.preventDefault();
+                        closeClaudeCustomRegisterModal();
                     }
                     return;
                 }
@@ -2056,7 +2073,7 @@
             let html = '';
             html += `<div class='flex items-center justify-between px-1 pb-1'><span class='text-[11px] font-bold text-slate-500'>プロンプトを選ぶ（タイトルを押すと本文表示）</span><button type='button' aria-label='閉じる' onclick='closeClaudeTemplatePicker()' class='text-slate-500 hover:text-slate-600 text-xs px-1'>✕</button></div>`;
             const customChecked = viewerClaudeSelType === 'custom';
-            html += `<div class='rounded-lg px-2 py-1.5 ${customChecked ? 'bg-violet-50' : 'opacity-60'}'>`;
+            html += `<div class='rounded-lg px-2 py-1.5 ${customChecked ? 'bg-violet-50' : 'opacity-80'}'>`;
             html += `<div class='flex items-center gap-2'><input type='checkbox' ${customChecked ? 'checked' : ''} onchange='selectClaudeCustomRow()' aria-label='プロンプトを手打ち' class='accent-violet-600 cursor-pointer'><span class='text-xs font-bold text-slate-700'>プロンプトを手打ち</span></div>`;
             if (customChecked) {
                 html += `<div class='mt-1.5'><textarea id='viewer-claude-custom-text' aria-label='加工プロンプト（手打ち）' rows='5' oninput='onViewerClaudeCustomInput()' class='w-full text-xs border border-violet-300 rounded-lg px-2 py-1.5' placeholder='加工プロンプトを入力（4,000 文字まで）'>${escapeHtml(viewerClaudeCustomText)}</textarea>`;
@@ -2070,7 +2087,7 @@
             html += `</div>`;
             tpls.forEach((t, i) => {
                 const checked = viewerClaudeSelType === 'template' && viewerClaudeSelTemplateId === t.id;
-                const dim = checked ? '' : 'opacity-60';
+                const dim = checked ? '' : 'opacity-80';
                 html += `<div class='rounded-lg px-2 py-1.5 ${checked ? 'bg-violet-50' : ''} ${dim}'>`;
                 html += `<div class='flex items-center gap-2'><input type='checkbox' ${checked ? 'checked' : ''} onchange='selectClaudeTemplateByIndex(${i})' aria-label='テンプレートを選択' class='accent-violet-600 cursor-pointer'><button type='button' onclick='toggleClaudeTemplateBodyByIndex(${i})' class='btn-unstyled text-xs font-bold text-slate-700 cursor-pointer flex-1 text-left'>${escapeHtml(t.name)}</button></div>`;
                 if (viewerClaudeExpandedId === t.id) {
@@ -2180,8 +2197,8 @@
                         </div>
                         <div class='flex items-center gap-1 shrink-0'>
                             ${!isDef ? `<button type='button' onclick='setDefaultPresetByIndex(${idx})' class='px-2 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded text-[11px] font-bold transition'>標準にする</button>` : ''}
-                            <button type='button' onclick='editPresetByIndex(${idx})' class='px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[11px] font-bold transition' title='編集'><i class='fa-solid fa-pen'></i></button>
-                            ${presets.length > 1 ? `<button type='button' onclick='deletePresetByIndex(${idx})' class='px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded text-[11px] font-bold transition' title='削除'><i class='fa-solid fa-trash'></i></button>` : ''}
+                            <button type='button' onclick='editPresetByIndex(${idx})' class='px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[11px] font-bold transition' title='編集' aria-label='編集'><i class='fa-solid fa-pen'></i></button>
+                            ${presets.length > 1 ? `<button type='button' onclick='deletePresetByIndex(${idx})' class='px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded text-[11px] font-bold transition' title='削除' aria-label='削除'><i class='fa-solid fa-trash'></i></button>` : ''}
                         </div>
                     </div>`;
                 }).join('');
@@ -2206,8 +2223,8 @@
                         <p class='text-[11px] text-slate-500 truncate'>${escapeHtml((t.content || '').replace(/\n/g, ' '))}</p>
                     </div>
                     <div class='flex items-center gap-1 shrink-0'>
-                        <button type='button' onclick='editTemplateByIndex("${category}", ${idx})' class='px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[11px] font-bold transition'><i class='fa-solid fa-pen'></i></button>
-                        <button type='button' onclick='deleteTemplateByIndex("${category}", ${idx})' class='px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded text-[11px] font-bold transition'><i class='fa-solid fa-trash'></i></button>
+                        <button type='button' onclick='editTemplateByIndex("${category}", ${idx})' class='px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[11px] font-bold transition' title='編集' aria-label='編集'><i class='fa-solid fa-pen'></i></button>
+                        <button type='button' onclick='deleteTemplateByIndex("${category}", ${idx})' class='px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded text-[11px] font-bold transition' title='削除' aria-label='削除'><i class='fa-solid fa-trash'></i></button>
                     </div>
                 </div>
             `).join('');
@@ -3085,16 +3102,16 @@
                             <span class='font-mono text-slate-500'>#${item.id}</span>
                         </label>
                         <div class='flex items-center gap-1'>
-                            ${trashed ? `<span class='bg-rose-100 text-rose-700 text-[11px] px-1.5 py-0.2 rounded-full font-bold'>完全削除まであと ${remainingDays}日</span>` : ''}
-                            ${!trashed && !item.isShared ? `<span class='bg-slate-200 text-slate-700 text-[11px] px-1.5 py-0.2 rounded-full font-bold'>未同期</span>` : ''}
-                            ${isBundle ? `<span class='bg-purple-100 text-purple-800 text-[11px] px-1.5 py-0.2 rounded-full font-bold flex items-center gap-1'><i class='fa-solid fa-gift'></i> まとめ (${item.mergedChildCount || 2}点)</span>` : ''}
-                            ${isMergedChild ? `<span class='bg-purple-50 text-purple-600 text-[11px] px-1.5 py-0.2 rounded-full font-bold'>まとめ内包済</span>` : ''}
-                            ${(!trashed && !isSoldFam && !isMergedChild && itemWarningsCriticalCount > 0) ? `<span class='bg-orange-100 text-orange-800 text-[11px] px-1.5 py-0.2 rounded-full font-bold flex items-center gap-0.5' title='${escapeHtml(itemWarningsTitle)}'><i class='fa-solid fa-triangle-exclamation'></i> 要確認(${itemWarningsCriticalCount})</span>` : ''}
+                            ${trashed ? `<span class='bg-rose-100 text-rose-700 text-[11px] px-1.5 py-px rounded-full font-bold'>完全削除まであと ${remainingDays}日</span>` : ''}
+                            ${!trashed && !item.isShared ? `<span class='bg-slate-200 text-slate-700 text-[11px] px-1.5 py-px rounded-full font-bold'>未同期</span>` : ''}
+                            ${isBundle ? `<span class='bg-purple-100 text-purple-800 text-[11px] px-1.5 py-px rounded-full font-bold flex items-center gap-1'><i class='fa-solid fa-gift'></i> まとめ (${item.mergedChildCount || 2}点)</span>` : ''}
+                            ${isMergedChild ? `<span class='bg-purple-50 text-purple-600 text-[11px] px-1.5 py-px rounded-full font-bold'>まとめ内包済</span>` : ''}
+                            ${(!trashed && !isSoldFam && !isMergedChild && itemWarningsCriticalCount > 0) ? `<span class='bg-orange-100 text-orange-800 text-[11px] px-1.5 py-px rounded-full font-bold flex items-center gap-0.5' title='${escapeHtml(itemWarningsTitle)}'><i class='fa-solid fa-triangle-exclamation'></i> 要確認(${itemWarningsCriticalCount})</span>` : ''}
                         </div>
                     </div>
 
                     <!-- サムネイル画像 -->
-                    <div class='relative aspect-square bg-slate-100 overflow-hidden cursor-pointer group' onclick='openPhotoViewer(${item.id})'>
+                    <div class='relative aspect-square bg-slate-100 overflow-hidden cursor-pointer group' tabindex='0' role='button' aria-label='写真ビューアーを開く' onkeydown='if(event.key==="Enter"||event.key===" "){event.preventDefault();openPhotoViewer(${item.id});}' onclick='openPhotoViewer(${item.id})'>
                         ${mainPhoto ? `<img src='${escapeHtml(mainPhoto)}' draggable='true' data-photo-url='${escapeHtml(mainPhoto)}' ondragstart='handlePhotoDragStart(event, this.dataset.photoUrl)' class='w-full h-full object-cover group-hover:scale-105 transition duration-200 ${trashed ? 'opacity-80' : ''}'>` : `<div class='w-full h-full flex items-center justify-center text-slate-300'><i class='fa-solid fa-image text-3xl'></i></div>`}
                         <div class='absolute top-1.5 left-1.5 flex gap-1 flex-wrap'>
                             ${trashed
@@ -3120,16 +3137,16 @@
                         ${!trashed ? `
                         <!-- Yahoo!フリマ出品コピペ & 写真ビューアー支援バー -->
                         <div class='bg-slate-50 border border-slate-100 rounded p-1 flex items-center justify-between gap-1 text-[11px]'>
-                            <button onclick='copyText(${JSON.stringify(item.title || '')}, "タイトル", this)' class='flex-1 bg-white hover:bg-slate-200 border border-slate-200 text-slate-700 py-0.5 rounded font-bold transition flex items-center justify-center gap-1' title='タイトルをコピー'>
+                            <button onclick='copyText(${jsStr(item.title || '')}, "タイトル", this)' class='flex-1 bg-white hover:bg-slate-200 border border-slate-200 text-slate-700 py-0.5 rounded font-bold transition flex items-center justify-center gap-1' title='タイトルをコピー'>
                                 <i class='fa-regular fa-copy text-indigo-600'></i> 題名
                             </button>
-                            <button onclick='copyText(${JSON.stringify(item.description || '')}, "商品説明", this)' class='flex-1 bg-white hover:bg-slate-200 border border-slate-200 text-slate-700 py-0.5 rounded font-bold transition flex items-center justify-center gap-1' title='商品説明をコピー'>
+                            <button onclick='copyText(${jsStr(item.description || '')}, "商品説明", this)' class='flex-1 bg-white hover:bg-slate-200 border border-slate-200 text-slate-700 py-0.5 rounded font-bold transition flex items-center justify-center gap-1' title='商品説明をコピー'>
                                 <i class='fa-regular fa-copy text-indigo-600'></i> 説明
                             </button>
-                            <button onclick='copyText(${JSON.stringify(displayPrice.toString())}, "価格", this)' class='flex-1 bg-white hover:bg-slate-200 border border-slate-200 text-slate-700 py-0.5 rounded font-bold transition flex items-center justify-center gap-1' title='価格をコピー'>
+                            <button onclick='copyText(${jsStr(displayPrice.toString())}, "価格", this)' class='flex-1 bg-white hover:bg-slate-200 border border-slate-200 text-slate-700 py-0.5 rounded font-bold transition flex items-center justify-center gap-1' title='価格をコピー'>
                                 <i class='fa-regular fa-copy text-indigo-600'></i> 価格
                             </button>
-                            <button onclick='openPhotoViewer(${item.id})' class='bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 px-1.5 py-0.5 rounded font-bold transition flex items-center justify-center' title='写真ギャラリー / 出品画像ドラッグ'>
+                            <button onclick='openPhotoViewer(${item.id})' class='bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 px-1.5 py-0.5 rounded font-bold transition flex items-center justify-center' title='写真ギャラリー / 出品画像ドラッグ' aria-label='写真ギャラリーを開く'>
                                 <i class='fa-solid fa-images'></i>
                             </button>
                         </div>` : ''}
@@ -3145,14 +3162,19 @@
                                     <button onclick='permanentDeleteItem(${item.id})' class='px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded text-[11px] font-bold transition flex items-center gap-1' title='完全削除'><i class='fa-solid fa-xmark'></i> 完全削除</button>
                                 ` : `
                                     ${isBundle ? `<button onclick='unmergeItem(${item.id})' class='px-1.5 py-1 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded text-[11px] font-bold transition flex items-center gap-1' title='まとめ解除 (個別商品に戻す)'><i class='fa-solid fa-box-open'></i> 解除</button>` : ''}
-                                    <button onclick='openEditModal(${item.id})' class='px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[11px] font-bold transition' title='編集'><i class='fa-solid fa-pen'></i></button>
-                                    <button onclick='deleteItem(${item.id})' class='px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded text-[11px] font-bold transition' title='ゴミ箱へ移動'><i class='fa-solid fa-trash'></i></button>
+                                    <button onclick='openEditModal(${item.id})' class='px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[11px] font-bold transition' title='編集' aria-label='編集'><i class='fa-solid fa-pen'></i></button>
+                                    <button onclick='deleteItem(${item.id})' class='px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded text-[11px] font-bold transition' title='ゴミ箱へ移動' aria-label='ゴミ箱へ移動'><i class='fa-solid fa-trash'></i></button>
                                 `}
                             </div>
                         </div>
                     </div>
                 </div>`;
             }).join('');
+        }
+
+        // onclick='...' 属性へ文字列を安全に埋め込むための JS 文字列リテラル化 (シングルクォートと < をエスケープ)
+        function jsStr(value) {
+            return JSON.stringify(String(value == null ? '' : value)).replace(/'/g, '\\u0027').replace(/</g, '\\u003c');
         }
 
         function escapeHtml(str) {
@@ -3738,11 +3760,13 @@
             grid.innerHTML = refs.map((r, idx) => {
                 const name = escapeHtml(r.displayName || r.fileName || r.md5);
                 const selected = viewerClaudeReference && viewerClaudeReference.md5 === r.md5;
-                return `<div tabindex='0' role='button' onkeydown='if(event.target!==event.currentTarget)return;if(event.key==="Enter"||event.key===" "){event.preventDefault();openClaudeReferencePreview(${idx}, "picker");}' onclick='openClaudeReferencePreview(${idx}, "picker")' class='bg-white border ${selected ? 'border-teal-500 ring-2 ring-teal-300' : 'border-slate-200 hover:border-teal-300'} rounded-lg overflow-hidden shadow-sm text-left flex flex-col cursor-pointer group transition'>
-                    <div class='relative aspect-square bg-slate-100 flex items-center justify-center p-1 overflow-hidden shrink-0'>
-                        <img src='/api/claude/references/${r.md5}/thumb' class='max-w-full max-h-full object-contain group-hover:scale-[1.03] transition'>
-                        ${selected ? `<span class='absolute top-1 left-1 bg-teal-700 text-white text-[11px] font-bold px-1.5 py-0.5 rounded shadow'>選択中</span>` : ''}
-                        <button type='button' onclick='event.stopPropagation(); deleteClaudeReference("${r.md5}")' class='absolute top-1 right-1 bg-white/90 hover:bg-rose-50 border border-rose-200 text-rose-600 w-6 h-6 rounded flex items-center justify-center text-[11px] shadow-sm transition' title='この参考画像の登録を削除'>
+                return `<div class='bg-white border ${selected ? 'border-teal-500 ring-2 ring-teal-300' : 'border-slate-200 hover:border-teal-300'} rounded-lg overflow-hidden shadow-sm text-left flex flex-col group transition'>
+                    <div class='relative aspect-square bg-slate-100 overflow-hidden shrink-0'>
+                        <button type='button' onclick='openClaudeReferencePreview(${idx}, "picker")' aria-label='参考画像をプレビュー' class='absolute inset-0 w-full h-full flex items-center justify-center p-1 cursor-pointer'>
+                            <img src='/api/claude/references/${r.md5}/thumb' alt='' class='max-w-full max-h-full object-contain group-hover:scale-[1.03] transition'>
+                        </button>
+                        ${selected ? `<span class='absolute top-1 left-1 bg-teal-700 text-white text-[11px] font-bold px-1.5 py-0.5 rounded shadow pointer-events-none'>選択中</span>` : ''}
+                        <button type='button' onclick='event.stopPropagation(); deleteClaudeReference("${r.md5}")' aria-label='この参考画像の登録を削除' class='absolute top-1 right-1 z-10 bg-white/90 hover:bg-rose-50 border border-rose-200 text-rose-600 w-6 h-6 rounded flex items-center justify-center text-[11px] shadow-sm transition' title='この参考画像の登録を削除'>
                             <i class='fa-solid fa-trash-can'></i>
                         </button>
                     </div>
@@ -3909,13 +3933,13 @@
                 el = document.querySelector('[data-item-card-id="' + item.id + '"]');
             }
             if (!el) { showToast('商品カードを表示できませんでした'); return; }
-            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            el.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
             el.classList.add('ring-4', 'ring-violet-400');
             setTimeout(() => el.classList.remove('ring-4', 'ring-violet-400'), 2200);
         }
 
         // エラー解消 (§39-4 是正: 待機中タブでは解消に一本化し、未確認なら解消成功後に確認 (ack) も連動させる)
-        async function dismissClaudeJobError(jobId, needsAck) {
+        async function dismissClaudeJobError(jobId, needsAck) { return guardedOp('claudeJob:' + jobId, async () => {
             try {
                 const res = await fetch('/api/claude/jobs/' + jobId + '/dismiss-error', { method: 'POST', headers: getHeaders() });
                 const data = await res.json();
@@ -3936,7 +3960,7 @@
             } catch (e) {
                 showToast('エラー: ' + e.message);
             }
-        }
+         }); }
 
         function renderClaudeJobsList() {
             const container = document.getElementById('claude-jobs-list');
@@ -3986,9 +4010,9 @@
                         ? `<span class='text-[11px] font-bold px-1.5 py-0.5 rounded bg-orange-100 text-orange-800'>手動</span>`
                         : '');
                 const moveBtns = (job.status === 'queued' && job.queue === 'waiting')
-                    ? `<button type='button' onclick='moveClaudeJob("${job.jobId}", "patrol")' class='px-2 py-1 bg-teal-700 hover:bg-teal-800 text-white rounded text-[11px] font-bold transition shrink-0'>巡回へ</button><button type='button' onclick='moveClaudeJob("${job.jobId}", "manual")' class='px-2 py-1 bg-orange-700 hover:bg-orange-800 text-white rounded text-[11px] font-bold transition shrink-0'>手動へ</button>`
+                    ? `<button type='button' onclick='moveClaudeJob(${jsStr(job.jobId)}, "patrol")' class='px-2 py-1 bg-teal-700 hover:bg-teal-800 text-white rounded text-[11px] font-bold transition shrink-0'>巡回へ</button><button type='button' onclick='moveClaudeJob(${jsStr(job.jobId)}, "manual")' class='px-2 py-1 bg-orange-700 hover:bg-orange-800 text-white rounded text-[11px] font-bold transition shrink-0'>手動へ</button>`
                     : (((job.status === 'queued' && job.queue !== 'waiting') || job.status === 'approval_pending')
-                        ? `<button type='button' onclick='moveClaudeJob("${job.jobId}", "waiting")' class='px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded text-[11px] font-bold transition shrink-0'>待機へ</button>`
+                        ? `<button type='button' onclick='moveClaudeJob(${jsStr(job.jobId)}, "waiting")' class='px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded text-[11px] font-bold transition shrink-0'>待機へ</button>`
                         : '');
                 const canCancel = job.status === 'queued' || job.status === 'approval_pending' || job.status === 'approved' || job.status === 'processing';
                 const isDone = job.status === 'done' || job.status === 'done_with_errors';
@@ -4011,21 +4035,21 @@
                         <div class='flex items-center gap-2 flex-wrap'>
                             <span class='text-[11px] font-bold px-1.5 py-0.5 rounded ${info.cls}'>${info.label}</span>
                             ${queueBadge}
-                            <button type='button' onclick='jumpToClaudeJobItem(${job.itemId || 0}, "${job.itemUuid || ''}")' class='btn-unstyled font-bold text-slate-800 truncate cursor-pointer hover:underline text-left' title='商品カードへ移動'>${escapeHtml(job.itemTitle || '(無題)')}</button>
+                            <button type='button' onclick='jumpToClaudeJobItem(${job.itemId || 0}, ${jsStr(job.itemUuid || '')})' class='btn-unstyled font-bold text-slate-800 truncate cursor-pointer hover:underline text-left' title='商品カードへ移動'>${escapeHtml(job.itemTitle || '(無題)')}</button>
                             ${ackMark}
                         </div>
                         <p class='text-[11px] text-slate-500 mt-0.5'>写真 ${job.photos ? job.photos.length : 0}枚 / テンプレート「${escapeHtml(job.templateName || '')}」 / ${escapeHtml(job.origin === 'phone' ? 'スマホから' : 'PCから')} / ${escapeHtml(created)}${countsText}</p>
                         ${errorBlock}
                     </div>
                     ${moveBtns}
-                    ${canCancel ? `<button type='button' onclick='cancelClaudeJob("${job.jobId}")' class='px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded text-[11px] font-bold transition shrink-0'>取消</button>` : ''}
-                    ${unacked && !errorJob ? `<button type='button' onclick='ackClaudeJob("${job.jobId}")' class='px-2 py-1 bg-violet-600 hover:bg-violet-700 text-white rounded text-[11px] font-bold transition shrink-0'>確認</button>` : ''}
-                    ${errorJob ? `<button type='button' onclick='dismissClaudeJobError("${job.jobId}", ${unacked})' class='px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded text-[11px] font-bold transition shrink-0'>エラーを解消</button>` : ''}
+                    ${canCancel ? `<button type='button' onclick='cancelClaudeJob(${jsStr(job.jobId)})' class='px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded text-[11px] font-bold transition shrink-0'>取消</button>` : ''}
+                    ${unacked && !errorJob ? `<button type='button' onclick='ackClaudeJob(${jsStr(job.jobId)})' class='px-2 py-1 bg-violet-600 hover:bg-violet-700 text-white rounded text-[11px] font-bold transition shrink-0'>確認</button>` : ''}
+                    ${errorJob ? `<button type='button' onclick='dismissClaudeJobError(${jsStr(job.jobId)}, ${unacked})' class='px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded text-[11px] font-bold transition shrink-0'>エラーを解消</button>` : ''}
                 </div>`;
             }).join('');
         }
 
-        async function moveClaudeJob(jobId, queue) {
+        async function moveClaudeJob(jobId, queue) { return guardedOp('claudeJob:' + jobId, async () => {
             try {
                 const res = await fetch('/api/claude/jobs/' + jobId + '/move', {
                     method: 'POST',
@@ -4039,9 +4063,9 @@
             } catch (e) {
                 showToast('エラー: ' + e.message);
             }
-        }
+         }); }
 
-        async function ackClaudeJob(jobId) {
+        async function ackClaudeJob(jobId) { return guardedOp('claudeJob:' + jobId, async () => {
             try {
                 const res = await fetch('/api/claude/jobs/' + jobId + '/ack', { method: 'POST', headers: getHeaders() });
                 const data = await res.json();
@@ -4051,9 +4075,9 @@
             } catch (e) {
                 showToast('エラー: ' + e.message);
             }
-        }
+         }); }
 
-        async function cancelClaudeJob(jobId) {
+        async function cancelClaudeJob(jobId) { return guardedOp('claudeJob:' + jobId, async () => {
             if (!(await showConfirm('このジョブを取り消しますか？', { confirmLabel: '取り消す' }))) return;
             try {
                 const res = await fetch('/api/claude/jobs/' + jobId + '/cancel', { method: 'POST', headers: getHeaders() });
@@ -4064,7 +4088,7 @@
             } catch (e) {
                 showToast('エラー: ' + e.message);
             }
-        }
+         }); }
 
         // フェーズ 6-8: 手打ち送信時の登録確認モーダルが引き継ぐ送信内容
         let pendingClaudeCustomSend = null;
@@ -4314,7 +4338,7 @@
                     renderViewerPhotos();
                 }
             } catch (e) {
-                showToast('エラー: ' + e.message);
+                notifyError('エラー: ' + e.message);
             }
         }
 
@@ -4385,7 +4409,7 @@
                     headers: getHeaders()
                 });
                 if (!res.ok) {
-                    showToast('フォルダ取込に失敗しました (Status: ' + res.status + ')');
+                    notifyError('フォルダ取込に失敗しました (Status: ' + res.status + ')');
                     return;
                 }
                 const data = await res.json();
@@ -4396,7 +4420,7 @@
                     showToast('新規の未登録画像はありませんでした');
                 }
             } catch (e) {
-                showToast('フォルダ取込エラー: ' + e.message);
+                notifyError('フォルダ取込エラー: ' + e.message);
             } finally {
                 if (btn) {
                     btn.disabled = false;
@@ -4413,8 +4437,8 @@
             const isChecked = selectedViewerPhotoKeys.has(photoKey);
             const sendOrder = isChecked ? viewerSelectionOrder(photoKey) : 0;
             return `<div class='bg-white border ${isChecked ? 'border-rose-500 ring-2 ring-rose-300' : 'border-slate-200'} rounded-lg overflow-hidden shadow-sm flex flex-col justify-between transition'>
-                <div class='relative aspect-square bg-slate-100 overflow-hidden cursor-pointer group' onclick='openPhotoLightbox(${index})'>
-                    <img src='${escapeHtml(url)}' draggable='true' data-photo-url='${escapeHtml(url)}' ondragstart='handlePhotoDragStart(event, this.dataset.photoUrl)' class='w-full h-full object-cover group-hover:scale-105 transition duration-200'>
+                <div class='relative aspect-square bg-slate-100 overflow-hidden cursor-pointer group' tabindex='0' role='button' aria-label='写真を拡大表示' onkeydown='if(event.target!==event.currentTarget)return;if(event.key==="Enter"||event.key===" "){event.preventDefault();openPhotoLightbox(${index});}' onclick='openPhotoLightbox(${index})'>
+                    <img src='${escapeHtml(url)}' alt='' draggable='true' data-photo-url='${escapeHtml(url)}' ondragstart='handlePhotoDragStart(event, this.dataset.photoUrl)' class='w-full h-full object-cover group-hover:scale-105 transition duration-200'>
                     <span class='absolute top-1 left-1 bg-black/65 text-white text-[11px] font-mono px-1.5 py-0.5 rounded pointer-events-none'>#${index + 1}</span>
                     <!-- ギャラリー開時限定チェックボックス (右上配置: サムネイルの左上以外) -->
                     <label onclick='event.stopPropagation()' class='absolute top-1 right-1 z-10 bg-black/75 hover:bg-black/95 p-1 rounded shadow cursor-pointer flex items-center justify-center border border-white/30' title='写真を選択（ゴミ箱移動・Muse送信）'>
@@ -4502,8 +4526,8 @@
                     : 'border-slate-700 opacity-60 hover:opacity-100';
                 const pKey = viewerPhotoKey(p, idx);
                 const selOrder = selectedViewerPhotoKeys.has(pKey) ? viewerSelectionOrder(pKey) : 0;
-                return `<button type='button' onclick='selectLightboxPhoto(${idx})' class='relative w-12 h-12 rounded-md overflow-hidden border-2 shrink-0 transition ${activeCls}'>
-                    <img src='${pUrl}' class='w-full h-full object-cover'>
+                return `<button type='button' onclick='selectLightboxPhoto(${idx})' aria-label='写真 ${idx + 1} を表示' class='relative w-12 h-12 rounded-md overflow-hidden border-2 shrink-0 transition ${activeCls}'>
+                    <img src='${escapeHtml(pUrl)}' alt='' class='w-full h-full object-cover'>
                     ${selOrder ? `<span class='absolute top-0 left-0 bg-indigo-600 text-white text-[8px] font-bold px-1'>${selOrder}</span>` : ''}
                     <span class='absolute bottom-0 right-0 bg-black/70 text-white text-[8px] font-mono px-1'>${idx + 1}</span>
                 </button>`;
@@ -4603,7 +4627,7 @@
                     if (updatedItem) renderViewerPhotos();
                 }
             } catch (e) {
-                showToast('エラー: ' + e.message);
+                notifyError('エラー: ' + e.message);
             }
         }
 
@@ -4749,7 +4773,7 @@
                 const safeId = escapeHtml(e.trashId);
                 return `<div data-trash-id='${safeId}' class='bg-white border ${isChecked ? 'border-rose-500 ring-2 ring-rose-300' : 'border-slate-200'} rounded-lg overflow-hidden shadow-sm flex flex-col justify-between'>
                     <div tabindex='0' role='button' onkeydown='if(event.target!==event.currentTarget)return;if(event.key==="Enter"||event.key===" "){event.preventDefault();openPhotoTrashPreview(${idx});}' onclick='openPhotoTrashPreview(${idx})' class='relative aspect-square bg-slate-100 flex items-center justify-center p-1 overflow-hidden cursor-pointer shrink-0 group' title='クリックで拡大プレビュー'>
-                        <img src='${e.imageUrl}' onerror='this.classList.add("hidden"); if (this.nextElementSibling) this.nextElementSibling.classList.remove("hidden");' class='max-w-full max-h-full object-contain group-hover:scale-[1.03] transition'>
+                        <img src='${escapeHtml(e.imageUrl)}' alt='' onerror='this.classList.add("hidden"); if (this.nextElementSibling) this.nextElementSibling.classList.remove("hidden");' class='max-w-full max-h-full object-contain group-hover:scale-[1.03] transition'>
                         <div class='hidden flex flex-col items-center justify-center text-slate-500 text-[11px] p-2 text-center'>
                             <i class='fa-regular fa-image text-xl mb-1'></i>
                             <span>画像ファイルなし</span>
@@ -4881,7 +4905,7 @@
                 await loadPhotoTrashEntries();
                 if (currentViewerItemId) renderViewerPhotos();
             } catch (e) {
-                showToast('エラー: ' + e.message);
+                notifyError('エラー: ' + e.message);
             }
         }
 
@@ -4908,7 +4932,7 @@
                 showToast((data.deletedCount || ids.length) + '枚の写真を完全削除しました');
                 await loadPhotoTrashEntries();
             } catch (e) {
-                showToast('エラー: ' + e.message);
+                notifyError('エラー: ' + e.message);
             }
         }
 
@@ -4937,7 +4961,7 @@
                 showToast('写真ゴミ箱を空にしました (' + (data.deletedCount || 0) + '枚削除)');
                 await loadPhotoTrashEntries();
             } catch (e) {
-                showToast('エラー: ' + e.message);
+                notifyError('エラー: ' + e.message);
             }
         }
 
@@ -5004,7 +5028,13 @@
                 }
             }
 
-            showToast(uploaded + '枚の写真を追加しました！');
+            if (uploaded === 0) {
+                notifyError('写真を追加できませんでした（' + files.length + '枚すべて失敗しました）');
+            } else if (uploaded < files.length) {
+                notifyError(uploaded + '枚の写真を追加しましたが、' + (files.length - uploaded) + '枚は失敗しました');
+            } else {
+                showToast(uploaded + '枚の写真を追加しました！');
+            }
             await fetchItems();
             renderViewerPhotos();
         }
@@ -5061,7 +5091,7 @@
             document.getElementById('merge-profit-display').innerText = '¥' + profit.toLocaleString();
         }
 
-        async function submitMerge() {
+        async function submitMerge() { return guardedOp('merge', async () => {
             const title = document.getElementById('merge-title').value.trim();
             const price = parseNonNegInt(document.getElementById('merge-price').value, 0);
             const shipping = parseNonNegInt(document.getElementById('merge-shipping').value, pcSettings.defaultShippingCost);
@@ -5107,9 +5137,9 @@
             } catch (e) {
                 notifyError('通信エラー: ' + e.message);
             }
-        }
+         }); }
 
-        async function unmergeItem(id) {
+        async function unmergeItem(id) { return guardedOp('item:' + id, async () => {
             if (!(await showConfirm('このまとめ買い出品を解除（バラす）し、内包されている元の個別商品をすべて出品中に戻しますか？\n（※ 元の子商品のIDや写真情報はそのまま復元されます）', { confirmLabel: '解除する' }))) return;
 
             try {
@@ -5132,7 +5162,7 @@
             } catch (e) {
                 notifyError('通信エラー: ' + e.message);
             }
-        }
+         }); }
 
         function setupModalPhotoDropZone(zoneId, onFilesDropped) {
             const zone = document.getElementById(zoneId);
@@ -5400,19 +5430,19 @@
             if (countElem) countElem.innerText = photos.length;
             if (!grid) return;
 
-            const dropZoneHtml = `<div id='edit-photo-drop-zone' tabindex='0' role='button' aria-label='写真を追加（ファイル選択）' onclick='document.getElementById("edit-photo-input").click()' class='w-20 h-20 border-2 border-dashed border-indigo-300 hover:border-indigo-500 bg-indigo-50/50 rounded-lg flex flex-col items-center justify-center text-center transition cursor-pointer shrink-0' title='クリックまたはD&Dで写真追加'>
+            const dropZoneHtml = `<div id='edit-photo-drop-zone' tabindex='0' role='button' aria-label='写真を追加（ファイル選択）' class='w-20 h-20 border-2 border-dashed border-indigo-300 hover:border-indigo-500 bg-indigo-50/50 rounded-lg flex flex-col items-center justify-center text-center transition cursor-pointer shrink-0' title='クリックまたはD&Dで写真追加'>
                 <i class='fa-solid fa-plus text-indigo-600 text-sm mb-0.5'></i>
                 <span class='text-[11px] font-bold text-indigo-800'>写真追加</span>
-                <input type='file' id='edit-photo-input' aria-label='写真ファイルを選択' accept='image/*' multiple class='hidden' onclick='event.stopPropagation()' onchange='handleEditPhotoInputChange(event)'>
-            </div>`;
+            </div>
+            <input type='file' id='edit-photo-input' aria-label='写真ファイルを選択' accept='image/*' multiple class='hidden' onchange='handleEditPhotoInputChange(event)'>`;
 
             const thumbnailsHtml = photos.map((p, idx) => {
                 const url = p.md5Hash ? '/api/photos/' + p.md5Hash : (p.photoUrl || '');
                 const hash = p.md5Hash || '';
                 return `<div class='relative w-20 h-20 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 shrink-0 group'>
-                    <img src='${escapeHtml(url)}' data-photo-url='${escapeHtml(url)}' tabindex='0' role='button' aria-label='原寸表示' onkeydown='if(event.key==="Enter"||event.key===" "){event.preventDefault();window.open(this.dataset.photoUrl, "_blank");}' onclick='window.open(this.dataset.photoUrl, "_blank")' class='w-full h-full object-cover cursor-pointer' title='クリックで原寸表示'>
+                    <img src='${escapeHtml(url)}' alt='' data-photo-url='${escapeHtml(url)}' tabindex='0' role='button' aria-label='原寸表示' onkeydown='if(event.key==="Enter"||event.key===" "){event.preventDefault();window.open(this.dataset.photoUrl, "_blank");}' onclick='window.open(this.dataset.photoUrl, "_blank")' class='w-full h-full object-cover cursor-pointer' title='クリックで原寸表示'>
                     <span class='absolute top-1 left-1 bg-black/60 text-white text-[11px] font-mono px-1 rounded'>#${idx + 1}</span>
-                    <button type='button' onclick='deleteEditPhotoByIdx(${item.id}, ${idx})' class='absolute top-1 right-1 w-5 h-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[11px] flex items-center justify-center shadow transition' title='写真を削除'><i class='fa-solid fa-xmark'></i></button>
+                    <button type='button' onclick='deleteEditPhotoByIdx(${item.id}, ${idx})' aria-label='写真を削除' class='absolute top-1 right-1 w-6 h-6 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[11px] flex items-center justify-center shadow transition' title='写真を削除'><i class='fa-solid fa-xmark'></i></button>
                 </div>`;
             }).join('');
 
@@ -5456,7 +5486,13 @@
             }
             await fetchItems();
             renderEditModalPhotos(itemId);
-            showToast(uploaded + '枚の写真を追加しました！');
+            if (uploaded === 0) {
+                notifyError('写真を追加できませんでした（' + files.length + '枚すべて失敗しました）');
+            } else if (uploaded < files.length) {
+                notifyError(uploaded + '枚の写真を追加しましたが、' + (files.length - uploaded) + '枚は失敗しました');
+            } else {
+                showToast(uploaded + '枚の写真を追加しました！');
+            }
         }
 
         async function deleteEditPhotoByIdx(itemId, photoIdx) {
@@ -5555,7 +5591,7 @@
             }
         }
 
-        async function deleteItem(id) {
+        async function deleteItem(id) { return guardedOp('item:' + id, async () => {
             if (!(await showConfirm('商品ID #' + id + ' をゴミ箱へ移動しますか？（30日間保管され、ゴミ箱タブから復元できます）', { confirmLabel: 'ゴミ箱へ移動する' }))) return;
 
             try {
@@ -5578,9 +5614,9 @@
             } catch (e) {
                 notifyError('通信エラー: ' + e.message);
             }
-        }
+         }); }
 
-        async function restoreItem(id) {
+        async function restoreItem(id) { return guardedOp('item:' + id, async () => {
             try {
                 const res = await fetch('/api/items/' + id + '/restore', {
                     method: 'POST',
@@ -5601,9 +5637,9 @@
             } catch (e) {
                 notifyError('通信エラー: ' + e.message);
             }
-        }
+         }); }
 
-        async function permanentDeleteItem(id) {
+        async function permanentDeleteItem(id) { return guardedOp('item:' + id, async () => {
             if (!(await showConfirm('商品ID #' + id + ' を完全に削除しますか？\n写真ファイル・同期データを含め元に戻せなくなります。', { danger: true, confirmLabel: '完全に削除する' }))) return;
 
             try {
@@ -5626,9 +5662,9 @@
             } catch (e) {
                 notifyError('通信エラー: ' + e.message);
             }
-        }
+         }); }
 
-        async function emptyTrash() {
+        async function emptyTrash() { return guardedOp('trashEmpty', async () => {
             const trashedCount = allItems.filter(i => isItemTrashed(i)).length;
             if (trashedCount === 0) {
                 showToast('ゴミ箱は空です');
@@ -5656,7 +5692,7 @@
             } catch (e) {
                 notifyError('通信エラー: ' + e.message);
             }
-        }
+         }); }
 
         function clearPendingAddPhotos() {
             pendingAddPhotoFiles.forEach(entry => {
@@ -5703,17 +5739,17 @@
             if (countElem) countElem.innerText = pendingAddPhotoFiles.length;
             if (!grid) return;
 
-            const dropZoneHtml = `<div id='add-photo-drop-zone' tabindex='0' role='button' aria-label='写真を追加（ファイル選択）' onclick='document.getElementById("add-photo-input").click()' class='w-20 h-20 border-2 border-dashed border-emerald-300 hover:border-emerald-500 bg-emerald-50/50 rounded-lg flex flex-col items-center justify-center text-center transition cursor-pointer shrink-0' title='クリックまたはD&Dで写真追加'>
+            const dropZoneHtml = `<div id='add-photo-drop-zone' tabindex='0' role='button' aria-label='写真を追加（ファイル選択）' class='w-20 h-20 border-2 border-dashed border-emerald-300 hover:border-emerald-500 bg-emerald-50/50 rounded-lg flex flex-col items-center justify-center text-center transition cursor-pointer shrink-0' title='クリックまたはD&Dで写真追加'>
                 <i class='fa-solid fa-plus text-emerald-700 text-sm mb-0.5'></i>
                 <span class='text-[11px] font-bold text-emerald-800'>写真追加</span>
-                <input type='file' id='add-photo-input' aria-label='写真ファイルを選択' accept='image/*' multiple class='hidden' onclick='event.stopPropagation()' onchange='handleAddPhotoInputChange(event)'>
-            </div>`;
+            </div>
+            <input type='file' id='add-photo-input' aria-label='写真ファイルを選択' accept='image/*' multiple class='hidden' onchange='handleAddPhotoInputChange(event)'>`;
 
             const thumbnailsHtml = pendingAddPhotoFiles.map((entry, idx) => `
                 <div class='relative w-20 h-20 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 shrink-0'>
-                    <img src='${entry.previewUrl}' class='w-full h-full object-cover'>
+                    <img src='${entry.previewUrl}' alt='' class='w-full h-full object-cover'>
                     <span class='absolute top-1 left-1 bg-black/60 text-white text-[11px] font-mono px-1 rounded'>#${idx + 1}</span>
-                    <button type='button' onclick='removePendingAddPhoto(${idx})' class='absolute top-1 right-1 w-5 h-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[11px] flex items-center justify-center shadow transition' title='選択から除外'><i class='fa-solid fa-xmark'></i></button>
+                    <button type='button' onclick='removePendingAddPhoto(${idx})' aria-label='選択から除外' class='absolute top-1 right-1 w-6 h-6 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[11px] flex items-center justify-center shadow transition' title='選択から除外'><i class='fa-solid fa-xmark'></i></button>
                 </div>
             `).join('');
 
@@ -5807,6 +5843,9 @@
                         const photoMsg = uploaded > 0 ? ' (写真' + uploaded + '枚)' : '';
                         closeAddModal();
                         showToast('新規商品（' + stLabel + '）を追加しました' + photoMsg + '！');
+                        if (pendingAddPhotoFiles.length > 0 && uploaded < pendingAddPhotoFiles.length) {
+                            notifyError('商品は登録しましたが、写真は ' + uploaded + ' / ' + pendingAddPhotoFiles.length + ' 枚のみアップロードされました。残りは商品編集から追加してください。');
+                        }
                         fetchItems();
                     } else {
                         notifyError('追加失敗: ' + (result.message || '不明なエラー'));
