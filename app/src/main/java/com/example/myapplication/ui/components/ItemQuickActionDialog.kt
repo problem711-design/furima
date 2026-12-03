@@ -59,7 +59,6 @@ import com.example.myapplication.data.local.ItemWithPhotos
 import com.example.myapplication.ui.theme.FurimaTheme
 import com.example.myapplication.data.local.isSoldFamilyStatus
 import com.example.myapplication.data.local.statusLabelOf
-import java.io.File
 import java.text.NumberFormat
 import java.util.Locale
 

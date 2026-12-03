@@ -1,17 +1,14 @@
 package com.example.myapplication.ui.components
 
-import android.content.Context
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.CompositionLocalProvider
 import android.hardware.camera2.CameraCharacteristics
-import android.util.Range
 import android.view.Surface
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.camera.core.Camera
-import androidx.camera.core.CameraSelector
 import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -773,27 +770,30 @@ private fun CameraXCaptureDialogContent(
                         style = FurimaTheme.textRoles.hud,
                         modifier = Modifier.padding(end = 6.dp)
                     )
-                    Surface(
-                        color = if (isHighResMode) Color(0xFF0284C7) else Color.White.copy(alpha = 0.18f),
-                        shape = RoundedCornerShape(14.dp),
+                    Box(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(14.dp))
                             .clickable {
                                 val next = !isHighResMode
                                 isHighResMode = next
                                 val label = if (next) "保存解像度: フル解像度" else "保存解像度: 標準 2048px (高速・省メモリ)"
                                 Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
                             }
-                            .testTag("camerax_resolution_toggle_button")
+                            .testTag("camerax_resolution_toggle_button"),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = if (isHighResMode) "フル解像度" else "標準 2048px",
-                            color = Color.White,
-                            style = FurimaTheme.textRoles.hud,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
+                        Surface(
+                            color = if (isHighResMode) Color(0xFF0284C7) else Color.White.copy(alpha = 0.18f),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text(
+                                text = if (isHighResMode) "フル解像度" else "標準 2048px",
+                                color = Color.White,
+                                style = FurimaTheme.textRoles.hud,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
                     }
                 }
 
@@ -1122,7 +1122,7 @@ private fun CameraXCaptureDialogContent(
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
                                 disabledContainerColor = Color.White.copy(alpha = 0.16f),
-                                disabledContentColor = Color.White
+                                disabledContentColor = Color.White.copy(alpha = 0.6f)
                             ),
                             shape = RoundedCornerShape(24.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),

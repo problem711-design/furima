@@ -2,6 +2,7 @@ package com.example.myapplication.ui.components
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -439,11 +440,13 @@ fun ClaudeSendDialog(
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 Text("送り先", style = FurimaTheme.textRoles.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(modifier = Modifier.selectableGroup()) {
                 queueOptions.forEach { (value, label, desc) ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
                             .selectable(selected = queue == value, role = Role.RadioButton) { queue = value }
                             .padding(vertical = 2.dp)
                     ) {
@@ -457,6 +460,7 @@ fun ClaudeSendDialog(
                         }
                     }
                 }
+                }
                 // フェーズ 6-15 (§50): 番号スタンプのチェック (既定 ON)。
                 // 本文に「番号なし」が含まれる場合はチェック状態によらず番号なしになる (§94.2-2 の注記)
                 Spacer(modifier = Modifier.height(12.dp))
@@ -464,6 +468,7 @@ fun ClaudeSendDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
                         .toggleable(value = stampNumber, role = Role.Checkbox) { stampNumber = it }
                         .padding(vertical = 2.dp)
                 ) {
@@ -489,6 +494,7 @@ fun ClaudeSendDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
                             .toggleable(value = attachReference, role = Role.Checkbox) { checked ->
                                 attachReference = checked
                                 if (checked) {

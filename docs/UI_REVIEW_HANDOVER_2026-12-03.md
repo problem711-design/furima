@@ -139,6 +139,26 @@ Build 32 の再レビュー（高 1・中 1・低 2）を受け、ユーザー�
   - **【低 4】軽微なセマンティクス／スタイル補足**:
     - `ClaudeSendDialog.kt:442`（送り先 `RadioButton` 列）および `ItemListScreen.kt:438`（期間トグル `Row`）へ `.selectableGroup()` が未付与。`ItemDetailScreen.kt:446`（`TopAppBar` タイトル `Text(currentItem.title)`）は長文時の `maxLines = 1, overflow = TextOverflow.Ellipsis` / `textRoles.title` 未指定。
 
+## 1.8 Build 34 レビュー指摘への対応と再レビュー依頼（2026-12-03 追加）
+
+Build 34 のレビュー（高 0・中 2・低 4）を受け、**v1.6 Build 35** で是正した。本引き継ぎ書とあわせてコミットする（push はユーザーの承認を経て実施）。
+
+### 対応内容
+
+- **中 1（選択行 4 箇所のタップ領域縮小）**: 解消。`PhotoPreviewDialog` の選択行と `ClaudeSendDialog` の送り先／番号／参考画像の 3 行、親 Row へ `.minimumInteractiveComponentSize()` を付与した。
+- **中 2（詳細サマリーカードの textRoles 未統一）**: 解消。「実際の売却価格」「販売手数料」「送料」「梱包材・経費」のラベル 4 件へ `textRoles.bodySmall`、金額 4 件へ `textRoles.metric` を適用し、同カード内の既存行と統一した。
+- **低 1（期間トグルと集計行の横幅競合）**: 集計 Row へ `weight(1f, fill = false)` と右寄せ（`Arrangement.End`）・開始パディングを付与し、「 | 利益: 」にも `maxLines = 1` を追加した。
+- **低 2（カメラ）**: 完了ボタンの `disabledContentColor` を `Color.White.copy(alpha = 0.6f)` へ変更。解像度ピルは `minimumInteractiveComponentSize` と `clickable` を外側の `Box` へ移し、背景ピル自体は元の高さに戻した（testTag は Box 側へ移設）。
+- **低 3（未使用 import 13 件）**: 全件削除。削除前に単語境界での未使用を再確認済み（例: `CameraSelector` はローカル関数名 `buildCameraSelector` の部分一致のみ、`Color` は `containerColor` 等の部分一致のみ）。
+- **低 4（セマンティクス補足）**: 期間トグル行と送信ダイアログの送り先リスト（`Column` で包んで付与）へ `.selectableGroup()` を追加。詳細画面 TopAppBar のタイトルへ `textRoles.title`・`maxLines = 1`・ellipsis を適用した。
+
+### 再レビュー依頼（レビュー担当エージェントへ）
+
+- **対象**: Build 35 の差分（Build 34 からの差分）。
+- **確認してほしい点**: 中 2 件・低 4 件が解消しているか。特に解像度ピルの構造変更（Box 化）でクリックと testTag の参照が保たれているか、送り先リストを包んだ `Column` のレイアウト崩れがないか。
+- **結果の返し方**: 従来どおり、この引き継ぎ書へ結果を追記してコミットしてほしい。
+- ローカルでは Kotlin コンパイルができないため、コンパイルと単体テストは CI（build-check）の結果で確認する。
+
 ## 2. この再レビューの目的と範囲
 
 - 目的: UI 改善で変更したコード全体を最終再レビューし、見落としを洗い出す。
@@ -244,4 +264,4 @@ Build 32 の再レビュー（高 1・中 1・低 2）を受け、ユーザー�
 ## 7. 次にやること
 
 1. ブラウザ側（Build 33）: **再々レビュー完了・指摘なし（クローズ）**。
-2. Android 側（Build 34）: **レビュー完了（高 0・中 2〔新規回帰 1＋既存未完 1〕・低 4）**。実装担当側で上記の中 2 件（`PhotoPreviewDialog` / `ClaudeSendDialog` 選択行の `minimumInteractiveComponentSize()` 復元、`ItemDetailScreen` サマリーカードの `textRoles` 統一）および必要に応じて低 4 件・CI（`build-check`）通過を確認のうえ、再確認へ回す（見送り 7 件は別バッチ管理で妥当）。
+2. Android 側: Build 35 で Build 34 レビューの残存指摘（中 2・低 4）を是正済み。レビュー担当エージェントによる再レビュー待ち（§1.8 の依頼を参照）。見送り 7 件は別バッチ管理のまま。

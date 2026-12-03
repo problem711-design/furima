@@ -443,7 +443,7 @@ fun ItemDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(currentItem.title) },
+                title = { Text(currentItem.title, style = FurimaTheme.textRoles.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る")
@@ -665,8 +665,8 @@ fun ItemDetailScreen(
                     }
                     if (isSoldFamilyStatus(currentItem.status)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("実際の売却価格:", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(formatter.format(currentItem.soldPrice), fontWeight = FontWeight.Bold)
+                            Text("実際の売却価格:", color = MaterialTheme.colorScheme.onSurfaceVariant, style = FurimaTheme.textRoles.bodySmall)
+                            Text(formatter.format(currentItem.soldPrice), fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.metric)
                         }
                         if (currentItem.soldAt != null) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -676,16 +676,16 @@ fun ItemDetailScreen(
                         }
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("販売手数料 (${effectiveFeePercent}%):", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(formatter.format(calculatedFee))
+                        Text("販売手数料 (${effectiveFeePercent}%):", color = MaterialTheme.colorScheme.onSurfaceVariant, style = FurimaTheme.textRoles.bodySmall)
+                        Text(formatter.format(calculatedFee), style = FurimaTheme.textRoles.metric)
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("送料:", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(formatter.format(effectiveShipping))
+                        Text("送料:", color = MaterialTheme.colorScheme.onSurfaceVariant, style = FurimaTheme.textRoles.bodySmall)
+                        Text(formatter.format(effectiveShipping), style = FurimaTheme.textRoles.metric)
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("梱包材・経費:", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(formatter.format(effectiveExpense))
+                        Text("梱包材・経費:", color = MaterialTheme.colorScheme.onSurfaceVariant, style = FurimaTheme.textRoles.bodySmall)
+                        Text(formatter.format(effectiveExpense), style = FurimaTheme.textRoles.metric)
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))

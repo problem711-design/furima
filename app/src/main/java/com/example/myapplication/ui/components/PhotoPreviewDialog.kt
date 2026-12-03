@@ -47,6 +47,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -428,6 +429,7 @@ fun PhotoPreviewDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
+                                .minimumInteractiveComponentSize()
                                 .toggleable(value = selectionKeys.contains(activePhoto.photoKey), role = Role.Checkbox) { onToggleSelection(activePhoto.photoKey) }
                                 .padding(end = 8.dp)
                         ) {

@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,7 +40,6 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -87,7 +87,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.myapplication.data.local.ItemWithPhotos
 import com.example.myapplication.data.local.statusLabelOf
 import com.example.myapplication.ui.FleaMarketViewModel
@@ -435,7 +434,7 @@ fun ItemListScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // 期間トグル [ 今週 | 今月 | 全期間 ]
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.selectableGroup()) {
                         TimeRange.values().forEach { range ->
                             val isSelected = timeRange == range
                             Box(
@@ -469,7 +468,11 @@ fun ItemListScreen(
                     }
 
                     // 1行集計（売上と純利益）
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.End,
+                        modifier = Modifier.weight(1f, fill = false).padding(start = 8.dp)
+                    ) {
                         Text(
                             text = "売上: ${formatter.format(periodSummary.totalSales)}",
                             style = FurimaTheme.textRoles.caption,
@@ -480,7 +483,8 @@ fun ItemListScreen(
                         Text(
                             text = " | 利益: ",
                             style = FurimaTheme.textRoles.caption,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
                         )
                         Text(
                             text = formatter.format(periodSummary.totalProfit),
