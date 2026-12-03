@@ -1,6 +1,6 @@
 # 開発進捗・引き継ぎログ (Progress & Handover Log)
 
-**現在バージョン: `v1.6 (Build 35)` (`versionName = "1.6"`, `versionCode = 1635`)**（2026-12-03 時点）
+**現在バージョン: `v1.6 (Build 36)` (`versionName = "1.6"`, `versionCode = 1636`)**（2026-12-03 時点）
 
 本ドキュメントは、第2世代アーキテクチャ（母艦PCマスターサーバー型 ＆ MD5ハッシュ差分同期構成）の現行構成、実装・レビュー規則、および主要マイルストーンを管理するための引き継ぎ台帳です。過去のフェーズ別詳細ログ・計画書・レビュー台帳は [`docs/archive/`](docs/archive/) に整理・保管しています。
 
@@ -50,7 +50,15 @@
 
 ## 3. 主要マイルストーン履歴（整理版）
 
-### `v1.6 (Build 35)` — 2026-12-03（最新）
+### `v1.6 (Build 36)` — 2026-12-03（最新）
+
+Build 35 の CI（build-check #114）が Android コンパイルで失敗したため、その修正のみのバッチ。原因は Build 35 で詳細画面の TopAppBar タイトルへ `TextOverflow.Ellipsis` を使った際、`ItemDetailScreen.kt` に `androidx.compose.ui.text.style.TextOverflow` の import が無かったこと（CI ログで確認したコンパイルエラーはこの 1 件のみ）:
+
+- `ItemDetailScreen.kt` へ `TextOverflow` の import を 1 行追加（変更はこれだけ）
+- バージョン表記 4 か所を Build 36 / 1636 へ統一
+- **push 済み（2026-12-03、陛下の承認により実施。本コミット）**
+
+### `v1.6 (Build 35)` — 2026-12-03
 
 Build 34 のレビュー（レビュー担当エージェント、引き継ぎ書 §1.7）で挙がった残存・新規指摘（高 0・中 2・低 4）への是正バッチ。対象は Android 13 ファイルとバージョン表記:
 
