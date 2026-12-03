@@ -10,7 +10,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.myapplication.data.server.ClaudeJobDto
@@ -36,7 +35,7 @@ fun ClaudeJobCancelDialog(
                 Text(
                     "取り消しはこのジョブ全体に効きます。まだ処理されていない写真は加工されません。すでに返却済みの加工結果はそのまま残ります。",
                     style = FurimaTheme.textRoles.bodySmall,
-                    color = Color.Gray
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         },

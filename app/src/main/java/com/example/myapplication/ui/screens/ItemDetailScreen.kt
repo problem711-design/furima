@@ -317,7 +317,7 @@ fun ItemDetailScreen(
                                     .clip(RoundedCornerShape(8.dp))
                                     .border(
                                         width = if (isSelected) 3.dp else 1.dp,
-                                        color = if (isSelected) MaterialTheme.colorScheme.primary else Color.LightGray,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                                         shape = RoundedCornerShape(8.dp)
                                     )
                                     .clickable {
@@ -492,7 +492,7 @@ fun ItemDetailScreen(
                         colors = SuggestionChipDefaults.suggestionChipColors(
                             containerColor = when (currentItem.status) {
                                 "SOLD", "SHIPPING", "MERGED" -> MaterialTheme.colorScheme.tertiaryContainer
-                                "DRAFT", "DRAFT_DONE" -> Color.LightGray.copy(alpha = 0.5f)
+                                "DRAFT", "DRAFT_DONE" -> MaterialTheme.colorScheme.surfaceVariant
                                 else -> MaterialTheme.colorScheme.primaryContainer
                             }
                         )
@@ -514,7 +514,7 @@ fun ItemDetailScreen(
                 Text(
                     text = "登録: ${dateFormat.format(Date(currentItem.createdAt))}",
                     style = FurimaTheme.textRoles.caption,
-                    color = Color.Gray
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -660,31 +660,31 @@ fun ItemDetailScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("出品設定価格:", color = Color.Gray)
+                        Text("出品設定価格:", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(formatter.format(currentItem.price), fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.metric)
                     }
                     if (isSoldFamilyStatus(currentItem.status)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("実際の売却価格:", color = Color.Gray)
+                            Text("実際の売却価格:", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(formatter.format(currentItem.soldPrice), fontWeight = FontWeight.Bold)
                         }
                         if (currentItem.soldAt != null) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("売却成立日時:", color = Color.Gray, style = FurimaTheme.textRoles.bodySmall)
+                                Text("売却成立日時:", color = MaterialTheme.colorScheme.onSurfaceVariant, style = FurimaTheme.textRoles.bodySmall)
                                 Text(dateFormat.format(Date(currentItem.soldAt)), style = FurimaTheme.textRoles.bodySmall)
                             }
                         }
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("販売手数料 (${effectiveFeePercent}%):", color = Color.Gray)
+                        Text("販売手数料 (${effectiveFeePercent}%):", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(formatter.format(calculatedFee))
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("送料:", color = Color.Gray)
+                        Text("送料:", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(formatter.format(effectiveShipping))
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("梱包材・経費:", color = Color.Gray)
+                        Text("梱包材・経費:", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(formatter.format(effectiveExpense))
                     }
 
@@ -714,7 +714,7 @@ fun ItemDetailScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
             if (photos.isEmpty()) {
-                Text("写真がありません", color = Color.Gray)
+                Text("写真がありません", color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(3),
@@ -730,7 +730,7 @@ fun ItemDetailScreen(
                             modifier = Modifier
                                 .aspectRatio(1f)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(Color.LightGray)
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
                                 .clickable { previewStartIndex = index }
                                 .testTag("detail_photo_${photo.id}")
                         ) {

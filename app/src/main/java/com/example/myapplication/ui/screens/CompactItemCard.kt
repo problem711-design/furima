@@ -112,7 +112,7 @@ fun CompactItemCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(1.2f)
-                    .background(Color.LightGray)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
                 val displayImageExists by produceState(initialValue = false, displayImageFile) {
                     value = withContext(Dispatchers.IO) { displayImageFile != null && displayImageFile.exists() }
@@ -133,7 +133,7 @@ fun CompactItemCard(
                     )
                 } else {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("No Photo", color = Color.DarkGray, style = FurimaTheme.textRoles.caption)
+                        Text("No Photo", color = MaterialTheme.colorScheme.onSurfaceVariant, style = FurimaTheme.textRoles.caption)
                     }
                 }
 
@@ -289,7 +289,7 @@ fun CompactItemCard(
                     Text(
                         text = "個別設定: 手数料${effectiveFee}% / 送料${effectiveShipping}円",
                         style = FurimaTheme.textRoles.caption,
-                        color = Color.Gray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
                     )
                 }

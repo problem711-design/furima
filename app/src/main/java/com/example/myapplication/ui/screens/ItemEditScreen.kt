@@ -1337,7 +1337,7 @@ fun ItemEditScreen(
             } else {
                 Text(
                     text = "※ 写真を追加すると、PC送信時（無圧縮ZIP）にまとめて転送できます",
-                    color = Color.Gray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = FurimaTheme.textRoles.bodySmall
                 )
             }
@@ -1495,7 +1495,7 @@ fun ItemEditScreen(
                             Text(
                                 if (useCustomSettings) "個別設定を適用中" else "デフォルト設定 (手数料${defaultSettings.defaultFeeRatePercent}% / 送料${defaultSettings.defaultShippingCost}円 / 経費${defaultSettings.defaultExpenseCost}円)",
                                 style = FurimaTheme.textRoles.caption,
-                                color = Color.Gray
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Switch(

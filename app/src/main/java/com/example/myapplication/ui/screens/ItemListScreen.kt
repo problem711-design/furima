@@ -1,6 +1,7 @@
 package com.example.myapplication.ui.screens
 
 import android.widget.Toast
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.horizontalScroll
@@ -520,7 +521,7 @@ fun ItemListScreen(
                     value = searchQuery,
                     onValueChange = { viewModel.setSearchQuery(it) },
                     placeholder = { Text("検索 (スペースでAND, OR, \"完全一致\")", style = FurimaTheme.textRoles.bodySmall) },
-                    textStyle = FurimaTheme.textRoles.bodySmall,
+                    textStyle = LocalTextStyle.current.merge(FurimaTheme.textRoles.bodySmall),
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     trailingIcon = {
                         if (searchQuery.isNotBlank()) {
@@ -677,7 +678,7 @@ fun ItemListScreen(
             // ④ 一覧表示（コンパクトな2列グリッド ＆ 折りたたみボタン）
             if (filteredItems.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("該当する商品がありません", color = Color.Gray)
+                    Text("該当する商品がありません", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
                 Box(modifier = Modifier.weight(1f)) {

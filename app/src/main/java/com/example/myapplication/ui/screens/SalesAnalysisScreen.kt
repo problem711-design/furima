@@ -45,7 +45,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -382,7 +381,7 @@ fun SalesAnalysisScreen(
                     Text(
                         text = "${timeRange.label}の売却データがまだありません。売却済み商品が登録されると自動分析が表示されます。",
                         style = FurimaTheme.textRoles.bodySmall,
-                        color = Color.Gray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(14.dp)
                     )
                 }
@@ -482,22 +481,22 @@ fun SalesAnalysisScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("売上: ${formatter.format(tier.totalSales)}", style = FurimaTheme.textRoles.caption, color = Color.Gray)
+                                Text("売上: ${formatter.format(tier.totalSales)}", style = FurimaTheme.textRoles.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(
                                     "利益: ${formatter.format(tier.totalProfit)} (利益率 ${tier.profitMargin}%)",
                                     style = FurimaTheme.textRoles.caption,
-                                    color = Color.DarkGray
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     "平均: ${if (tier.count > 0) String.format(Locale.JAPAN, "%.1f日", tier.avgLeadTimeDays) else "-"}",
                                     style = FurimaTheme.textRoles.caption,
-                                    color = Color.Gray
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
 
                         if (index < tiers.size - 1) {
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = Color.LightGray.copy(alpha = 0.5f))
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
                 }
@@ -575,7 +574,7 @@ fun InsightItemCard(
             Spacer(modifier = Modifier.width(12.dp))
 
             Column {
-                Text(text = title, style = FurimaTheme.textRoles.caption, color = Color.Gray, fontWeight = FontWeight.Medium)
+                Text(text = title, style = FurimaTheme.textRoles.caption, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
                 Text(text = headline, style = FurimaTheme.textRoles.body, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 Text(text = description, style = FurimaTheme.textRoles.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -595,7 +594,7 @@ fun SpeedRow(label: String, count: Int, total: Int) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(text = "${count}件", style = FurimaTheme.textRoles.bodySmall, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.width(6.dp))
-            Text(text = "(${percent}%)", style = FurimaTheme.textRoles.caption, color = Color.Gray)
+            Text(text = "(${percent}%)", style = FurimaTheme.textRoles.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

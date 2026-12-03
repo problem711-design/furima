@@ -195,7 +195,7 @@ fun ItemQuickActionDialog(
                             modifier = Modifier.fillMaxSize()
                         )
                     } else {
-                        Text("No Photo", style = FurimaTheme.textRoles.caption, color = Color.Gray)
+                        Text("No Photo", style = FurimaTheme.textRoles.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
 
