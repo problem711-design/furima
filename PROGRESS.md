@@ -1,6 +1,6 @@
 # 開発進捗・引き継ぎログ (Progress & Handover Log)
 
-**現在バージョン: `v1.6 (Build 36)` (`versionName = "1.6"`, `versionCode = 1636`)**（2026-12-03 時点）
+**現在バージョン: `v1.7 (Build 1)` (`versionName = "1.7"`, `versionCode = 1701`)**（2026-12-03 時点）
 
 本ドキュメントは、第2世代アーキテクチャ（母艦PCマスターサーバー型 ＆ MD5ハッシュ差分同期構成）の現行構成、実装・レビュー規則、および主要マイルストーンを管理するための引き継ぎ台帳です。過去のフェーズ別詳細ログ・計画書・レビュー台帳は [`docs/archive/`](docs/archive/) に整理・保管しています。
 
@@ -50,7 +50,15 @@
 
 ## 3. 主要マイルストーン履歴（整理版）
 
-### `v1.6 (Build 36)` — 2026-12-03（最新）
+### `v1.7 (Build 1)` — 2026-12-03（最新）
+
+UI 改善バッチの締めとして、バージョンを v1.7 へ上げた（Build は 1 から再開、versionCode = 1701）。内容は 1 件のみ:
+
+- 最終再レビューの承認時に残った任意対応の低 1 件に対応: 一覧ヘッダーの集計 Row 内側の「売上」テキストへ `Modifier.weight(1f, fill = false)` を付け、極端な狭幅＋文字拡大時でも後続の「 | 利益: 」と利益額が押し潰されないようにした
+- バージョン表記 4 か所（build.gradle.kts の versionName / versionCode、ダッシュボード、埋め込みバッジ、整合性テストの期待値）を `v1.7 (Build 1)` / 1701 へ統一
+- **push 済み（2026-12-03、陛下の指示により実施。本コミット）**
+
+### `v1.6 (Build 36)` — 2026-12-03
 
 Build 35 の CI（build-check #114）が Android コンパイルで失敗したため、その修正のみのバッチ。原因は Build 35 で詳細画面の TopAppBar タイトルへ `TextOverflow.Ellipsis` を使った際、`ItemDetailScreen.kt` に `androidx.compose.ui.text.style.TextOverflow` の import が無かったこと（CI ログで確認したコンパイルエラーはこの 1 件のみ）:
 
