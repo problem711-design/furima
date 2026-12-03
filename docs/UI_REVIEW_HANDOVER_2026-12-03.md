@@ -29,6 +29,27 @@
 - **結果の返し方**: この引き継ぎ書へ再レビュー結果を追記してコミットしてほしい（指摘があれば重大度と箇所、なければその旨）。
 - Android 側（高 4・中 24・低 33）の修正はまだ着手していない。再レビューはブラウザ側を先にお願いしたい。
 
+### Build 32 ブラウザ側再レビュー結果（2026-12-03 実施、コミット `66beecc` 差分監査）
+
+- **検証**: `node --test tools/tests/*.test.mjs` **22/22 合格**。`66beecc` 全変更行および周辺コードの裏取りを完了（アプリコードは未変更）。
+- **依頼 4 観点の確認結果**:
+  1. **従来の高 2 件（§4 #5・#6）**: 解消済み（`#claude-custom-register-modal` の 3 基盤・`role="dialog"` 登録および商品カード／ジョブ操作の `jsStr` 化）。なおモーダル内カードに `event.stopPropagation()` は無いが、`bindSafeBackdropClose` が `e.target === el` を判定しているため内側クリックで閉じる不具合はない。
+  2. **`guardedOp` の再入抑止**: 問題なし（`try { ... } finally { inFlightOps.delete(key); }` により `showConfirm` キャンセル等の早期 return・例外時も確実にキーが解放される）。
+  3. **`jsStr` の正確さ**: `'`（`\u0027`）と `<`（`\u003c`）の対策は有効。ただし HTML 属性パーサー対策の `&` エスケープが未対応（下記 低 #1）。
+  4. **モーダル基盤・参考画像ピッカー構造**: 問題なし（Escape は `confirm-modal` → `claude-custom-register-modal` → プレビュー系 → `photo-viewer-modal` の順で誤爆解消。ピッカーは親ボタンから実 `<button>` 化し `pointer-events-none` の「選択中」バッジ＋`z-10` 削除ボタンで重なり・操作性ともに正常）。
+
+#### Build 32 再レビュー指摘（全 4 件: 高 1・中 1・低 2）
+
+- **【高 1】`createItem` の写真アップロード失敗通知がデッドコード化**（`tools/web/dashboard.html:5844-5848`）
+  - `closeAddModal()`（`L5777-5780`）が `clearPendingAddPhotos()` を呼んで `pendingAddPhotoFiles = []` にリセットした**後**で `if (pendingAddPhotoFiles.length > 0 && uploaded < pendingAddPhotoFiles.length)`（`L5846`）を判定しているため、`pendingAddPhotoFiles.length` が常に `0` になり `notifyError(...)` が絶対に発火しない。
+  - 修正方針: `closeAddModal()` の前に `const expectedPhotos = pendingAddPhotoFiles.length;` を退避して判定に使う。
+- **【中 1】Muse ジョブ操作・参考画像 API のエラー通知が自動消滅トーストのまま**（`tools/web/dashboard.html:3625, 3636, 3658, 3961, 4064, 4076, 4089, 4255`）
+  - ギャラリー／写真ゴミ箱／フォルダ取込は `notifyError` へ移行済みだが、`dismissClaudeJobError`・`moveClaudeJob`・`ackClaudeJob`・`cancelClaudeJob`・`postViewerClaudeJob` および参考画像操作（`saveLightboxPhotoAsReference`・`deleteClaudeReference` 等）の失敗時は依然 `showToast('エラー: ' + e.message)` を使用しており不統一。
+- **【低 1】`jsStr` が `&`（HTML 文字参照）を未エスケープ**（`tools/web/dashboard.html:3175-3177`）
+  - `onclick='...'` 属性値は HTML パース時に文字参照がデコードされるため、タイトル等に `&quot;` 等の文字列リテラルが含まれると属性展開後に `"` となり JS 構文が破損する（`.replace(/&/g, '\\u0026')` 追加で防止可能）。
+- **【低 2】一部サムネイルの `alt` 漏れとテスト網羅の軽微な不足**（`tools/web/dashboard.html:3115, 3585` / `tools/tests/dashboard-ui-phase6-16.test.mjs:123, 226`）
+  - `renderItemCard`（`L3115`）と `renderClaudeReferencesGrid`（`L3585`）の `<img>` に `alt=''` が未設定。また `dashboard-ui-phase6-16.test.mjs:123` のテスト名が「全 16 モーダル」表記（実モーダル 17 個）、`L226` の Escape 検証も順序（`claude-custom-register-modal` が `photo-viewer-modal` より先か）までは未検証で、`notifyError`/`showConfirm`/`prefers-reduced-motion` のテストも引き続き未追加。
+
 ## 2. この再レビューの目的と範囲
 
 - 目的: UI 改善で変更したコード全体を最終再レビューし、見落としを洗い出す。
@@ -133,5 +154,5 @@
 
 ## 7. 次にやること
 
-1. ブラウザ側: Build 32 で修正をコミット済み。レビュー担当エージェントによる再レビュー待ち（§1.5 の依頼を参照）。再レビューで指摘が出たら裏取りして是正する。
-2. Android 側: 高 4 件を最優先に、修正バッチの着手可否をユーザーの判断で決める（未着手）。
+1. ブラウザ側（Build 32 再レビュー完了）: 新規発見の **高 1（`createItem` の `pendingAddPhotoFiles` 判定順序バグ）** を中心に是正要否を判断（中 1・低 2 含む）。
+2. Android 側: 高 4 件（中 24・低 33）を最優先に、修正バッチの着手可否をユーザーの判断で決める（未着手）。
