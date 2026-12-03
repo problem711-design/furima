@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import com.example.myapplication.data.local.TextTemplate
 import com.example.myapplication.data.server.ClaudeJobDto
@@ -227,10 +228,13 @@ class A4DialogUiTest {
         }
         // 参考画像の添付チェック（行全体が clickable）→ ピッカーを開く
         // clickable は子をマージしないため、未マージのツリーで「クリック可能かつ子孫に当該文言を持つ」ノードを探す
+        // 送信ダイアログ本体は縦スクロールで、この行は 1.5 倍フォントでは画面外にあるため、
+        // 先にスクロールして表示してからクリックする（CI #102・#103: スクロールなしでは
+        // クリックが届かずピッカーが開かなかった）
         composeTestRule.onNode(
             hasClickAction() and hasAnyDescendant(hasText("参考画像を添付する")),
             useUnmergedTree = true
-        ).performClick()
+        ).performScrollTo().performClick()
         // ピッカーの取得は LaunchedEffect の非同期処理のため、グリッドにファイル名が
         // 現れるまで待つ（CI #102: waitForIdle だけでは取得完了前に進み失敗した）
         composeTestRule.waitUntil(timeoutMillis = 5_000) {
@@ -246,8 +250,9 @@ class A4DialogUiTest {
         ).performClick()
         composeTestRule.onNodeWithText("この画像にする").performClick()
         composeTestRule.waitForIdle()
-        // 選択済み行にファイル名が表示されること
-        composeTestRule.onNodeWithText(refName).assertIsDisplayed()
+        // 選択済み行にファイル名があること（行はスクロール位置によっては画面外に出るため
+        // 存在で担保する。未選択なら送信が無効化され、最後の送信結果の確認で検出できる）
+        composeTestRule.onNodeWithText(refName).assertExists()
         composeTestRule.onNodeWithText("送信する").performClick()
         assertEquals("m1", sentRefMd5)
     }
