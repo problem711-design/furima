@@ -70,7 +70,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Precision
@@ -625,8 +624,7 @@ fun ItemDetailScreen(
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = currentItem.description,
-                            style = FurimaTheme.textRoles.body,
-                            lineHeight = 18.sp
+                            style = FurimaTheme.textRoles.body
                         )
                     }
                 }
@@ -660,7 +658,7 @@ fun ItemDetailScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("出品設定価格:", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("出品設定価格:", color = MaterialTheme.colorScheme.onSurfaceVariant, style = FurimaTheme.textRoles.bodySmall)
                         Text(formatter.format(currentItem.price), fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.metric)
                     }
                     if (isSoldFamilyStatus(currentItem.status)) {
