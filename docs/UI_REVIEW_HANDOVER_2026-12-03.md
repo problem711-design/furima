@@ -1,65 +1,117 @@
 # UI 改善計画 最終再レビュー 引き継ぎ書（2026-12-03）
 
-このドキュメントは、Android UI 改善計画（Batch A0〜A5）および PC ダッシュボード UI 改善（Batch 1〜5）の実装コード全体に対する最終再レビューの引き継ぎ書である。コミットを見た別の担当（エージェント）が、そのまま作業を引き継げるように書く。
+このドキュメントは、Android UI 改善計画（Batch A0〜A5）および PC ダッシュボード UI 改善（Batch 1〜5）の実装コード全体に対する最終再レビューの引き継ぎ・結果報告書である。
 
 ## 1. 全体状況
 
-- 現在のツリー: **v1.6 Build 31 / versionCode 1631**（Android UI 是正その5）。CI build-check **#105 成功**（全 56 単体テスト合格）。
+- 現在のツリー: **v1.6 Build 31 / versionCode 1631**（Android UI 是正その5）。CI build-check **#105 成功**（全 56 単体テスト合格、ダッシュボード `node --test tools/tests/*.test.mjs` 全 21 件合格）。
 - Android UI 改善計画は完了: A0（棚卸し）〜A5（色＋仕上げ）実装・push・CI 成功済み。**A6（動き）は実施しないことで確定**（2026-12-03、ユーザー決定。A0 棚卸しの推奨どおり）。
 - ステータス／Muse ラベルチップの色（実測 3.2〜4.1:1、基準 4.5:1 未満のものがある件）は**現状維持で確定**（2026-12-03、ユーザー判断「特に違和感は無い」）。再提案しないこと。
 - ダッシュボード UI 改善（Batch 1〜5）も完了・push・CI 成功済み。
 
 ## 2. この再レビューの目的と範囲
 
-- 目的: UI 改善で変更したコード全体を、レビュアー（Gemini API、モデル gemini-4-hydrogen）で最終再レビューし、見落としを洗い出す。ユーザーの指示（2026-12-03）: 「各キーの上限まで、できるところまで回す。全部弾かれたら、その時点の引き継ぎ書をコミットする」。
+- 目的: UI 改善で変更したコード全体を最終再レビューし、見落としを洗い出す。
 - 対象は Build 31 ツリーの実ファイル全文。単位分割:
-- Android 12 単位: 01_theme（テーマ基盤＋テスト）/ 02_list（一覧）/ 03_list_parts（カード・ヘッダー）/ 04_edit（編集）/ 05_edit_detail（編集ヘルパー・詳細）/ 06_claude_dialogs（送信系ダイアログ）/ 07_other_dialogs（その他ダイアログ）/ 08_photo_preview / 09_trash_pcsync / 10_settings / 11_sales_camera2 / 12_camera
-- ブラウザ 7 単位: D1〜D6（tools/web/dashboard.html を 1000 行ずつ分割）/ D7_tests（ダッシュボード用 node テスト一式）
-- 観点: テキスト役割の使い方、色（中性色の直書き・意味色）、操作性・a11y（48dp・height 固定）、import の過不足、テストの妥当性、その他不具合。
+  - Android 12 単位: `01_theme`（テーマ基盤＋テスト）/ `02_list`（一覧）/ `03_list_parts`（カード・ヘッダー）/ `04_edit`（編集）/ `05_edit_detail`（編集ヘルパー・詳細）/ `06_claude_dialogs`（送信系ダイアログ）/ `07_other_dialogs`（その他ダイアログ）/ `08_photo_preview` / `09_trash_pcsync` / `10_settings` / `11_sales_camera2` / `12_camera`
+  - ブラウザ 7 単位: `D1`〜`D6`（`tools/web/dashboard.html` を 1000 行ずつ分割）/ `D7_tests`（ダッシュボード用 node テスト一式）
+- 観点: テキスト役割の使い方、色（中性色の直書き・意味色）、操作性・a11y（48dp・height 固定・キーボード／フォーカス管理）、import の過不足、テストの妥当性、その他不具合（XSS・二重送信・エラー通知等）。
 
-## 3. 進捗（2026-12-03 13:48 時点）
+## 3. 進捗（全 19 単位完了）
 
-- **完了: Android 01〜07**（結果ファイルあり、下記 §4・§5 に要約）。
-- **未完: Android 08〜12、ブラウザ D1〜D7**。理由: 2026-12-03 13:47 に Gemini の 3 本全キーが当日枠（無料枠、Hydrogen は 1 キー 1 日 20 リクエスト）を使い切り、429 で停止した。枠は **毎日 17:00 JST ごろにリセット**される。
-- 再開の仕掛け: 2026-12-03 17:05 JST に再開用の一回限りジョブ（cron `furima-final-review-resume-1203`）を設定済み。Android の残り（08〜12）→ ブラウザ（D1〜D7）の順に自動で回る。19:30 JST の回収ジョブ（cron `furima-final-review-collect-1203`）が結果をまとめてユーザーへ報告する。
-- 結果・プロンプト・状態の在りか（Muse の作業マシン上）:
-- Android: `~/workspace/furima-work/android-final-review/`（`prompts/`、`results/<単位>.txt`、`status.txt`、`exhausted.txt`）
-- ブラウザ: `~/workspace/furima-work/dashboard-final-review/`（同構成）
-- 実行スクリプト: 各フォルダの `run_all.sh`。完了済み単位は自動スキップするので、そのまま再実行すれば残りから再開できる。
+- **完了（先行 Gemini レビュー）: Android `01_theme`〜`07_other_dialogs`**（7 単位、コード裏取り済み）。
+- **完了（引継エージェントによる実ファイル全行監査）: Android `08_photo_preview`〜`12_camera`（5 単位）および ブラウザ `D1`〜`D6`・`D7_tests`（7 単位）**。
+  - Gemini 3 キー当日枠切れ後の引き継ぎ指示に基づき、`app/`・`tools/web/dashboard.html`（全 5,996 行）・`tools/tests/*.test.mjs` の実ファイル全文を直接精査し、`node --test tools/tests/*.test.mjs`（21/21 合格）および未使用 import 解析で裏取りした。
+- この時点では**レビューのみ完了しており、アプリのコード修正は未実施・未承認**。
 
-## 4. 高重大度の指摘（3 件、いずれもコードで裏取り済み・実在する）
+## 4. 高重大度の指摘（全 6 件、いずれもコードで裏取り済み・実在する）
 
-1. **再同期ボタンがダイアログを閉じてしまい、結果表示の仕様と矛盾**
-- `ui/screens/ItemListHeaderComponents.kt` の `SyncStatusDetailDialog`：「今すぐ再同期」ボタンの `onClick` が `onDismiss()` を先に呼ぶ。呼び出し元（`ItemListScreen.kt`）の `onDismiss` はダイアログを閉じ、かつ `syncRetryMessage` をクリアする。そのため Batch A3 で入れた「再同期の結果はダイアログ内に表示する」仕様が成立していない（同期自体は走るが結果が見えない）。
-- 修正方針: 再同期ボタンの `onClick` から `onDismiss()` を外し、ダイアログを開いたまま結果を表示する。あわせて `A3FeedbackUiTest` に「押しても閉じない」検証を追加する。
-2. **詳細画面のアクションボタン 3 件が `.height(48.dp)` 固定**
-- `ui/screens/ItemDetailScreen.kt`（ZIP 共有 Button、2 列の OutlinedButton「ギャラリーに保存」「出品文をコピー」）。フォント拡大時にラベルが折り返すと上下が欠ける。他画面で是正済みの `.heightIn(min = 48.dp)` へ揃える。
-3. **ItemQuickActionDialog の本文 Column に縦スクロールがない**
-- `ui/components/ItemQuickActionDialog.kt` の `text` スロット内 `Column` に `verticalScroll` がなく、MergeItemsDialog / BatchEditDialog と作りが揃っていない。最大 5 つのアクションカード＋ステータスチップ列があるため、フォント拡大時や低丈端末で見切れるおそれがある。
+1. **【Android `03_list_parts`】再同期ボタンがダイアログを閉じてしまい、結果表示の仕様と矛盾**
+   - `ui/screens/ItemListHeaderComponents.kt` の `SyncStatusDetailDialog`：「今すぐ再同期」ボタンの `onClick` が `onDismiss()` を先に呼ぶ。呼び出し元（`ItemListScreen.kt`）の `onDismiss` はダイアログを閉じ、かつ `syncRetryMessage` をクリアする。そのため Batch A3 で入れた「再同期の結果はダイアログ内に表示する」仕様が成立していない（同期自体は走るが結果が見えない）。
+   - 修正方針: 再同期ボタンの `onClick` から `onDismiss()` を外し、ダイアログを開いたまま結果を表示する。あわせて `A3FeedbackUiTest` に「押しても閉じない」検証を追加する。
 
-## 5. 中・低の指摘（単位ごとの要約、全文は結果ファイル参照）
+2. **【Android `05_edit_detail`】詳細画面のアクションボタン 3 件が `.height(48.dp)` 固定**
+   - `ui/screens/ItemDetailScreen.kt`（ZIP 共有 Button、2 列の OutlinedButton「ギャラリーに保存」「出品文をコピー」）。フォント拡大時にラベルが折り返すと上下が欠ける。他画面で是正済みの `.heightIn(min = 48.dp)` へ揃える。
+
+3. **【Android `07_other_dialogs`】ItemQuickActionDialog の本文 Column に縦スクロールがない**
+   - `ui/components/ItemQuickActionDialog.kt` の `text` スロット内 `Column` に `verticalScroll` がなく、MergeItemsDialog / BatchEditDialog と作りが揃っていない。最大 5 つのアクションカード＋ステータスチップ列があるため、フォント拡大時や低丈端末で見切れるおそれがある。
+
+4. **【Android `12_camera`】カメラ画面「完了」ボタンの無効時コントラスト欠落と `.height(48.dp)` 固定**
+   - `ui/components/CameraXCaptureDialog.kt`（L1129-1138, `camerax_done_button`）：`disabledContainerColor = Color.White.copy(alpha = 0.16f)` を指定しつつ `disabledContentColor` が未指定のため、ライトテーマ時は暗い既定 `onSurface` 文字が黒背景に沈みほぼ読めない。加えて `.height(48.dp)` 固定＋`maxLines = 1`（`overflow` なし）となっており、他画面基準（`.heightIn(min = 48.dp)`）と不統一。
+
+5. **【Browser `D2`（関連 HTML `D1`）】`#claude-custom-register-modal` のモーダル基盤漏れと Escape 誤爆**
+   - `tools/web/dashboard.html`（L796, L1661-1685, L1821-1848）：17 個あるモーダルのうち `#claude-custom-register-modal` のみが `initSafeModalBackdrops()`・`initModalFocusManagement()`・グローバル `Escape` キーハンドラの 3 箇所から漏れている（`D1:796` でも `role="dialog"` / `aria-modal="true"` / `aria-label` が欠落）。
+   - このモーダルは `photo-viewer-modal`（`z-50`）の上（`z-[60]`）に開くため、表示中に `Escape` を押すと **手前の登録確認モーダルが閉じず、背面の `#photo-viewer-modal` が閉じて取り残される**。Tab も背景へ抜け、フォーカス復元もされない。
+
+6. **【Browser `D4`】商品カードコピーボタンの `onclick` シングルクォート未エスケープ**
+   - `tools/web/dashboard.html`（L3123, L3126, L3129）：商品カードの「題名」「説明」「価格」コピーボタンが `onclick='copyText(${JSON.stringify(...)}, ...)'` とシングルクォート属性内に `'` 未エスケープで値を埋め込んでいる。商品名や説明文に `'`（アポストロフィ、例: `Men's`）が含まれると属性構文が途中で切れ、コピー不能および属性インジェクション（XSS）の原因になる。
+
+## 5. 全 19 単位の指摘サマリ
+
+### Android（12 単位: 高 4・中 24・低 33）
 
 - **01_theme**（低 2）: 未使用 import。テストファイルのパッケージ配置がアプリ階層と不一致。
 - **02_list**（中 1・低 4）: 中 = 期間トグル（今週/今月/全期間）のタップ領域が 48dp 未満。低 = 拡大時の横幅の取り合い、maxLines=1 に ellipsis なし、未使用 import 31 件、FilterChip 高さ検証の弱さ。
-- **03_list_parts**（高 1・中 2・低 3）: 中 = 通常画面テキストへのハードコード色の残存、価格・利益 Row の幅制御不足。低 = 未使用パラメータ `onSelectToggle` と選択判定の不整合、未使用 import、NumberFormat の再生成。
+- **03_list_parts**（高 1・中 2・低 3）: 高 = §4 #1。中 = 通常画面テキストへのハードコード色の残存、価格・利益 Row の幅制御不足。低 = 未使用パラメータ `onSelectToggle` と選択判定の不整合、未使用 import、NumberFormat の再生成。
 - **04_edit**（中 3・低 4）: 中 = 承認待ちバナーのタップ領域とセマンティクス、写真選択 Checkbox のクリックノード二重化、「個別費用設定」行で Switch を圧迫しうるレイアウト。低 = 見出しの textRoles 適用漏れ（titleMedium 直指定）、未使用 import 5 件、書き込み専用変数 `cameraPhotoUri` の残存 等。
-- **05_edit_detail**（高 1・中 3・低 1）: 中 = 加工ラベル取消オーバーレイのタップ領域 32dp（詳細側はセマンティクスも不足）、通常 UI への Color.White/Red・色コード直書き、textRoles 適用漏れと同一カード内の不統一。低 = UI テストが実コンポーザブルを呼んでおらず検知力が弱い。
+- **05_edit_detail**（高 1・中 3・低 1）: 高 = §4 #2。中 = 加工ラベル取消オーバーレイのタップ領域 32dp（詳細側はセマンティクスも不足）、通常 UI への Color.White/Red・色コード直書き、textRoles 適用漏れと同一カード内の不統一。低 = UI テストが実コンポーザブルを呼んでおらず検知力が弱い。
 - **06_claude_dialogs**（中 1・低 5）: 中 = 破壊的アクションボタンの背景色 `Color(0xFFE11D48)` 直書き（意味色トークン未使用）。低 = 本文への textRoles 未指定（AlertDialog 既定へフォールバック）、テンプレート名トグルのタップ領域、行セマンティクスの不足・重複、CancellationException の捕捉、ellipsis なし 等。
-- **07_other_dialogs**（高 1・中 4・低 2）: 中 = textRoles 移行漏れ（bodySmall 直指定）、ステータス色・中性色のハードコード残存、重大警告の配色がライト前提で通常警告と不整合、テストがバナーのみでダイアログ群の拡大検証が漏れている。低 = 商品名 1 行テキストの ellipsis なし、未使用 import。
+- **07_other_dialogs**（高 1・中 4・低 2）: 高 = §4 #3。中 = textRoles 移行漏れ（bodySmall 直指定）、ステータス色・中性色のハードコード残存、重大警告の配色がライト前提で通常警告と不整合、テストがバナーのみでダイアログ群の拡大検証が漏れている。低 = 商品名 1 行テキストの ellipsis なし、未使用 import。
+- **08_photo_preview**（中 2・低 2）— `PhotoPreviewDialog.kt`（710 行）:
+  - 中: (1) L425-448 写真選択行の `Row.clickable` と子 `Checkbox.onCheckedChange` によるクリック可能ノード二重化＋`Role.Checkbox` 未指定。(2) L204/352 (`Color.Red`)・L408 (`0xFFE11D48`) 直書き、および L523（`fetchErrorMessage`）が暗色背景（`Color.Black.copy(alpha = 0.55f)`）上で `MaterialTheme.colorScheme.error` をそのまま使い低コントラスト（`CameraXCaptureDialog.kt:942` の `0xFFFF8A80` と不統一）。
+  - 低: (1) L414「ジョブを取り消す」・L463「選択中 N枚を Muse に送る」が `softWrap = false` のまま `maxLines`/`TextOverflow.Ellipsis` なし。(2) L205-206 削除確認 `AlertDialog` の `title`/`text` が `FurimaTheme.textRoles` 未指定。
+- **09_trash_pcsync**（中 4・低 3）— `TrashScreen.kt`（598 行）・`PcSyncScreen.kt`（774 行）:
+  - 中: (1) `PcSyncScreen.kt:297, 312, 602` の `IconButton` 3 件が `.size(32.dp)` / `.size(28.dp)` で `48.dp` 未満。(2) `PcSyncScreen.kt:349-360`「アクセスログを見る」`TextButton` が `contentPadding = PaddingValues(0.dp)` で `.minimumInteractiveComponentSize()` なし。(3) `PcSyncScreen.kt:234, 243, 494, 503, 580-628, 754` で `FurimaTheme.semanticColors` を使わず状態ドット／文字色（`0xFF10B981`, `0xFF94A3B8`, ダーク時低コントラストな `0xFF047857`）・`missingOriginalItems` カード（ライト前提 `0xFFF0F9FF`, `Color.White`, `0xFF075985`）・手動同期ボタン（`0xFF4F46E5`）を直書き。(4) `TrashScreen.kt:404-423` 選択モード時に `Card.clickable` と子 `Checkbox` が二重化＋`Role.Checkbox` 未指定。
+  - 低: (1) `PcSyncScreen.kt:38` 未使用 import 1 件（`Icons.Default.Warning`）。(2) `PcSyncScreen.kt:762-766`「差分同期＆容量解放」が `maxLines = 1` で `overflow` なし。(3) `TrashScreen.kt:357` 空状態見出しの `MaterialTheme.typography.titleMedium` 直指定・`L333` `lineHeight = 16.sp` 上書き・`TrashScreen.kt:105, 152, 197, 232`／`PcSyncScreen.kt:107, 108, 141` の `AlertDialog`/`TopAppBar` で `textRoles` 未指定。
+- **10_settings**（中 1・低 3）— `SettingsStorageScreen.kt`（1,062 行）・`SettingsStorageHelpers.kt`（165 行）:
+  - 中: (1) `SettingsStorageScreen.kt:382, 561` プリセット／テンプレート削除 `AlertDialog` のアイコンに `Color.Red` 直書き、確認ボタン（`L386, L565`）も `MaterialTheme.colorScheme.error` ではなく既定の `primary` 色。
+  - 低: (1) `SettingsStorageScreen.kt:57-59` 未使用 import 3 件（`DropdownMenuItem`, `ExposedDropdownMenuBox`, `ExposedDropdownMenuDefaults`）。(2) `SettingsStorageScreen.kt:521-539` 変数挿入行が水平 `Row`（`FlowRow` 未対応）＋ `L218, 304, 383, 562` `AlertDialog` の `textRoles` 未指定。(3) `SettingsStorageHelpers.kt:88-109` テンプレート選択ドロップダウンの `textRoles.bodySmall` 未適用。
+- **11_sales_camera2**（中 2・低 2）— `SalesAnalysisScreen.kt`（601 行）・`Camera2ProControls.kt`（397 行）:
+  - 中: (1) `Camera2ProControls.kt:144` ISO `Slider` が `.height(28.dp)` 固定で `48.dp` 未満。(2) `SalesAnalysisScreen.kt:394, 407, 420, 431` `InsightItemCard` の `iconTint` がライト前提の固定色（`0xFF7C3AED`, `0xFFE65100`, `0xFF2E7D32`, `0xFF1565C0`）直書きで `FurimaTheme.semanticColors` 未使用。
+  - 低: (1) 未使用 import 計 5 件（`SalesAnalysisScreen.kt:21, 39, 40, 54` 4 件 + `Camera2ProControls.kt:30` 1 件）。(2) `SalesAnalysisScreen.kt:283-288, 364-366, 485-495, 596` 副次金額・件数テキストに `textRoles.metric`（`tnum`）未適用、期間 `FilterChip` ラベルに `maxLines`/`overflow` ガードなし。
+- **12_camera**（高 1・中 1・低 2）— `CameraXCaptureDialog.kt`（1,196 行）※密度上限 `1.3f` と `textRoles.hud` は Build 24 確定仕様のため除外:
+  - 高: §4 #4（L1129-1138「完了」ボタンの `disabledContentColor` 欠落＋`.height(48.dp)` 固定）。
+  - 中: (1) L785-805 解像度トグルピル（縦 `padding(5.dp)` 約 25dp）・L925-932 `"0.0 EV"` リセット（`Text.clickable`・48dp 未満かつ `Role.Button` なし）・L917 EV `Slider`（`.height(32.dp)` 固定）の 3 箇所が `48.dp` タップ領域未満。
+  - 低: (1) L3..75 未使用 import 15 件（Camera2 分離時の残骸等）。(2) L251-252 `showCloseConfirm` `AlertDialog` の `title`/`text` が `textRoles` 未指定。
 
-合計: 完了 7 単位で 高 3・中 14・低 21。
+### ブラウザ（7 単位: 高 2・中 12・低 8）
 
-## 6. レビュー運用のルール（引き継ぐ担当へ）
+- **D1**（中 2・低 1）— `tools/web/dashboard.html` L1-1000:
+  - 中: (1) L796 `#claude-custom-register-modal` のみ `role="dialog"` / `aria-modal="true"` / `aria-label` が欠落（アニメーション CSS とスクリーンリーダー対象から外れる）。(2) L564-569 `#photo-drop-zone`（`role="button"`）内に `<input type="file">` がネスト、また L915/949 等に入力要素を伴わない見出し `<label>` が残存。
+  - 低: (1) L73, L81-86, L289, L292, L305-323, L579 等で `<button>` に `type="button"` が未指定。
+- **D2**（高 1・低 1）— `tools/web/dashboard.html` L1001-2000:
+  - 高: §4 #5（L1661-1685, L1821-1848 `#claude-custom-register-modal` がバックドロップ閉鎖・フォーカストラップ／復元・`Escape` 処理から全漏れし、`Escape` で背面ビューアーが閉じる）。
+  - 低: (1) L1278 `sr-only` ラベルが旧称「信頼済みClaude IP」のまま。
+- **D3**（中 2）— `tools/web/dashboard.html` L2001-3000:
+  - 中: (1) L2209-2210（および L2183-2184）設定画面プリセット・定型文リストのアイコンのみボタン（編集・削除）に `aria-label` なし（L2209-2210 は `title` もなし）。(2) L2059, L2073 `#viewer-claude-picker` 未選択行の `opacity-60` により白背景上の文字コントラストが WCAG AA（4.5:1）未満。
+- **D4**（高 1・中 2・低 2）— `tools/web/dashboard.html` L3001-4000:
+  - 高: §4 #6（L3123, L3126, L3129 コピーボタンの `onclick` シングルクォート内未エスケープ）。
+  - 中: (1) L3741-3747 `renderClaudeReferencePickerGrid` で `role="button"` の親 `<div>` 内に削除 `<button>` をネスト＋削除ボタン `aria-label` なし＋L3563/3743 `<img>` `alt` なし。(2) L3097 商品カードサムネイルがマウス専用のため、拡大ボタンのないゴミ箱タブ（`TRASH`）でキーボードから写真ビューアーを開けない＋L3132, L3148-3149 アイコンボタンに `aria-label` なし。
+  - 低: (1) L3088-3092 無効な Tailwind クラス `py-0.2`。(2) L3912 `scrollIntoView({ behavior: 'smooth' })` が `prefers-reduced-motion` 未考慮。
+- **D5**（中 2・低 1）— `tools/web/dashboard.html` L4001-5000:
+  - 中: (1) L4317, L4388, L4399, L4606, L4884, L4911, L4940, L4983, L5001-5007 ギャラリー／写真ゴミ箱／アップロード失敗が `notifyError` ではなく自動消滅する `showToast` を使用し、`uploadPhotoFiles` は全失敗時も `'0枚の写真を追加しました！'` と通知する。(2) L4416-4417/4506/4752 `<img>` に `alt` なし（L4506 `pUrl` に `escapeHtml` なし・L4416 サムネイルはマウス専用）、また L4021-4023/4028-4067 の Muse ジョブ操作に二重押下防止なし。
+  - 低: (1) L4014, L4021-4023 `onclick='...'` 内の UUID 等にクォートエスケープなし（実値は英数字・ハイフン中心）。
+- **D6**（中 3・低 1）— `tools/web/dashboard.html` L5001-5996:
+  - 中: (1) `submitMerge`（L5064-5110）・`unmergeItem`（L5112）・`deleteItem`/`restoreItem`/`permanentDeleteItem`/`emptyTrash`（L5558-5659）に実行中ボタン無効化／二重送信防止なし（確認なしの `restoreItem` 含む）。(2) `uploadEditPhotoFiles`（L5452-5459）が全失敗時でも `'0枚の写真を追加しました！'` トーストを出し、`createItem`（L5787-5809）も写真アップロード失敗を通知せず完了扱い。(3) L5413-5415, L5714-5716 `<img tabindex="0" role="button">` や `alt` 欠落、20px (`w-5 h-5`) 削除ボタンの `aria-label` 欠落・狭小タップ領域。
+  - 低: (1) L5403-5406, L5706-5709 ドロップゾーン `<div>` 内に `<input type="file">` がネストし、HTML 側 `onclick` と `setupModalPhotoDropZone`（L5141）の `.onclick` 代入が重複。
+- **D7_tests**（中 1・低 2）— `tools/tests/*.test.mjs`:
+  - 中: (1) `dashboard-ui-phase6-16.test.mjs` が旧 §51/§52（15 モーダル等）のみの検証で、Batch 1〜5 改善項目（`notifyError`/`showConfirm`/`confirm-modal` フォーカス管理・`prefers-reduced-motion`）および全 17 モーダル（`#claude-custom-register-modal` の漏れ）の自動テストが欠落。
+  - 低: (1) `claude-label.test.mjs:2`・`photo-sync-integrity-build17.test.mjs:2, 29, 88, 95` に旧ファイル名 `DashboardHtml.cs` の表記が残存（実読込先は `tools/web/dashboard.html`）。(2) 各テストの `extractBlock` / `extractJsBlock` が文字列・コメント内の `{` / `}` を無視しない簡易波括弧カウント。
 
-- Gemini のキーは **3 本が上限**（ユーザーの決めた上限。これ以上増やさない）。接続は `custom.gemini-api` / `custom.gemini-api2` / `custom.gemini-api3`、呼び出しは各フォルダの `bin/gemini_call.py generate "<プロンプト>" --model gemini-4-hydrogen`。
-- レビューモデルは Hydrogen が本命、最低でも gemini-3.8-flash。lite 系はレビューに使わない。
-- 429（当日枠切れ）になったキーはその日使わない。503（混雑）は間隔を空けて再試行する（叩き続けない）。枠のリセットは毎日 17:00 JST ごろ。
-- 成功判定: 出力に「重大度」か「指摘なし」が含まれること。
-- 指摘は必ずコードで裏取りしてから扱う（誤検出も混ざる）。修正に進むかどうかはユーザーの判断を仰ぐこと。この引き継ぎ時点では**修正は未実施・未承認**。
-- GitHub への push は原則ユーザーの承認が毎回必要。ただし本引き継ぎ書のコミットはユーザーの事前指示によるもの。
+### 総合計（全 19 単位）
+
+- **Android 12 単位**: 高 4・中 24・低 33
+- **ブラウザ 7 単位**: 高 2・中 12・低 8
+- **全体合計**: **高 6・中 36・低 41**
+
+## 6. レビュー運用のルール（経緯と維持事項）
+
+- Gemini API 運用時（`custom.gemini-api`〜`3`、モデル `gemini-4-hydrogen` 等）の 3 キー上限・17:00 JST リセット・lite 不使用・429/503 制御ルールは引き続き有効。
+- 指摘はコード裏取り必須とし、確認済み仕様（A6 不実施・ステータス／Muse チップ色現状維持・`CameraXCaptureDialog` の密度上限 `1.3f` / `hud` 役割）を除外して扱う。
+- この引き継ぎ書更新時点では**修正は未実施・未承認**。修正着手の前に必ずユーザーの承認を仰ぐこと。
+- GitHub への push は原則ユーザーの承認が毎回必要。ただし本引き継ぎ書の更新・コミットはユーザーの指示によるもの。
 
 ## 7. 次にやること
 
-1. 17:00 JST の枠リセット後、残単位（Android 08〜12、ブラウザ D1〜D7）のレビューを完了させる（再開ジョブ設定済み。手動でやる場合は両 `run_all.sh` を Android → ブラウザの順に実行）。
-2. 全単位の結果が出そろったら、高 3 件を含む指摘一覧をユーザーへ報告し、修正に進むか判断を仰ぐ。
-3. 修正が承認されたら、従来どおり「実装 → Gemini レビュー → 裏取り・修正 → push 承認」の流れで別バッチとして進める。
+1. 全 19 単位（Android 12 単位＋ブラウザ 7 単位）の再レビュー結果（全体合計: 高 6・中 36・低 41）をユーザーへ報告し、修正範囲・着手可否の判断を仰ぐ。
+2. 修正が承認されたら、高 6 件を最優先として別バッチ（例: 修正実装 → 再レビュー → 裏取り → 承認後 push）で対応する。
