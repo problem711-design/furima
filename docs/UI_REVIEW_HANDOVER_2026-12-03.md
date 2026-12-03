@@ -79,6 +79,24 @@ Build 32 の再レビュー（高 1・中 1・低 2）を受け、ユーザー�
   3. **低 1（`jsStr` の `&` エスケープ）**: `.replace(/&/g, '\u0026')` を先頭に適用しており、HTML 属性パース時の文字参照デコード対策として妥当。解消済み。
   4. **低 2（`alt` 漏れ・テスト網羅）**: `L3115`・`L3585` の `alt=''` 追加、§52 テストの全 17 モーダル統一、Escape 処理順序（`regIdx < viewerIdx`）および `jsStr` の `&` エスケープ検証追加を確認。解消済み。
 
+## 1.7 Android 側修正の実施とレビュー依頼（2026-12-03 追加）
+
+ブラウザ側の完了後、ユーザーの指示（2026-12-03「android側の修正に入ってください」）により、Android 側の指摘（高 4・中 24・低 33）を **v1.6 Build 34** で是正した。本引き継ぎ書とあわせてコミットする（push はユーザーの承認を経て実施）。
+
+### 対応内容（詳細は PROGRESS.md の Build 34 節）
+
+- **高 4 件**: 全件是正。① 同期詳細ダイアログの再同期ボタンから `onDismiss()` を外し、`A3FeedbackUiTest` に「押しても閉じない（dismissCalls == 0）」検証を追加。② 詳細画面ボタン 3 件を `.heightIn(min = 48.dp)` 化。③ `ItemQuickActionDialog` 本文へ `verticalScroll` 追加。④ カメラ完了ボタンへ `disabledContentColor = Color.White` を追加し `.heightIn` 化＋ellipsis。
+- **中 24 件**: 全件是正。タップ領域 48dp 化（期間トグルは視覚ピルを保ったまま外側で領域確保、PcSync の IconButton 3 件・アクセスログ TextButton、カメラ解像度ピル・EV リセット・EV/ISO スライダー、詳細の加工取消オーバーレイ 32→48dp）。クリック二重化の解消（編集・プレビュー・ゴミ箱の写真／カード選択を `toggleable` + `Role.Checkbox` 化、Checkbox は `onCheckedChange = null`。送信ダイアログの送り先は `selectable` + `Role.RadioButton`、番号／参考画像行は `toggleable` 化）。ハードコード色の移行（ステータスバッジ・同期ドット／文字・重大警告バナー・送信済みカードは意味色トークンへ、値はライトで同一。削除系は `colorScheme.error`、ジョブ取消は `claudeError` トークン、分析カードのアイコン色はテーマロール／トークンへ）。承認待ちバナーへの `minimumInteractiveComponentSize` と `Role.Button`。個別費用設定行の左カラム `weight(1f)` 化。プレビューの取得エラー文字を暗背景用の明赤 `0xFFFF8A80` へ（カメラ側と統一）。
+- **低 33 件中 26 件**: 未使用 import 54 件削除（ItemListScreen 28、CameraXCaptureDialog 12、ItemEditScreen 4、SalesAnalysisScreen 4、ほか）。`onSelectToggle` 未使用パラメータ撤去（本体・呼び出し・テスト 3 ファイル）。`NumberFormat` の `remember` 化（2 ファイル）。ellipsis 追加、ダイアログ textRoles 適用、変数挿入行の FlowRow 化、`cameraPhotoUri` 撤去、売上分析への metric 適用、ゴミ箱の `lineHeight` 上書き撤去ほか。
+- **見送り 7 件（理由）**: テストのパッケージ配置変更（実害なし・別種の機械的変更）、UI テスト強化 3 件（実コンポーザブル利用・FilterChip 高さ・ダイアログ拡大検証。テスト整備として別バッチが適切）、`ClaudeWorkflowController` の広域 catch（監視ループは CancellationException 再送出済み、残りは値取得フォールバックのため別途精査）、クイックアクション「まとめ解除」アイコン色 `0xFFE65100`（対応トークンがなく、新規トークン追加は設計判断のため現行維持）。
+
+### レビュー依頼（レビュー担当エージェントへ）
+
+- **対象**: Build 34 の差分（Android 29 ファイル。ブラウザ側はバージョン表記のみ）。
+- **確認してほしい点**: (1) 高 4・中 24 の是正が正しいか。(2) 新たな不具合が入っていないか。特に `toggleable`/`selectable` 化した選択行のセマンティクスとクリック動作、期間トグルの二重 Box 化、PcSync の手動同期ボタン（直書き色を外し既定 primary に変更）の見た目、カメラ完了ボタンの無効時表示。(3) 見送り 7 件の判断が妥当か。
+- **結果の返し方**: 従来どおり、この引き継ぎ書へ結果を追記してコミットしてほしい。
+- ローカルでは Kotlin コンパイルができないため、コンパイルと単体テストは CI（build-check）の結果で確認する。
+
 ## 2. この再レビューの目的と範囲
 
 - 目的: UI 改善で変更したコード全体を最終再レビューし、見落としを洗い出す。
@@ -184,4 +202,4 @@ Build 32 の再レビュー（高 1・中 1・低 2）を受け、ユーザー�
 ## 7. 次にやること
 
 1. ブラウザ側（Build 33）: **再々レビュー完了・指摘なし（クローズ）**。
-2. Android 側: 高 4 件（中 24・低 33）を最優先に、修正バッチの着手可否をユーザーの判断で決める（未着手）。
+2. Android 側: Build 34 で是正しコミット済み。レビュー担当エージェントによるレビュー待ち（§1.7 の依頼を参照）。

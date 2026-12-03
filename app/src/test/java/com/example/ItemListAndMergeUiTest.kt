@@ -58,7 +58,6 @@ class ItemListAndMergeUiTest {
                         defaultExpense = 55,
                         isSelectionMode = true,
                         isSelected = false,
-                        onSelectToggle = { toggledIds.add(mergedItem.item.id) },
                         onClick = {
                             if (mergedItem.item.status != "MERGED" && mergedItem.item.deletedAt == null) {
                                 toggledIds.add(mergedItem.item.id)
@@ -72,10 +71,6 @@ class ItemListAndMergeUiTest {
                         defaultExpense = 55,
                         isSelectionMode = true,
                         isSelected = selectedState.value,
-                        onSelectToggle = {
-                            selectedState.value = !selectedState.value
-                            toggledIds.add(listedItem.item.id)
-                        },
                         onClick = {
                             selectedState.value = !selectedState.value
                             toggledIds.add(listedItem.item.id)

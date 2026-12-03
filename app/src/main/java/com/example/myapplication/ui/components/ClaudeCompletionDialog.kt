@@ -30,7 +30,7 @@ fun ClaudeCompletionDialog(
 ) {
     AlertDialog(
         onDismissRequest = { /* 外側タップでは閉じない。「確認」か「いったん閉じる」の明示操作でのみ閉じる */ },
-        title = { Text("画像加工が完了しました") },
+        title = { Text("画像加工が完了しました", style = FurimaTheme.textRoles.title) },
         text = {
             Column {
                 Text("商品: ${job.itemTitle}", fontWeight = FontWeight.Bold)

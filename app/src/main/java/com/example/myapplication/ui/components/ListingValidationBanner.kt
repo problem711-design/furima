@@ -74,11 +74,11 @@ fun ListingValidationBanner(
     if (warnings.isEmpty()) return
     val hasCritical = warnings.any { it.isCritical }
     val containerColor = if (hasCritical) {
-        Color(0xFFFFF7ED)
+        FurimaTheme.semanticColors.validationCriticalBg
     } else {
         MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
     }
-    val accentColor = if (hasCritical) Color(0xFFC2410C) else MaterialTheme.colorScheme.secondary
+    val accentColor = if (hasCritical) FurimaTheme.semanticColors.validationCriticalAccent else MaterialTheme.colorScheme.secondary
 
     Card(
         modifier = modifier
@@ -108,7 +108,7 @@ fun ListingValidationBanner(
                 Text(
                     text = "・${w.message}",
                     style = FurimaTheme.textRoles.caption,
-                    color = if (w.isCritical) Color(0xFF9A3412) else MaterialTheme.colorScheme.onSecondaryContainer
+                    color = if (w.isCritical) FurimaTheme.semanticColors.validationCriticalText else MaterialTheme.colorScheme.onSecondaryContainer
                 )
             }
         }

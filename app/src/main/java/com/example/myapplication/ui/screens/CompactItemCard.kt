@@ -60,7 +60,6 @@ fun CompactItemCard(
     defaultExpense: Int,
     isSelectionMode: Boolean,
     isSelected: Boolean,
-    onSelectToggle: () -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit = {}
 ) {
@@ -68,7 +67,7 @@ fun CompactItemCard(
     val photos = itemWithPhotos.photos
     val firstPhoto = photos.firstOrNull()
 
-    val formatter = NumberFormat.getCurrencyInstance(Locale.JAPAN)
+    val formatter = remember { NumberFormat.getCurrencyInstance(Locale.JAPAN) }
     val basePrice = if (isSoldFamilyStatus(item.status) && item.soldPrice > 0) item.soldPrice else item.price
 
     val effectiveFee = if (item.useCustomSettings) item.feeRatePercent else defaultFeePercent
@@ -156,13 +155,13 @@ fun CompactItemCard(
                             .clip(RoundedCornerShape(4.dp))
                             .background(
                                 when (item.status) {
-                                    "SOLD" -> Color(0xFFC62828)
-                                    "MERGED" -> Color(0xFF6A1B9A)
-                                    "DRAFT" -> Color(0xFF64748B)
-                                    "DRAFT_DONE" -> Color(0xFF0D9488)
-                                    "SHIPPING" -> Color(0xFFD97706)
-                                    "LISTED" -> Color(0xFF059669)
-                                    else -> Color(0xFF334155)
+                                    "SOLD" -> FurimaTheme.semanticColors.statusSold
+                                    "MERGED" -> FurimaTheme.semanticColors.statusMerged
+                                    "DRAFT" -> FurimaTheme.semanticColors.statusDraft
+                                    "DRAFT_DONE" -> FurimaTheme.semanticColors.statusDraftDone
+                                    "SHIPPING" -> FurimaTheme.semanticColors.statusShipping
+                                    "LISTED" -> FurimaTheme.semanticColors.statusListed
+                                    else -> FurimaTheme.semanticColors.statusOther
                                 }
                             )
                             .padding(horizontal = 6.dp, vertical = 2.dp)
@@ -275,13 +274,16 @@ fun CompactItemCard(
                         text = formatter.format(basePrice),
                         style = FurimaTheme.textRoles.metric,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                     Text(
                         text = "利益: ${formatter.format(profit)}",
                         style = FurimaTheme.textRoles.caption,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF2E7D32)
+                        color = FurimaTheme.semanticColors.profit
                     )
                 }
 

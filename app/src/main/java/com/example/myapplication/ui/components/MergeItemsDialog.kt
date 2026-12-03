@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -24,7 +23,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -141,7 +139,7 @@ fun MergeItemsDialog(
             ) {
                 Text(
                     text = "個別出品を1つのまとめ出品に統合します。作成されたまとめ商品は『出品中』として一覧に表示され、元の個別出品は履歴として保持され必要に応じて後からバラす（解除）ことも可能です。",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = FurimaTheme.textRoles.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 

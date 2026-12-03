@@ -2,7 +2,7 @@ package com.example.myapplication.ui.screens
 
 import android.widget.Toast
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,6 +57,7 @@ import kotlinx.coroutines.withContext
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -102,7 +103,7 @@ fun TrashScreen(
                     tint = MaterialTheme.colorScheme.error
                 )
             },
-            title = { Text("完全に削除しますか？") },
+            title = { Text("完全に削除しますか？", style = FurimaTheme.textRoles.title) },
             text = {
                 Text(
                     "「${target.item.title.ifBlank { "無題の商品" }}」を完全に削除します。他商品で共有されていない端末内の写真データも完全に消去され、元に戻すことはできません。"
@@ -149,7 +150,7 @@ fun TrashScreen(
                     tint = MaterialTheme.colorScheme.error
                 )
             },
-            title = { Text("ゴミ箱を空にしますか？") },
+            title = { Text("ゴミ箱を空にしますか？", style = FurimaTheme.textRoles.title) },
             text = {
                 Text("ゴミ箱内の ${trashedItems.size} 件の商品をすべて完全に削除します。この操作は取り消せません。")
             },
@@ -194,7 +195,7 @@ fun TrashScreen(
                     tint = MaterialTheme.colorScheme.error
                 )
             },
-            title = { Text("${targetIds.size}件を完全に削除しますか？") },
+            title = { Text("${targetIds.size}件を完全に削除しますか？", style = FurimaTheme.textRoles.title) },
             text = {
                 Text("選択した ${targetIds.size}件の商品を完全に削除します。他商品で共有されていない写真も消去され、元に戻せません。")
             },
@@ -330,7 +331,6 @@ fun TrashScreen(
                     Text(
                         text = "ゴミ箱に入れた商品は30日後に自動で完全削除されます。それまではいつでも元の出品一覧へ復元できます。",
                         style = FurimaTheme.textRoles.bodySmall,
-                        lineHeight = 16.sp,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                 }
@@ -354,7 +354,7 @@ fun TrashScreen(
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
                             text = "ゴミ箱は空です",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = FurimaTheme.textRoles.title,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -402,8 +402,8 @@ fun TrashScreen(
                                 )
                                 .then(
                                     if (isSelectionMode) {
-                                        Modifier.clickable {
-                                            selectedIds = if (isSelected) selectedIds - item.id else selectedIds + item.id
+                                        Modifier.toggleable(value = isSelected, role = Role.Checkbox) { checked ->
+                                            selectedIds = if (checked) selectedIds + item.id else selectedIds - item.id
                                         }
                                     } else Modifier
                                 )
@@ -417,9 +417,7 @@ fun TrashScreen(
                                     if (isSelectionMode) {
                                         Checkbox(
                                             checked = isSelected,
-                                            onCheckedChange = { checked ->
-                                                selectedIds = if (checked) selectedIds + item.id else selectedIds - item.id
-                                            }
+                                            onCheckedChange = null
                                         )
                                     }
                                     Box(

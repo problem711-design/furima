@@ -16,6 +16,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -47,22 +48,19 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -190,7 +188,6 @@ fun ItemEditScreen(
         )
     ) { mutableStateListOf() }
 
-    var cameraPhotoUri by rememberSaveable(itemId) { mutableStateOf<Uri?>(null) }
     var tempCameraPath by rememberSaveable(itemId) { mutableStateOf<String?>(null) }
     var showCameraXDialog by rememberSaveable(itemId) { mutableStateOf(false) }
     var showCameraPermissionDeniedDialog by rememberSaveable(itemId) { mutableStateOf(false) }
@@ -902,7 +899,8 @@ fun ItemEditScreen(
                     color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { viewModel.requestClaudeApprovalPeek() }
+                        .minimumInteractiveComponentSize()
+                        .clickable(role = Role.Button, onClickLabel = "承認待ちを確認") { viewModel.requestClaudeApprovalPeek() }
                 ) {
                     Text(
                         text = "Muse承認待ち ${pendingClaudeApprovals.size} 件（タップで確認）",
@@ -917,7 +915,7 @@ fun ItemEditScreen(
             // ① 写真セクション（動線改善：撮影ボタンをメイン・大ボタンに配置）
             Text(
                 text = "📸 商品写真 (${existingFilePaths.size + newImageUris.size}枚)",
-                style = MaterialTheme.typography.titleMedium,
+                style = FurimaTheme.textRoles.title,
                 fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -988,7 +986,6 @@ fun ItemEditScreen(
                             val manager = PhotoStorageManager(context)
                             val pair = manager.createTempCameraPhotoUri(title.ifBlank { "Unassigned" })
                             if (pair != null) {
-                                cameraPhotoUri = pair.first
                                 tempCameraPath = pair.second
                                 cameraLauncher.launch(pair.first)
                             } else {
@@ -1185,7 +1182,7 @@ fun ItemEditScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(48.dp)
-                                        .clickable { togglePhotoSelection(photoKey) }
+                                        .toggleable(value = isPhotoSelected, role = Role.Checkbox) { togglePhotoSelection(photoKey) }
                                         .align(Alignment.TopEnd),
                                     contentAlignment = Alignment.TopEnd
                                 ) {
@@ -1196,7 +1193,7 @@ fun ItemEditScreen(
                                     ) {
                                         Checkbox(
                                             checked = isPhotoSelected,
-                                            onCheckedChange = { togglePhotoSelection(photoKey) },
+                                            onCheckedChange = null,
                                             modifier = Modifier.fillMaxSize()
                                         )
                                     }
@@ -1289,7 +1286,7 @@ fun ItemEditScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(48.dp)
-                                        .clickable { togglePhotoSelection(photoKey) }
+                                        .toggleable(value = isPhotoSelected, role = Role.Checkbox) { togglePhotoSelection(photoKey) }
                                         .align(Alignment.TopEnd),
                                     contentAlignment = Alignment.TopEnd
                                 ) {
@@ -1300,7 +1297,7 @@ fun ItemEditScreen(
                                     ) {
                                         Checkbox(
                                             checked = isPhotoSelected,
-                                            onCheckedChange = { togglePhotoSelection(photoKey) },
+                                            onCheckedChange = null,
                                             modifier = Modifier.fillMaxSize()
                                         )
                                     }
@@ -1347,7 +1344,7 @@ fun ItemEditScreen(
             // ② 商品基本情報
             Text(
                 text = "📝 商品基本情報",
-                style = MaterialTheme.typography.titleMedium,
+                style = FurimaTheme.textRoles.title,
                 fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -1490,7 +1487,7 @@ fun ItemEditScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text("個別費用設定 (カスタマイズ)", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
                             Text(
                                 if (useCustomSettings) "個別設定を適用中" else "デフォルト設定 (手数料${defaultSettings.defaultFeeRatePercent}% / 送料${defaultSettings.defaultShippingCost}円 / 経費${defaultSettings.defaultExpenseCost}円)",
@@ -1498,6 +1495,7 @@ fun ItemEditScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        Spacer(modifier = Modifier.width(8.dp))
                         Switch(
                             checked = useCustomSettings,
                             onCheckedChange = { useCustomSettings = it },

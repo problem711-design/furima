@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ElectricBolt
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.MonetizationOn
@@ -36,8 +35,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -50,8 +47,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.myapplication.data.local.ItemEntity
 import com.example.myapplication.ui.theme.FurimaTheme
 import com.example.myapplication.data.local.isSoldFamilyStatus
 import com.example.myapplication.data.local.ItemWithPhotos
@@ -283,7 +280,7 @@ fun SalesAnalysisScreen(
                     FilterChip(
                         selected = (timeRange == range),
                         onClick = { viewModel.setTimeRange(range) },
-                        label = { Text(range.label, fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.bodySmall) },
+                        label = { Text(range.label, fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -361,9 +358,9 @@ fun SalesAnalysisScreen(
 
                     // 経費・手数料内訳の詳細
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("手数料合計: ${formatter.format(totalFees)}", style = FurimaTheme.textRoles.caption, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
-                        Text("送料合計: ${formatter.format(totalShipping)}", style = FurimaTheme.textRoles.caption, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
-                        Text("資材費合計: ${formatter.format(totalExpenses)}", style = FurimaTheme.textRoles.caption, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                        Text("手数料合計: ${formatter.format(totalFees)}", style = FurimaTheme.textRoles.metric, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                        Text("送料合計: ${formatter.format(totalShipping)}", style = FurimaTheme.textRoles.metric, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                        Text("資材費合計: ${formatter.format(totalExpenses)}", style = FurimaTheme.textRoles.metric, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
                     }
                 }
             }
@@ -391,7 +388,7 @@ fun SalesAnalysisScreen(
                 if (bundleItemCount > 0) {
                     InsightItemCard(
                         icon = Icons.Default.Star,
-                        iconTint = Color(0xFF7C3AED),
+                        iconTint = MaterialTheme.colorScheme.primary,
                         title = "まとめ買い効果分析",
                         headline = "まとめ取引 ${bundleItemCount}件 (送料節約: 推定${formatter.format(totalEstimatedShippingSaved)})",
                         description = "まとめ値引き総額: ${formatter.format(totalBundleDiscount)} / 配送をおまとめしたことで推定${formatter.format(totalEstimatedShippingSaved)}の送料が節約されました"
@@ -404,7 +401,7 @@ fun SalesAnalysisScreen(
                     val countShare = if (soldItems.isNotEmpty()) (mostPopularTier.count * 100) / soldItems.size else 0
                     InsightItemCard(
                         icon = Icons.Default.LocalFireDepartment,
-                        iconTint = Color(0xFFE65100),
+                        iconTint = FurimaTheme.semanticColors.statusShipping,
                         title = "一番人気（販売点数 No.1）",
                         headline = "【${mostPopularTier.label}】",
                         description = "全体の ${countShare}%（${mostPopularTier.count}点）がこの価格帯で売れています"
@@ -417,7 +414,7 @@ fun SalesAnalysisScreen(
                     val salesShare = if (totalSales > 0) ((highestRevenueTier.totalSales.toDouble() / totalSales) * 100).toInt() else 0
                     InsightItemCard(
                         icon = Icons.Default.MonetizationOn,
-                        iconTint = Color(0xFF2E7D32),
+                        iconTint = FurimaTheme.semanticColors.profit,
                         title = "売上貢献度 No.1（総売上トップ）",
                         headline = "【${highestRevenueTier.label}】",
                         description = "売上 ${formatter.format(highestRevenueTier.totalSales)}（全体の ${salesShare}%）を稼ぎ出しています"
@@ -428,7 +425,7 @@ fun SalesAnalysisScreen(
                 // ハイライト項目3: 平均売却日数
                 InsightItemCard(
                     icon = Icons.Default.Schedule,
-                    iconTint = Color(0xFF1565C0),
+                    iconTint = FurimaTheme.semanticColors.accentInfo,
                     title = "売却リードタイム（出品から成約まで）",
                     headline = String.format(Locale.JAPAN, "平均 %.1f 日", overallAvgLeadDays),
                     description = "24時間以内の即売れ: ${speedUnder1Day}件 (${if (soldItems.isNotEmpty()) (speedUnder1Day * 100) / soldItems.size else 0}%) / 3日以内: ${speed1to3Days}件"
@@ -482,15 +479,15 @@ fun SalesAnalysisScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("売上: ${formatter.format(tier.totalSales)}", style = FurimaTheme.textRoles.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("売上: ${formatter.format(tier.totalSales)}", style = FurimaTheme.textRoles.metric, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(
                                     "利益: ${formatter.format(tier.totalProfit)} (利益率 ${tier.profitMargin}%)",
-                                    style = FurimaTheme.textRoles.caption,
+                                    style = FurimaTheme.textRoles.metric,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     "平均: ${if (tier.count > 0) String.format(Locale.JAPAN, "%.1f日", tier.avgLeadTimeDays) else "-"}",
-                                    style = FurimaTheme.textRoles.caption,
+                                    style = FurimaTheme.textRoles.metric,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -593,9 +590,9 @@ fun SpeedRow(label: String, count: Int, total: Int) {
     ) {
         Text(text = label, style = FurimaTheme.textRoles.bodySmall, fontWeight = FontWeight.Medium)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text = "${count}件", style = FurimaTheme.textRoles.bodySmall, fontWeight = FontWeight.Bold)
+            Text(text = "${count}件", style = FurimaTheme.textRoles.metric, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.width(6.dp))
-            Text(text = "(${percent}%)", style = FurimaTheme.textRoles.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(text = "(${percent}%)", style = FurimaTheme.textRoles.metric, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

@@ -87,7 +87,6 @@ class A4ListUiTest {
                             defaultExpense = 55,
                             isSelectionMode = false,
                             isSelected = false,
-                            onSelectToggle = {},
                             onClick = { clicks++ },
                             onLongClick = {}
                         )
@@ -119,7 +118,6 @@ class A4ListUiTest {
                             defaultExpense = 55,
                             isSelectionMode = false,
                             isSelected = false,
-                            onSelectToggle = {},
                             onClick = { clicks++ },
                             onLongClick = {}
                         )
@@ -161,7 +159,6 @@ class A4ListUiTest {
                                 defaultExpense = 55,
                                 isSelectionMode = false,
                                 isSelected = false,
-                                onSelectToggle = {},
                                 onClick = {},
                                 onLongClick = {}
                             )

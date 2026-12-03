@@ -3,6 +3,7 @@ package com.example.myapplication.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,7 +32,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,6 +52,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.myapplication.data.local.ItemWithPhotos
@@ -76,20 +77,20 @@ fun ItemQuickActionDialog(
     val haptic = LocalHapticFeedback.current
     val item = itemWithPhotos.item
     val firstPhoto = itemWithPhotos.photos.firstOrNull()
-    val formatter = NumberFormat.getCurrencyInstance(Locale.JAPAN)
+    val formatter = remember { NumberFormat.getCurrencyInstance(Locale.JAPAN) }
     val isSold = item.status == "SOLD"
     val isSoldFam = isSoldFamilyStatus(item.status)
     val isDraft = item.status == "DRAFT"
     val isBundle = item.mergedChildCount > 0 || item.bundleLevel > 0
 
     val statusBadgeColor = when (item.status) {
-        "SOLD" -> Color(0xFFC62828)
-        "MERGED" -> Color(0xFF6A1B9A)
-        "DRAFT" -> Color(0xFF64748B)
-        "DRAFT_DONE" -> Color(0xFF0D9488)
-        "SHIPPING" -> Color(0xFFD97706)
-        "LISTED" -> Color(0xFF059669)
-        else -> Color(0xFF334155)
+        "SOLD" -> FurimaTheme.semanticColors.statusSold
+        "MERGED" -> FurimaTheme.semanticColors.statusMerged
+        "DRAFT" -> FurimaTheme.semanticColors.statusDraft
+        "DRAFT_DONE" -> FurimaTheme.semanticColors.statusDraftDone
+        "SHIPPING" -> FurimaTheme.semanticColors.statusShipping
+        "LISTED" -> FurimaTheme.semanticColors.statusListed
+        else -> FurimaTheme.semanticColors.statusOther
     }
     val statusBadgeLabel = when (item.status) {
         "SOLD" -> "売却済"
@@ -105,8 +106,8 @@ fun ItemQuickActionDialog(
         AlertDialog(
             onDismissRequest = { if (!isSubmitting) showDeleteConfirm = false },
             icon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("ゴミ箱へ移動しますか？") },
-            text = { Text("「${item.title}」をゴミ箱へ移動します（30日間保管され、いつでも元に戻せます）。") },
+            title = { Text("ゴミ箱へ移動しますか？", style = FurimaTheme.textRoles.title) },
+            text = { Text("「${item.title}」をゴミ箱へ移動します（30日間保管され、いつでも元に戻せます）。", style = FurimaTheme.textRoles.body) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -139,8 +140,8 @@ fun ItemQuickActionDialog(
         AlertDialog(
             onDismissRequest = { if (!isSubmitting) showUnmergeConfirm = false },
             icon = { Icon(Icons.Default.CallSplit, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            title = { Text("まとめ買い出品を解除（バラす）") },
-            text = { Text("このまとめ出品を解除し、内包されている元の商品（${item.mergedChildCount}点）をすべて個別の『出品中』出品に戻しますか？") },
+            title = { Text("まとめ買い出品を解除（バラす）", style = FurimaTheme.textRoles.title) },
+            text = { Text("このまとめ出品を解除し、内包されている元の商品（${item.mergedChildCount}点）をすべて個別の『出品中』出品に戻しますか？", style = FurimaTheme.textRoles.body) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -206,7 +207,8 @@ fun ItemQuickActionDialog(
                         text = item.title.ifBlank { "無題の商品" },
                         fontWeight = FontWeight.Bold,
                         style = FurimaTheme.textRoles.body,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -237,7 +239,9 @@ fun ItemQuickActionDialog(
         },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 HorizontalDivider()
@@ -264,7 +268,7 @@ fun ItemQuickActionDialog(
                     }
                     val toggleTint = when {
                         isSold -> MaterialTheme.colorScheme.primary
-                        else -> Color(0xFF2E7D32)
+                        else -> FurimaTheme.semanticColors.profit
                     }
 
                     QuickActionButton(

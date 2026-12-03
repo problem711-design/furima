@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -63,6 +64,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -217,7 +219,7 @@ fun ItemDetailScreen(
     if (showDeleteDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
-            title = { Text("ゴミ箱へ移動") },
+            title = { Text("ゴミ箱へ移動", style = FurimaTheme.textRoles.title) },
             text = { Text("「${currentItem.title}」をゴミ箱へ移動しますか？（ゴミ箱内で30日間保管され、いつでも元に戻せます）") },
             confirmButton = {
                 Button(
@@ -269,7 +271,7 @@ fun ItemDetailScreen(
     if (showGallerySelectDialog) {
         AlertDialog(
             onDismissRequest = { showGallerySelectDialog = false },
-            title = { Text("ギャラリーに保存する写真を選択") },
+            title = { Text("ギャラリーに保存する写真を選択", style = FurimaTheme.textRoles.title) },
             text = {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -402,7 +404,7 @@ fun ItemDetailScreen(
     if (showPcOriginalConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showPcOriginalConfirmDialog = false },
-            title = { Text("PCから高画質原本を取得しますか？") },
+            title = { Text("PCから高画質原本を取得しますか？", style = FurimaTheme.textRoles.title) },
             text = {
                 Text(
                     "PCサーバーに接続中です。選択した写真について、PC側に保存されているオリジナル高画質画像を取得してギャラリーへ保存しますか？\n（取得した画像はアプリ内ストレージを消費せず直接ギャラリーに書き出されます）"
@@ -458,7 +460,7 @@ fun ItemDetailScreen(
                         onClick = { showDeleteDialog = true },
                         modifier = Modifier.testTag("delete_item_button")
                     ) {
-                        Icon(imageVector = Icons.Default.Delete, contentDescription = "削除", tint = Color.Red)
+                        Icon(imageVector = Icons.Default.Delete, contentDescription = "削除", tint = MaterialTheme.colorScheme.error)
                     }
                 }
             )
@@ -503,8 +505,8 @@ fun ItemDetailScreen(
                             label = { Text("PC送信済") },
                             icon = { Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp)) },
                             colors = SuggestionChipDefaults.suggestionChipColors(
-                                containerColor = Color(0xFFE8F5E9),
-                                labelColor = Color(0xFF2E7D32)
+                                containerColor = FurimaTheme.semanticColors.badgeSuccessBg,
+                                labelColor = FurimaTheme.semanticColors.badgeSuccessFg
                             )
                         )
                     }
@@ -529,7 +531,7 @@ fun ItemDetailScreen(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .heightIn(min = 48.dp)
                     .testTag("share_photos_button")
             ) {
                 Icon(imageVector = Icons.Default.FolderZip, contentDescription = null)
@@ -556,7 +558,7 @@ fun ItemDetailScreen(
                     },
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("export_to_gallery_button")
                 ) {
                     Icon(imageVector = Icons.Default.PhotoLibrary, contentDescription = null)
@@ -574,7 +576,7 @@ fun ItemDetailScreen(
                     },
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("copy_listing_text_button")
                 ) {
                     Icon(imageVector = Icons.Default.ContentCopy, contentDescription = null)
@@ -706,13 +708,13 @@ fun ItemDetailScreen(
 
             Text(
                 text = "🖼 写真リスト (${photos.size}枚)",
-                style = MaterialTheme.typography.titleMedium,
+                style = FurimaTheme.textRoles.title,
                 fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.height(8.dp))
 
             if (photos.isEmpty()) {
-                Text("写真がありません", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("写真がありません", color = MaterialTheme.colorScheme.onSurfaceVariant, style = FurimaTheme.textRoles.body)
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(3),
@@ -780,8 +782,8 @@ fun ItemDetailScreen(
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.BottomStart)
-                                            .size(width = 56.dp, height = 32.dp)
-                                            .clickable { claudeCancelTarget = claudeSourceJob to photo.md5Hash }
+                                            .size(width = 56.dp, height = 48.dp)
+                                            .clickable(role = Role.Button, onClickLabel = "加工を取り消す") { claudeCancelTarget = claudeSourceJob to photo.md5Hash }
                                     )
                                 }
                             }

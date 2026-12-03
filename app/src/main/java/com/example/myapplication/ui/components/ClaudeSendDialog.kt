@@ -1,6 +1,8 @@
 package com.example.myapplication.ui.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +23,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -34,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -125,7 +129,7 @@ fun ClaudeSendDialog(
     if (showRegisterConfirm) {
         AlertDialog(
             onDismissRequest = { showRegisterConfirm = false },
-            title = { Text("テンプレートに登録しますか？") },
+            title = { Text("テンプレートに登録しますか？", style = FurimaTheme.textRoles.title) },
             text = { Text("このプロンプトをテンプレートに登録すると、次回から一覧で選べるようになります。登録しなくても送信はできます。", style = FurimaTheme.textRoles.body) },
             confirmButton = {
                 TextButton(onClick = {
@@ -157,7 +161,7 @@ fun ClaudeSendDialog(
     if (showRegisterName) {
         AlertDialog(
             onDismissRequest = { showRegisterName = false },
-            title = { Text("テンプレートのタイトル") },
+            title = { Text("テンプレートのタイトル", style = FurimaTheme.textRoles.title) },
             text = {
                 Column {
                     OutlinedTextField(
@@ -210,7 +214,7 @@ fun ClaudeSendDialog(
                 showReferencePicker = false
                 if (selectedReference == null) attachReference = false
             },
-            title = { Text("参考画像を選ぶ") },
+            title = { Text("参考画像を選ぶ", style = FurimaTheme.textRoles.title) },
             text = {
                 when {
                     pickerLoading -> {
@@ -328,7 +332,7 @@ fun ClaudeSendDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Museに送る") },
+        title = { Text("Museに送る", style = FurimaTheme.textRoles.title) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text(
@@ -410,6 +414,7 @@ fun ClaudeSendDialog(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
                                 .clickable {
                                     expandedBodyId = if (expandedBodyId == tpl.id) null else tpl.id
                                 }
@@ -439,12 +444,12 @@ fun ClaudeSendDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { queue = value }
+                            .selectable(selected = queue == value, role = Role.RadioButton) { queue = value }
                             .padding(vertical = 2.dp)
                     ) {
                         RadioButton(
                             selected = queue == value,
-                            onClick = { queue = value }
+                            onClick = null
                         )
                         Column {
                             Text(label, style = FurimaTheme.textRoles.body, fontWeight = FontWeight.Bold)
@@ -459,12 +464,12 @@ fun ClaudeSendDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { stampNumber = !stampNumber }
+                        .toggleable(value = stampNumber, role = Role.Checkbox) { stampNumber = it }
                         .padding(vertical = 2.dp)
                 ) {
                     Checkbox(
                         checked = stampNumber,
-                        onCheckedChange = { stampNumber = it }
+                        onCheckedChange = null
                     )
                     Text("番号を振る", style = FurimaTheme.textRoles.body, fontWeight = FontWeight.Bold)
                 }
@@ -484,9 +489,9 @@ fun ClaudeSendDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
-                                attachReference = !attachReference
-                                if (attachReference) {
+                            .toggleable(value = attachReference, role = Role.Checkbox) { checked ->
+                                attachReference = checked
+                                if (checked) {
                                     showReferencePicker = true
                                 } else {
                                     selectedReference = null
@@ -496,14 +501,7 @@ fun ClaudeSendDialog(
                     ) {
                         Checkbox(
                             checked = attachReference,
-                            onCheckedChange = { checked ->
-                                attachReference = checked
-                                if (checked) {
-                                    showReferencePicker = true
-                                } else {
-                                    selectedReference = null
-                                }
-                            }
+                            onCheckedChange = null
                         )
                         Text("参考画像を添付する", style = FurimaTheme.textRoles.body, fontWeight = FontWeight.Bold)
                     }

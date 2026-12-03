@@ -58,7 +58,6 @@ class A2SemanticsUiTest {
                         defaultExpense = 55,
                         isSelectionMode = true,
                         isSelected = true,
-                        onSelectToggle = {},
                         onClick = {}
                     )
                     CompactItemCard(
@@ -68,7 +67,6 @@ class A2SemanticsUiTest {
                         defaultExpense = 55,
                         isSelectionMode = true,
                         isSelected = false,
-                        onSelectToggle = {},
                         onClick = {}
                     )
                     CompactItemCard(
@@ -78,7 +76,6 @@ class A2SemanticsUiTest {
                         defaultExpense = 55,
                         isSelectionMode = false,
                         isSelected = false,
-                        onSelectToggle = {},
                         onClick = {}
                     )
                 }

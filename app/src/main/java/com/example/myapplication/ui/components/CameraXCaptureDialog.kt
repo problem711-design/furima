@@ -6,19 +6,11 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.CompositionLocalProvider
 import android.hardware.camera2.CameraCharacteristics
-import android.hardware.camera2.CameraMetadata
-import android.hardware.camera2.CaptureRequest
 import android.util.Range
 import android.view.Surface
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.annotation.OptIn
-import androidx.camera.camera2.interop.Camera2CameraControl
-import androidx.camera.camera2.interop.Camera2CameraInfo
-import androidx.camera.camera2.interop.CaptureRequestOptions
-import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
-import androidx.camera.core.CameraInfo
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageCapture
@@ -35,7 +27,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,12 +37,12 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -71,11 +62,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -107,6 +97,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
@@ -248,8 +239,8 @@ private fun CameraXCaptureDialogContent(
     if (showCloseConfirm) {
         AlertDialog(
             onDismissRequest = { showCloseConfirm = false },
-            title = { Text("撮影済み写真 (${capturedPaths.size}枚) の扱い") },
-            text = { Text("撮影した写真を商品へ追加して閉じますか？それとも破棄しますか？") },
+            title = { Text("撮影済み写真 (${capturedPaths.size}枚) の扱い", style = FurimaTheme.textRoles.title) },
+            text = { Text("撮影した写真を商品へ追加して閉じますか？それとも破棄しますか？", style = FurimaTheme.textRoles.body) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -786,6 +777,7 @@ private fun CameraXCaptureDialogContent(
                         color = if (isHighResMode) Color(0xFF0284C7) else Color.White.copy(alpha = 0.18f),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(14.dp))
                             .clickable {
                                 val next = !isHighResMode
@@ -914,7 +906,7 @@ private fun CameraXCaptureDialogContent(
                             ),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(32.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("camerax_ev_slider")
                         )
                         Text(
@@ -924,7 +916,8 @@ private fun CameraXCaptureDialogContent(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
                                 .widthIn(min = 58.dp)
-                                .clickable {
+                                .minimumInteractiveComponentSize()
+                                .clickable(role = Role.Button, onClickLabel = "露出補正をリセット") {
                                     evIndex = 0
                                     activeCamera?.cameraControl?.setExposureCompensationIndex(0)
                                 }
@@ -1128,12 +1121,13 @@ private fun CameraXCaptureDialogContent(
                             },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
-                                disabledContainerColor = Color.White.copy(alpha = 0.16f)
+                                disabledContainerColor = Color.White.copy(alpha = 0.16f),
+                                disabledContentColor = Color.White
                             ),
                             shape = RoundedCornerShape(24.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             modifier = Modifier
-                                .height(48.dp)
+                                .heightIn(min = 48.dp)
                                 .semantics(mergeDescendants = true) {}
                                 .testTag("camerax_done_button")
                         ) {
@@ -1147,7 +1141,8 @@ private fun CameraXCaptureDialogContent(
                                 text = if (capturedPaths.isEmpty()) "完了" else "完了(${capturedPaths.size})",
                                 style = FurimaTheme.textRoles.body,
                                 fontWeight = FontWeight.Bold,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }

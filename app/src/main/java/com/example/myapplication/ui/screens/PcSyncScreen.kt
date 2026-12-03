@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Wifi
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
@@ -75,6 +74,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.myapplication.data.server.SyncPhase
@@ -104,7 +104,7 @@ fun PcSyncScreen(
         AlertDialog(
             onDismissRequest = { showLogsDialog = false },
             icon = { Icon(Icons.Default.Dns, contentDescription = null) },
-            title = { Text("Webサーバー アクセスログ") },
+            title = { Text("Webサーバー アクセスログ", style = FurimaTheme.textRoles.title) },
             text = {
                 Column(
                     modifier = Modifier
@@ -231,7 +231,7 @@ fun PcSyncScreen(
                                         modifier = Modifier
                                             .size(8.dp)
                                             .background(
-                                                if (isServerRunning) Color(0xFF10B981) else Color(0xFF94A3B8),
+                                                if (isServerRunning) FurimaTheme.semanticColors.syncConnected else FurimaTheme.semanticColors.syncDisconnected,
                                                 CircleShape
                                             )
                                     )
@@ -240,7 +240,7 @@ fun PcSyncScreen(
                                         text = if (isServerRunning) "Webサーバー稼働中" else "サーバー停止中",
                                         style = FurimaTheme.textRoles.bodySmall,
                                         fontWeight = FontWeight.Medium,
-                                        color = if (isServerRunning) Color(0xFF047857) else MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = if (isServerRunning) FurimaTheme.semanticColors.syncText else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -294,7 +294,6 @@ fun PcSyncScreen(
                                     Row {
                                         IconButton(
                                             onClick = { viewModel.refreshServerIp() },
-                                            modifier = Modifier.size(32.dp)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.Refresh,
@@ -309,7 +308,6 @@ fun PcSyncScreen(
                                                     clipboard.setPrimaryClip(ClipData.newPlainText("PC Sync URL", serverUrl))
                                                     Toast.makeText(context, "URLをコピーしました", Toast.LENGTH_SHORT).show()
                                                 },
-                                                modifier = Modifier.size(32.dp)
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Default.ContentCopy,
@@ -348,7 +346,7 @@ fun PcSyncScreen(
                             Spacer(modifier = Modifier.height(8.dp))
                             TextButton(
                                 onClick = { showLogsDialog = true },
-                                contentPadding = PaddingValues(0.dp)
+                                modifier = Modifier.minimumInteractiveComponentSize()
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Dns,
@@ -490,7 +488,7 @@ fun PcSyncScreen(
                                 modifier = Modifier
                                     .size(8.dp)
                                     .background(
-                                        if (isPcConnected) Color(0xFF10B981) else Color(0xFF94A3B8),
+                                        if (isPcConnected) FurimaTheme.semanticColors.syncConnected else FurimaTheme.semanticColors.syncDisconnected,
                                         CircleShape
                                     )
                             )
@@ -499,7 +497,7 @@ fun PcSyncScreen(
                                 text = if (isPcConnected) "接続中" else "未接続",
                                 style = FurimaTheme.textRoles.caption,
                                 fontWeight = FontWeight.Medium,
-                                color = if (isPcConnected) Color(0xFF047857) else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (isPcConnected) FurimaTheme.semanticColors.syncText else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -577,8 +575,8 @@ fun PcSyncScreen(
                         Spacer(modifier = Modifier.height(10.dp))
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFFF0F9FF)),
-                            border = CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(Color(0xFF0284C7)))
+                            colors = CardDefaults.cardColors(containerColor = FurimaTheme.semanticColors.badgeSkyBg),
+                            border = CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(FurimaTheme.semanticColors.accentInfo))
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
                                 Row(
@@ -590,7 +588,7 @@ fun PcSyncScreen(
                                         text = "送信済み写真一覧 (${missingOriginalItems.size}件)",
                                         fontWeight = FontWeight.Bold,
                                         style = FurimaTheme.textRoles.body,
-                                        color = Color(0xFF0369A1)
+                                        color = FurimaTheme.semanticColors.badgeSkyFg
                                     )
                                     IconButton(
                                         onClick = {
@@ -599,12 +597,11 @@ fun PcSyncScreen(
                                             clipboard.setPrimaryClip(ClipData.newPlainText("Synced Photos", exportText))
                                             Toast.makeText(context, "送信済み一覧をコピーしました", Toast.LENGTH_SHORT).show()
                                         },
-                                        modifier = Modifier.size(28.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.ContentCopy,
                                             contentDescription = "コピー",
-                                            tint = Color(0xFF0284C7),
+                                            tint = FurimaTheme.semanticColors.accentInfo,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -624,7 +621,7 @@ fun PcSyncScreen(
                                             text = "• ${itemWithPhotos.item.title} (ID: ${itemWithPhotos.item.id})",
                                             style = FurimaTheme.textRoles.caption,
                                             fontFamily = FontFamily.Monospace,
-                                            color = Color(0xFF075985)
+                                            color = FurimaTheme.semanticColors.badgeSkyFg
                                         )
                                     }
                                 }
@@ -751,7 +748,6 @@ fun PcSyncScreen(
                         androidx.compose.material3.Button(
                             onClick = { startSync() },
                             enabled = !isSyncBusy,
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4F46E5)),
                             modifier = Modifier
                                 .weight(1.4f)
                                 .minimumInteractiveComponentSize()
@@ -762,7 +758,8 @@ fun PcSyncScreen(
                                 if (isSyncBusy) "同期中..." else "差分同期＆容量解放",
                                 style = FurimaTheme.textRoles.body,
                                 fontWeight = FontWeight.Bold,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }

@@ -66,7 +66,7 @@ fun ClaudeApprovalDialog(
 
     AlertDialog(
         onDismissRequest = { /* 承認/待機戻しの明示操作が必要なため、自動では閉じない */ },
-        title = { Text("Muse実行の承認リクエスト") },
+        title = { Text("Muse実行の承認リクエスト", style = FurimaTheme.textRoles.title) },
         text = {
             Column {
                 Text(

@@ -64,8 +64,8 @@ internal fun HeaderSyncStatusBadge(
     when (syncProgress.phase) {
         SyncPhase.SYNCING_ITEMS -> {
             labelText = "同期 ${syncProgress.progressPercent}%"
-            bgColor = Color(0xFFE0E7FF)
-            fgColor = Color(0xFF3730A3)
+            bgColor = FurimaTheme.semanticColors.badgeInfoBg
+            fgColor = FurimaTheme.semanticColors.badgeInfoFg
         }
         SyncPhase.UPLOADING_PHOTOS -> {
             labelText = if (syncProgress.totalPhotoCount > 0) {
@@ -73,23 +73,23 @@ internal fun HeaderSyncStatusBadge(
             } else {
                 "送信 ${syncProgress.progressPercent}%"
             }
-            bgColor = Color(0xFFE0E7FF)
-            fgColor = Color(0xFF3730A3)
+            bgColor = FurimaTheme.semanticColors.badgeInfoBg
+            fgColor = FurimaTheme.semanticColors.badgeInfoFg
         }
         SyncPhase.FETCHING_ITEMS -> {
             labelText = "取得 ${syncProgress.progressPercent}%"
-            bgColor = Color(0xFFE0F2FE)
-            fgColor = Color(0xFF075985)
+            bgColor = FurimaTheme.semanticColors.badgeSkyBg
+            fgColor = FurimaTheme.semanticColors.badgeSkyFg
         }
         SyncPhase.ERROR -> {
             labelText = "同期失敗 ⚠"
-            bgColor = Color(0xFFFEE2E2)
-            fgColor = Color(0xFFB91C1C)
+            bgColor = FurimaTheme.semanticColors.badgeErrorBg
+            fgColor = FurimaTheme.semanticColors.badgeErrorFg
         }
         SyncPhase.SUCCESS -> {
             labelText = "同期済 ✓"
-            bgColor = Color(0xFFD1FAE5)
-            fgColor = Color(0xFF065F46)
+            bgColor = FurimaTheme.semanticColors.badgeSuccessBg
+            fgColor = FurimaTheme.semanticColors.badgeSuccessFg
         }
         SyncPhase.IDLE -> {
             when {
@@ -100,13 +100,13 @@ internal fun HeaderSyncStatusBadge(
                 }
                 unsyncedItemsCount > 0 -> {
                     labelText = "未同期 ${unsyncedItemsCount}件"
-                    bgColor = Color(0xFFFEF3C7)
-                    fgColor = Color(0xFF92400E)
+                    bgColor = FurimaTheme.semanticColors.badgeWarningBg
+                    fgColor = FurimaTheme.semanticColors.badgeWarningFg
                 }
                 else -> {
                     labelText = "同期済"
-                    bgColor = Color(0xFFD1FAE5)
-                    fgColor = Color(0xFF065F46)
+                    bgColor = FurimaTheme.semanticColors.badgeSuccessBg
+                    fgColor = FurimaTheme.semanticColors.badgeSuccessFg
                 }
             }
         }
@@ -222,7 +222,7 @@ internal fun SyncStatusDetailDialog(
                         text = "未送信のローカル写真を含む商品: ${unsyncedItemsCount}件",
                         style = FurimaTheme.textRoles.bodySmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFFB45309)
+                        color = FurimaTheme.semanticColors.badgeWarningFg
                     )
                 }
 
@@ -274,7 +274,7 @@ internal fun SyncStatusDetailDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    onDismiss()
+                    // Batch A3 の仕様: 結果はこのダイアログ内に表示するため、押しても閉じない
                     onRetrySync()
                 },
                 enabled = serverUrl.isNotBlank() && !isActiveSync,

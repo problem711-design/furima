@@ -28,7 +28,7 @@ fun ClaudeJobCancelDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("ジョブの取り消し", fontWeight = FontWeight.Bold) },
+        title = { Text("ジョブの取り消し", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.title) },
         text = {
             Column {
                 Text("テンプレート「${job.templateName.ifBlank { "(名称なし)" }}」", style = FurimaTheme.textRoles.body)
@@ -44,7 +44,7 @@ fun ClaudeJobCancelDialog(
         confirmButton = {
             Button(
                 onClick = onConfirm,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE11D48))
+                colors = ButtonDefaults.buttonColors(containerColor = FurimaTheme.semanticColors.claudeError)
             ) {
                 Text("ジョブを取り消す")
             }

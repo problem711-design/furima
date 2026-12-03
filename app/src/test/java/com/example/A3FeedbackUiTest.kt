@@ -34,6 +34,7 @@ class A3FeedbackUiTest {
     @Test
     fun `sync detail dialog shows retry result inside the dialog and retry button invokes callback`() {
         var retryCalls = 0
+        var dismissCalls = 0
         composeTestRule.setContent {
             MaterialTheme {
                 SyncStatusDetailDialog(
@@ -45,7 +46,7 @@ class A3FeedbackUiTest {
                     retryMessage = "同期失敗: 通信エラー",
                     retryIsError = true,
                     onRetrySync = { retryCalls++ },
-                    onDismiss = {}
+                    onDismiss = { dismissCalls++ }
                 )
             }
         }
@@ -53,6 +54,8 @@ class A3FeedbackUiTest {
         composeTestRule.onNodeWithText("同期失敗: 通信エラー").assertIsDisplayed()
         composeTestRule.onNodeWithTag("sync_status_retry_button").performClick()
         assertEquals(1, retryCalls)
+        // 再同期ボタンは結果表示のためダイアログを閉じない（最終再レビュー高指摘の回帰防止）
+        assertEquals(0, dismissCalls)
     }
 
     @Test

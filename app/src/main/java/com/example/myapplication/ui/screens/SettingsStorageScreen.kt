@@ -41,6 +41,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -54,9 +55,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -215,7 +213,7 @@ fun SettingsStorageScreen(
 
         AlertDialog(
             onDismissRequest = { showAddPresetDialog = false },
-            title = { Text("新しい費用プリセットを追加") },
+            title = { Text("新しい費用プリセットを追加", style = FurimaTheme.textRoles.title) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
@@ -301,7 +299,7 @@ fun SettingsStorageScreen(
 
         AlertDialog(
             onDismissRequest = { presetToEdit = null },
-            title = { Text("プリセットを編集") },
+            title = { Text("プリセットを編集", style = FurimaTheme.textRoles.title) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
@@ -379,9 +377,9 @@ fun SettingsStorageScreen(
     presetToDelete?.let { preset ->
         AlertDialog(
             onDismissRequest = { presetToDelete = null },
-            icon = { Icon(Icons.Default.Delete, contentDescription = null, tint = Color.Red) },
-            title = { Text("プリセットの削除") },
-            text = { Text("「${preset.name}」プリセットを削除しますか？（元に戻せません）") },
+            icon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("プリセットの削除", style = FurimaTheme.textRoles.title) },
+            text = { Text("「${preset.name}」プリセットを削除しますか？（元に戻せません）", style = FurimaTheme.textRoles.body) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -399,7 +397,8 @@ fun SettingsStorageScreen(
                         }
                         presetToDelete = null
                     },
-                    modifier = Modifier.testTag("confirm_delete_preset_button")
+                    modifier = Modifier.testTag("confirm_delete_preset_button"),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
                     Text("削除する")
                 }
@@ -518,10 +517,10 @@ fun SettingsStorageScreen(
                             .testTag("template_name_input")
                     )
 
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
                             text = "変数挿入：",
@@ -558,9 +557,9 @@ fun SettingsStorageScreen(
     templateToDelete?.let { (category, tpl) ->
         AlertDialog(
             onDismissRequest = { templateToDelete = null },
-            icon = { Icon(Icons.Default.Delete, contentDescription = null, tint = Color.Red) },
-            title = { Text("テンプレートの削除") },
-            text = { Text("「${tpl.name}」を削除しますか？（元に戻せません）") },
+            icon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("テンプレートの削除", style = FurimaTheme.textRoles.title) },
+            text = { Text("「${tpl.name}」を削除しますか？（元に戻せません）", style = FurimaTheme.textRoles.body) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -579,7 +578,8 @@ fun SettingsStorageScreen(
                         )
                         Toast.makeText(context, "テンプレートを削除しました", Toast.LENGTH_SHORT).show()
                     },
-                    modifier = Modifier.testTag("confirm_delete_template_button")
+                    modifier = Modifier.testTag("confirm_delete_template_button"),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
                     Text("削除する")
                 }

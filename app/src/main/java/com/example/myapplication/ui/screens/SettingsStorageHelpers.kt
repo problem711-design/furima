@@ -100,7 +100,7 @@ internal fun SectionTemplateDropdown(
                 ) {
                     templates.forEach { tpl ->
                         DropdownMenuItem(
-                            text = { Text(tpl.name) },
+                            text = { Text(tpl.name, style = FurimaTheme.textRoles.bodySmall) },
                             onClick = {
                                 onSelectTemplate(tpl)
                                 expanded = false
