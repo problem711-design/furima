@@ -1,6 +1,6 @@
 # 開発進捗・引き継ぎログ (Progress & Handover Log)
 
-**現在バージョン: `v1.6 (Build 27)` (`versionName = "1.6"`, `versionCode = 1627`)**（2026-12-03 時点）
+**現在バージョン: `v1.6 (Build 28)` (`versionName = "1.6"`, `versionCode = 1628`)**（2026-12-03 時点）
 
 本ドキュメントは、第2世代アーキテクチャ（母艦PCマスターサーバー型 ＆ MD5ハッシュ差分同期構成）の現行構成、実装・レビュー規則、および主要マイルストーンを管理するための引き継ぎ台帳です。過去のフェーズ別詳細ログ・計画書・レビュー台帳は [`docs/archive/`](docs/archive/) に整理・保管しています。
 
@@ -50,7 +50,17 @@
 
 ## 3. 主要マイルストーン履歴（整理版）
 
-### `v1.6 (Build 27)` — 2026-12-03（最新）
+### `v1.6 (Build 28)` — 2026-12-03（最新）
+
+CI 失敗の是正その2（テスト側の import 誤り）:
+
+- Build 27 の CI #101: 本体コンパイルと APK ビルドは通過したが、`compileDebugUnitTestKotlin` で失敗。原因は Build 26 で拡充した `A4DialogUiTest.kt` の `import androidx.compose.ui.test.onNode` — このプロジェクトの ui-test 版では `onNode` はトップレベル関数ではなくルールのメンバー関数のため import できない（実際の呼び出しは全て `composeTestRule.onNode(...)` で import 不要）
+- 是正: 誤った import 1 行を削除したのみ。テスト内容の変更なし
+- 教訓: テストコードの import も「その版に実在するか」を他のテストファイルの使用実績で照合する（CI #91 の教訓の再発。import 行自体が未解決参照になり得る）
+- バージョン表記 4 か所を Build 28 / 1628 へ統一
+- **push 承認待ち**
+
+### `v1.6 (Build 27)` — 2026-12-03
 
 CI 失敗の是正（A5 の import 整理漏れ）:
 
@@ -58,7 +68,7 @@ CI 失敗の是正（A5 の import 整理漏れ）:
 - 是正: 欠けていた import 3 件を追加したのみ（`ClaudeJobCancelDialog.kt` に `MaterialTheme` と `Color`、`SalesAnalysisScreen.kt` に `Color`）。表示・動作の変更なし
 - 教訓: 色移行で import を消す前に、そのファイル内の残存使用（16 進カラー・型指定・`.copy` 等）を必ず grep で確認する。レビューでも検出されなかったため、移行バッチでは「import 削除＝使用ゼロの grep 証跡」を必須とする
 - バージョン表記 4 か所を Build 27 / 1627 へ統一
-- **push 承認待ち**
+- **push 済み（2026-12-03、陛下の承認により実施、コミット `84b04c5`）。本体は通過したが CI #101 はテスト側の import 誤りで失敗し、Build 28 で是正**
 
 ### `v1.6 (Build 26)` — 2026-12-03
 
