@@ -230,3 +230,15 @@ test('全モーダルが基盤 (backdrop / フォーカス管理 / ARIA / Escape
     assert.ok(regIdx >= 0 && viewerIdx >= 0 && regIdx < viewerIdx, 'Escape チェーンで登録確認モーダルが写真ビューアーより先に処理されていない');
     assert.ok(html.includes("replace(/&/g,"), 'jsStr に & のエスケープがない');
 });
+
+test('商品複製 (もう一度出品する): カードの複製ボタンと duplicate エンドポイント呼び出しがある', () => {
+    const html = readFileSync(htmlPath, 'utf8');
+    const csCore = readFileSync(path.join(repoRoot, 'tools', 'FurimaServerNative.Core.cs'), 'utf8');
+    const csItems = readFileSync(path.join(repoRoot, 'tools', 'FurimaServerNative.Items.cs'), 'utf8');
+    assert.ok(html.includes("onclick='duplicateItem(${item.id})'"), 'カードに複製ボタンがない');
+    assert.ok(html.includes("'/duplicate'"), 'duplicate エンドポイントへの fetch がない');
+    assert.ok(html.includes('async function duplicateItem(id)'), 'duplicateItem 関数がない');
+    assert.ok(csCore.includes('"/duplicate"') && csCore.includes('HandleDuplicateItem'), 'サーバーのルート登録がない');
+    assert.ok(csItems.includes('HandleDuplicateItem'), 'サーバーのハンドラがない');
+    assert.ok(csItems.includes('"DRAFT_DONE"'), '複製先ステータスが DRAFT_DONE でない');
+});

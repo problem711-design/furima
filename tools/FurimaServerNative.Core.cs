@@ -1000,6 +1000,10 @@ internal partial class FurimaServerNative
             {
                 HandleUnmergeItem(res, rawPath);
             }
+            else if (rawPath.StartsWith("/api/items/") && rawPath.EndsWith("/duplicate") && req.HttpMethod == "POST")
+            {
+                HandleDuplicateItem(res, rawPath);
+            }
             else if (rawPath.StartsWith("/api/items/") && rawPath.EndsWith("/trash") && req.HttpMethod == "POST")
             {
                 HandleTrashItem(res, rawPath);

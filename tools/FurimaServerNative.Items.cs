@@ -1438,6 +1438,161 @@ internal partial class FurimaServerNative
         }
     }
 
+    // 「もう一度出品する」: 既存商品を丸ごと複製して下書き済み (DRAFT_DONE) の新規商品を作る。
+    // 元商品 (売却データ含む) には一切触れない。写真は MD5 参照のまま引き継ぐ (実ファイルは共有)。
+    // まとめ商品・まとめの子・ゴミ箱内は複製不可。
+    private static void HandleDuplicateItem(HttpListenerResponse res, string path)
+    {
+        try
+        {
+            string idStr = path.Substring("/api/items/".Length);
+            idStr = idStr.Substring(0, idStr.Length - "/duplicate".Length).Trim();
+            int sourceId;
+            if (!int.TryParse(idStr, out sourceId))
+            {
+                res.StatusCode = 400;
+                SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "Invalid Item ID" } });
+                return;
+            }
+
+            long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            int newId = 0;
+            string newTitle = "";
+
+            lock (lockObj)
+            {
+                var source = itemsDb.Find(i => ParseIntSafe(i["id"]) == sourceId);
+                if (source == null)
+                {
+                    res.StatusCode = 404;
+                    SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "Item not found" } });
+                    return;
+                }
+                if (IsItemTrashed(source))
+                {
+                    res.StatusCode = 400;
+                    SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "ゴミ箱内の商品は複製できません" } });
+                    return;
+                }
+                int childCount = source.ContainsKey("mergedChildCount") ? ParseIntSafe(source["mergedChildCount"], 0) : 0;
+                int bundleLevel = source.ContainsKey("bundleLevel") ? ParseIntSafe(source["bundleLevel"], 0) : 0;
+                string srcStatus = source.ContainsKey("status") && source["status"] != null ? source["status"].ToString() : "";
+                bool hasParent = source.ContainsKey("mergedParentId") && source["mergedParentId"] != null;
+                if (childCount > 0 || bundleLevel > 0 || hasParent || srcStatus == "MERGED")
+                {
+                    res.StatusCode = 400;
+                    SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "まとめ商品は複製できません" } });
+                    return;
+                }
+
+                newId = 1;
+                foreach (var i in itemsDb)
+                {
+                    int id = ParseIntSafe(i["id"]);
+                    if (id >= newId) newId = id + 1;
+                }
+
+                string title = source.ContainsKey("title") && source["title"] != null ? source["title"].ToString() : "";
+                string description = source.ContainsKey("description") && source["description"] != null ? source["description"].ToString() : "";
+                int price = source.ContainsKey("price") ? ParseIntSafe(source["price"], 0) : 0;
+                int shippingCost = source.ContainsKey("shippingCost") ? ParseIntSafe(source["shippingCost"], 0) : 0;
+                int feeRatePercent = source.ContainsKey("feeRatePercent") ? ParseIntSafe(source["feeRatePercent"], 0) : 0;
+                int expenseCost = source.ContainsKey("expenseCost") ? ParseIntSafe(source["expenseCost"], 0) : 0;
+                bool useCustomSettings = source.ContainsKey("useCustomSettings") && ParseBoolSafe(source["useCustomSettings"], false);
+                int profit = Math.Max(0, price - shippingCost - (price * feeRatePercent / 100) - expenseCost);
+                newTitle = title;
+
+                var newPhotos = new List<Dictionary<string, object>>();
+                if (source.ContainsKey("photos") && source["photos"] != null)
+                {
+                    int order = 0;
+                    foreach (var pDict in SyncStore.NormalizePhotosList(source["photos"]))
+                    {
+                        if (pDict == null) continue;
+                        string md5 = pDict.ContainsKey("md5Hash") && pDict["md5Hash"] != null ? pDict["md5Hash"].ToString().Trim().ToLower() : "";
+                        if (string.IsNullOrEmpty(md5)) continue;
+                        newPhotos.Add(new Dictionary<string, object>
+                        {
+                            { "id", newId * 1000 + order },
+                            { "itemId", newId },
+                            { "md5Hash", md5 },
+                            { "photoUrl", "/api/photos/" + md5 },
+                            { "displayOrder", order }
+                        });
+                        order++;
+                    }
+                }
+
+                var newItem = new Dictionary<string, object>
+                {
+                    { "id", newId },
+                    { "syncUuid", Guid.NewGuid().ToString() },
+                    { "deletedAt", null },
+                    { "title", title },
+                    { "description", description },
+                    { "status", "DRAFT_DONE" },
+                    { "statusLabel", GetStatusLabel("DRAFT_DONE") },
+                    { "price", price },
+                    { "soldPrice", 0 },
+                    { "profit", profit },
+                    { "shippingCost", shippingCost },
+                    { "feeRatePercent", feeRatePercent },
+                    { "expenseCost", expenseCost },
+                    { "useCustomSettings", useCustomSettings },
+                    { "mergedChildCount", 0 },
+                    { "mergedChildTitles", "" },
+                    { "originalTotalBundlePrice", 0 },
+                    { "discountAmount", 0 },
+                    { "bundleLevel", 0 },
+                    { "createdAt", now },
+                    { "updatedAt", now },
+                    { "soldAt", null },
+                    { "isShared", true },
+                    { "isDeleted", false },
+                    { "syncedToPhone", false },
+                    { "photos", newPhotos }
+                };
+                itemsDb.Add(newItem);
+
+                try
+                {
+                    string safeTitle = title;
+                    foreach (char c in Path.GetInvalidFileNameChars()) safeTitle = safeTitle.Replace(c, '_');
+                    string newDir = Path.Combine(syncDir, newId + "_" + safeTitle);
+                    Directory.CreateDirectory(newDir);
+                    string txtPath = Path.Combine(newDir, "商品情報_説明文.txt");
+                    string txtContent = "【商品ID】 " + newId + "\r\n" +
+                        "【タイトル】 " + title + "\r\n" +
+                        "【販売価格】 ¥" + price.ToString("N0") + "\r\n" +
+                        "【純利益】 ¥" + profit.ToString("N0") + "\r\n\r\n" +
+                        "--- 商品説明 ---\r\n" + description;
+                    File.WriteAllText(txtPath, txtContent, Encoding.UTF8);
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine("複製商品txt作成例外: " + ex.Message);
+                }
+            }
+
+            BumpDataRevision();
+            SaveItemsDbToDisk();
+
+            SendJson(res, new Dictionary<string, object>
+            {
+                { "status", "ok" },
+                { "newItemId", newId },
+                { "dataRevision", GetDataRevision() },
+                { "message", "「" + newTitle + "」を複製しました（下書き済み）" }
+            });
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("HandleDuplicateItem エラー: " + ex.Message);
+            res.StatusCode = 500;
+            SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", ex.Message } });
+        }
+    }
+
     private static void HandleUnmergeItem(HttpListenerResponse res, string path)
     {
         try

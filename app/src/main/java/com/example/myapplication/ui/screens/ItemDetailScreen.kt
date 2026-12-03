@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -113,6 +114,7 @@ fun ItemDetailScreen(
         allItemsForDetail.firstOrNull { it.item.id == itemId } ?: fallbackItemWithPhotos
     }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var isDuplicating by remember(itemId) { mutableStateOf(false) }
     var showGallerySelectDialog by remember { mutableStateOf(false) }
     var showPcOriginalConfirmDialog by remember { mutableStateOf(false) }
     var selectedPhotoIdsForGallery by remember(itemId) { mutableStateOf<Set<Int>>(emptySet()) }
@@ -538,6 +540,38 @@ fun ItemDetailScreen(
                 Icon(imageVector = Icons.Default.FolderZip, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("他アプリでZIP共有 (LocalSend / QuickShare等)", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
+            }
+
+            // もう一度出品する (商品複製): まとめ商品・まとめの子・ゴミ箱内以外で表示。複製後は新しい商品の編集画面へ
+            if (currentItem.mergedChildCount == 0 && currentItem.bundleLevel == 0 &&
+                currentItem.mergedParentId == null && currentItem.status != "MERGED" && currentItem.deletedAt == null
+            ) {
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedButton(
+                    enabled = !isDuplicating,
+                    onClick = {
+                        isDuplicating = true
+                        viewModel.duplicateItemForRelist(currentItem.id) { newId ->
+                            if (newId != null) {
+                                Toast.makeText(context, "複製しました（下書き済み）", Toast.LENGTH_SHORT).show()
+                                onNavigateToEdit(newId)
+                                isDuplicating = false
+                            } else {
+                                isDuplicating = false
+                                Toast.makeText(context, "複製できませんでした", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("duplicate_relist_button")
+                ) {
+                    Icon(imageVector = Icons.Default.RestartAlt, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("もう一度出品する（複製して下書きを作成）", style = FurimaTheme.textRoles.body, fontWeight = FontWeight.SemiBold)
+                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))

@@ -565,6 +565,57 @@ class FleaMarketRepository(private val context: Context) {
         }
     }
 
+    /**
+     * 「もう一度出品する」: 既存商品を丸ごと複製して下書き済み (DRAFT_DONE) の新規商品を作る。
+     * 元商品 (売却データ含む) には一切触れない。写真はレコードを新規複製し、実ファイルは元商品と
+     * 共有する (まとめ機能の写真引き継ぎと同じ方式)。同期状態は新規商品としてリセットする。
+     * まとめ商品・まとめの子・ゴミ箱内・存在しない商品は複製できず null を返す。
+     * 戻り値: 新規商品の ID (失敗時 null)
+     */
+    suspend fun duplicateItemForRelist(sourceItemId: Int): Int? {
+        return withDbMutationTransaction {
+            val source = dao.getItemWithPhotosById(sourceItemId) ?: return@withDbMutationTransaction null
+            val src = source.item
+            if (src.deletedAt != null) return@withDbMutationTransaction null
+            if (src.mergedParentId != null || src.status == "MERGED") return@withDbMutationTransaction null
+            if (src.mergedChildCount > 0 || src.bundleLevel > 0) return@withDbMutationTransaction null
+            val now = System.currentTimeMillis()
+            val newItem = ItemEntity(
+                title = src.title,
+                description = src.description,
+                status = "DRAFT_DONE",
+                price = src.price,
+                soldPrice = 0,
+                shippingCost = src.shippingCost,
+                feeRatePercent = src.feeRatePercent,
+                expenseCost = src.expenseCost,
+                useCustomSettings = src.useCustomSettings,
+                isShared = false,
+                createdAt = now,
+                updatedAt = now,
+                soldAt = null,
+                syncUuid = java.util.UUID.randomUUID().toString(),
+                deletedAt = null,
+                isDirty = true
+            )
+            val newId = dao.insertItem(newItem).toInt()
+            val newPhotos = source.photos.sortedBy { it.displayOrder }.map { p ->
+                p.copy(
+                    id = 0,
+                    itemId = newId,
+                    isPcSynced = false,
+                    syncStatus = "PENDING",
+                    createdAt = now,
+                    updatedAt = now
+                )
+            }
+            if (newPhotos.isNotEmpty()) {
+                dao.insertPhotos(newPhotos)
+            }
+            newId
+        }
+    }
+
     suspend fun markItemShared(itemId: Int) {
         withDbMutationLock {
             val itemWithPhotos = dao.getItemWithPhotosById(itemId) ?: return@withDbMutationLock

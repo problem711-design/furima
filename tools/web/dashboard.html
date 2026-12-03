@@ -284,7 +284,7 @@
                     </div>
                     <div class='bg-slate-50 p-2 rounded border border-slate-100 flex items-center justify-between text-[11px]'>
                         <span class='text-slate-600 font-medium'>バージョン</span>
-                        <span class='font-mono font-bold text-slate-700'>v1.7 (Build 1)</span>
+                        <span class='font-mono font-bold text-slate-700'>v1.7 (Build 2)</span>
                     </div>
                     <button onclick='openCleanupModal()' class='w-full bg-amber-700 hover:bg-amber-800 text-white font-medium py-1.5 px-2.5 rounded-lg text-xs flex items-center justify-center gap-1.5 transition'>
                         <i class='fa-solid fa-broom text-xs'></i> 売却30日経過写真の整理
@@ -3161,7 +3161,7 @@
                                     <button onclick='restoreItem(${item.id})' class='px-2 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded text-[11px] font-bold transition flex items-center gap-1' title='ゴミ箱から復元'><i class='fa-solid fa-rotate-left'></i> 復元</button>
                                     <button onclick='permanentDeleteItem(${item.id})' class='px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded text-[11px] font-bold transition flex items-center gap-1' title='完全削除'><i class='fa-solid fa-xmark'></i> 完全削除</button>
                                 ` : `
-                                    ${isBundle ? `<button onclick='unmergeItem(${item.id})' class='px-1.5 py-1 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded text-[11px] font-bold transition flex items-center gap-1' title='まとめ解除 (個別商品に戻す)'><i class='fa-solid fa-box-open'></i> 解除</button>` : ''}
+                                    ${isBundle ? `<button onclick='unmergeItem(${item.id})' class='px-1.5 py-1 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded text-[11px] font-bold transition flex items-center gap-1' title='まとめ解除 (個別商品に戻す)'><i class='fa-solid fa-box-open'></i> 解除</button>` : `<button onclick='duplicateItem(${item.id})' class='px-1.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded text-[11px] font-bold transition flex items-center gap-1' title='もう一度出品する (複製して下書き済みで新規作成)'><i class='fa-solid fa-copy'></i> 複製</button>`}
                                     <button onclick='openEditModal(${item.id})' class='px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[11px] font-bold transition' title='編集' aria-label='編集'><i class='fa-solid fa-pen'></i></button>
                                     <button onclick='deleteItem(${item.id})' class='px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded text-[11px] font-bold transition' title='ゴミ箱へ移動' aria-label='ゴミ箱へ移動'><i class='fa-solid fa-trash'></i></button>
                                 `}
@@ -5133,6 +5133,32 @@
                     }
                 } else {
                     notifyError('サーバー通信エラー (Status: ' + res.status + ')');
+                }
+            } catch (e) {
+                notifyError('通信エラー: ' + e.message);
+            }
+         }); }
+
+        async function duplicateItem(id) { return guardedOp('item:' + id, async () => {
+            try {
+                const res = await fetch('/api/items/' + id + '/duplicate', {
+                    method: 'POST',
+                    headers: getHeaders()
+                });
+
+                if (res.ok) {
+                    const result = await res.json();
+                    if (result.status === 'ok') {
+                        showToast(result.message || '複製しました（下書き済み）');
+                        await fetchItems();
+                        if (result.newItemId) openEditModal(result.newItemId);
+                    } else {
+                        notifyError('複製失敗: ' + (result.message || 'エラー'));
+                    }
+                } else {
+                    let msg = 'サーバー通信エラー (Status: ' + res.status + ')';
+                    try { const err = await res.json(); if (err && err.message) msg = '複製失敗: ' + err.message; } catch (e) {}
+                    notifyError(msg);
                 }
             } catch (e) {
                 notifyError('通信エラー: ' + e.message);

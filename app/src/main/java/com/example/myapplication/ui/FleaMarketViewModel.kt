@@ -302,6 +302,15 @@ class FleaMarketViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    /** 「もう一度出品する」: 商品を複製し、成功したら新規商品 ID を onResult へ返す (失敗時 null)。 */
+    fun duplicateItemForRelist(itemId: Int, onResult: (Int?) -> Unit = {}) {
+        viewModelScope.launch {
+            val newId = withContext(Dispatchers.IO) { repository.duplicateItemForRelist(itemId) }
+            if (newId != null) triggerAutoSync()
+            onResult(newId)
+        }
+    }
+
     fun removePhotoFromItem(itemId: Int, photoId: Int, onResult: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
             val removed = withContext(Dispatchers.IO) { repository.removePhotoFromItem(itemId, photoId) }

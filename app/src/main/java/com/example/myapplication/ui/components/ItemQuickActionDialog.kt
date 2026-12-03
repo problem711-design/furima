@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PublishedWithChanges
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Button
@@ -69,6 +70,7 @@ fun ItemQuickActionDialog(
     onToggleStatus: () -> Unit,
     onSelectStatus: (String) -> Unit,
     onNavigateToEdit: () -> Unit,
+    onDuplicate: () -> Unit,
     onCopyText: () -> Unit,
     onUnmerge: () -> Unit,
     onDelete: () -> Unit
@@ -326,6 +328,24 @@ fun ItemQuickActionDialog(
                         onNavigateToEdit()
                     }
                 )
+
+                // 2.5 もう一度出品する (商品複製): まとめ商品・まとめの子・ゴミ箱内以外で表示
+                if (!isBundle && item.mergedParentId == null && item.status != "MERGED" && item.deletedAt == null) {
+                    QuickActionButton(
+                        icon = Icons.Default.RestartAlt,
+                        label = "もう一度出品する",
+                        subtitle = "複製して下書き済みで新規作成します",
+                        tint = MaterialTheme.colorScheme.primary,
+                        testTagName = "quick_action_duplicate",
+                        onClick = {
+                            if (isSubmitting) return@QuickActionButton
+                            isSubmitting = true
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onDuplicate()
+                            onDismiss()
+                        }
+                    )
+                }
 
                 // 3. 出品用テキストをコピー
                 QuickActionButton(

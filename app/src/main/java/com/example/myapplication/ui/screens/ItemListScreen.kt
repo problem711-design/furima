@@ -135,6 +135,7 @@ fun ItemListScreen(
     var showBatchTrashConfirmDialog by remember { mutableStateOf(false) }
     var showSyncStatusDialog by remember { mutableStateOf(false) }
     var quickActionItem by remember { mutableStateOf<ItemWithPhotos?>(null) }
+    var duplicatingItemId by remember { mutableStateOf<Int?>(null) }
 
     // Batch A3: 画面内通知の受け皿（ゴミ箱移動の「元に戻す」導線）と、同期詳細ダイアログ内の再試行結果表示
     val snackbarHostState = remember { SnackbarHostState() }
@@ -191,6 +192,22 @@ fun ItemListScreen(
             onNavigateToEdit = {
                 // サムネ長押し→編集選択時にダイレクトに商品編集画面へ遷移
                 onNavigateToEdit(itemWithPhotos.item.id)
+            },
+            onDuplicate = {
+                // 複製の非同期完了前にダイアログを開き直しても二重実行しないよう、呼び出し側で実行中 ID を保持する
+                val srcId = itemWithPhotos.item.id
+                if (duplicatingItemId != srcId) {
+                    duplicatingItemId = srcId
+                    viewModel.duplicateItemForRelist(srcId) { newId ->
+                        duplicatingItemId = null
+                        if (newId != null) {
+                            Toast.makeText(context, "複製しました（下書き済み）", Toast.LENGTH_SHORT).show()
+                            onNavigateToEdit(newId)
+                        } else {
+                            Toast.makeText(context, "複製できませんでした", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
             },
             onCopyText = {
                 viewModel.copyListingTemplate(context, itemWithPhotos)
