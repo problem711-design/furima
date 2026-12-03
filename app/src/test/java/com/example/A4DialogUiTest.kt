@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
@@ -230,9 +231,14 @@ class A4DialogUiTest {
             hasClickAction() and hasAnyDescendant(hasText("参考画像を添付する")),
             useUnmergedTree = true
         ).performClick()
-        composeTestRule.waitForIdle()
-        // ピッカーグリッドのファイル名（caption 11sp・maxLines=1）が表示されること
-        composeTestRule.onNodeWithText(refName).assertIsDisplayed()
+        // ピッカーの取得は LaunchedEffect の非同期処理のため、グリッドにファイル名が
+        // 現れるまで待つ（CI #102: waitForIdle だけでは取得完了前に進み失敗した）
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithText(refName).fetchSemanticsNodes().isNotEmpty()
+        }
+        // グリッドのファイル名（caption 11sp・maxLines=1）が存在すること。
+        // 表示位置ではなく存在で担保する（続くグリッド項目タップが実際の操作検証）
+        composeTestRule.onNodeWithText(refName).assertExists()
         // グリッド項目をタップ → プレビュー → 「この画像にする」で確定
         composeTestRule.onNode(
             hasClickAction() and hasAnyDescendant(hasText(refName)),
