@@ -355,6 +355,265 @@ internal partial class FurimaServerNative
         }
     }
 
+    // 番号だけモード (2026-12-04): AI 加工せず、元写真に位置番号だけを振って即完了させる。
+    // 作成ハンドラから同期で呼ぶ。番号の仕様は §46（stamp_number.py の C# 移植）。
+    // 結果の保存・登録・完了は、結果投稿ハンドラ／完了ハンドラと同一の手順を使う。
+    private static void ProcessStampOnlyJob(string jobId)
+    {
+        var job = ClaudeJobStore.GetJob(jobId);
+        if (job == null) return;
+        lock (claudeResultWriteLock)
+        {
+            var fresh = ClaudeJobStore.GetJob(jobId);
+            if (fresh == null) return;
+            if (fresh.status != "approval_pending" && fresh.status != "approved" && fresh.status != "processing") return;
+
+            int currentItemId = 0;
+            lock (lockObj)
+            {
+                Dictionary<string, object> item = null;
+                if (!string.IsNullOrEmpty(fresh.itemUuid))
+                {
+                    item = itemsDb.Find(i => i != null && i.ContainsKey("syncUuid") && i["syncUuid"] != null &&
+                        string.Equals(i["syncUuid"].ToString(), fresh.itemUuid, StringComparison.OrdinalIgnoreCase));
+                }
+                if (item == null && fresh.itemId > 0)
+                {
+                    item = itemsDb.Find(i => i != null && i.ContainsKey("id") && ParseIntSafe(i["id"], 0) == fresh.itemId);
+                }
+                if (item != null) currentItemId = ParseIntSafe(item["id"], 0);
+            }
+
+            string folderPath = null;
+            if (currentItemId > 0)
+            {
+                folderPath = FindExistingItemFolder(currentItemId);
+                if (string.IsNullOrEmpty(folderPath) && !string.IsNullOrEmpty(fresh.folderName))
+                {
+                    folderPath = Path.Combine(syncDir, fresh.folderName);
+                }
+            }
+
+            if (currentItemId <= 0 || string.IsNullOrEmpty(folderPath) || !Directory.Exists(folderPath))
+            {
+                // 商品・フォルダが見つからなければ全写真をエラーにして閉じる。
+                if (fresh.photos != null)
+                {
+                    foreach (var ph in fresh.photos)
+                    {
+                        if (ph == null || string.IsNullOrEmpty(ph.md5)) continue;
+                        string m = ph.md5;
+                        ClaudeJobStore.MutateJob(jobId, j =>
+                        {
+                            if (j.errors == null) j.errors = new List<ClaudeJobError>();
+                            j.errors.Add(new ClaudeJobError { sourceMd5 = m, message = "商品が見つかりません" });
+                            return true;
+                        });
+                    }
+                }
+            }
+            else if (fresh.photos != null)
+            {
+                for (int i = 0; i < fresh.photos.Count; i++)
+                {
+                    var photo = fresh.photos[i];
+                    if (photo == null || string.IsNullOrEmpty(photo.md5)) continue;
+                    string sourceMd5 = photo.md5;
+                    var latest = ClaudeJobStore.GetJob(jobId);
+                    if (latest != null)
+                    {
+                        bool hasResult = latest.results != null && latest.results.Exists(r => string.Equals(r.sourceMd5, sourceMd5, StringComparison.OrdinalIgnoreCase));
+                        bool hasError = latest.errors != null && latest.errors.Exists(e => string.Equals(e.sourceMd5, sourceMd5, StringComparison.OrdinalIgnoreCase));
+                        if (hasResult || hasError) continue;
+                    }
+                    string resultFileName;
+                    string resultMd5;
+                    string err;
+                    if (TryStampOnePhoto(currentItemId, folderPath, photo, i + 1, out resultFileName, out resultMd5, out err))
+                    {
+                        ClaudeJobStore.MutateJob(jobId, j =>
+                        {
+                            if (j.results == null) j.results = new List<ClaudeJobResult>();
+                            j.results.Add(new ClaudeJobResult { sourceMd5 = sourceMd5, resultFileName = resultFileName, resultMd5 = resultMd5 });
+                            return true;
+                        });
+                    }
+                    else
+                    {
+                        ClaudeJobStore.MutateJob(jobId, j =>
+                        {
+                            if (j.errors == null) j.errors = new List<ClaudeJobError>();
+                            j.errors.Add(new ClaudeJobError { sourceMd5 = sourceMd5, message = err ?? "番号の描画に失敗しました" });
+                            return true;
+                        });
+                    }
+                }
+            }
+
+            // 完了処理（完了ハンドラと同一の判定・遷移）。
+            var doneJob = ClaudeJobStore.GetJob(jobId);
+            if (doneJob == null) return;
+            long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            string newStatus = (doneJob.errors != null && doneJob.errors.Count > 0) ? "done_with_errors" : "done";
+            var bundleUuids = CollectBundleUuidSetForItemUuid(doneJob.itemUuid);
+            ClaudeJobStore.MutateJobWithErrorSupersede(jobId, j =>
+            {
+                j.status = newStatus;
+                j.completedAt = now;
+                j.jobToken = null;
+                j.jobTokenExpiresAt = 0;
+                return true;
+            }, bundleUuids);
+            BumpClaudeRevision();
+            SweepReferenceOrphans();
+        }
+    }
+
+    // 1 枚の元写真に位置番号を描画し、結果ファイルとして商品フォルダへ保存する。
+    // 成功時は結果ファイル名と md5 を返し、商品の写真としても登録する（結果投稿ハンドラと同一）。
+    private static bool TryStampOnePhoto(int itemId, string folderPath, ClaudeJobPhoto photo, int number, out string resultFileName, out string resultMd5, out string error)
+    {
+        resultFileName = null;
+        resultMd5 = null;
+        error = null;
+        string srcPath = null;
+        lock (lockObj)
+        {
+            if (hashToFilePathMap.ContainsKey(photo.md5)) srcPath = hashToFilePathMap[photo.md5];
+        }
+        if ((string.IsNullOrEmpty(srcPath) || !File.Exists(srcPath)) && !string.IsNullOrEmpty(photo.fileName))
+        {
+            string fallback = Path.Combine(folderPath, photo.fileName);
+            if (File.Exists(fallback)) srcPath = fallback;
+        }
+        if (string.IsNullOrEmpty(srcPath) || !File.Exists(srcPath))
+        {
+            error = "元写真のファイルが見つかりません";
+            return false;
+        }
+        byte[] raw;
+        try { raw = File.ReadAllBytes(srcPath); }
+        catch (Exception ex) { error = "元写真の読み込みに失敗しました: " + ex.Message; return false; }
+
+        // 配達用コピー化（EXIF 正立化＋長辺 2048px キャップ）で Muse へ渡す画像と同一の正規化にする。
+        byte[] normalized;
+        string mime;
+        string normError;
+        if (!TryBuildClaudeDeliveryCopy(raw, out normalized, out mime, out normError))
+        {
+            error = normError ?? "画像の変換に失敗しました";
+            return false;
+        }
+        byte[] stamped;
+        try { stamped = StampNumberOnImage(normalized, number); }
+        catch (Exception ex) { error = "番号の描画に失敗しました: " + ex.Message; return false; }
+        if (stamped == null || stamped.Length == 0)
+        {
+            error = "番号の描画に失敗しました";
+            return false;
+        }
+
+        string baseName = SanitizeClaudeResultBaseName(photo.fileName);
+        if (string.IsNullOrEmpty(baseName)) baseName = SanitizeClaudeResultBaseName(Path.GetFileName(srcPath));
+        if (string.IsNullOrEmpty(baseName)) baseName = "photo_" + (photo.md5.Length >= 8 ? photo.md5.Substring(0, 8) : photo.md5);
+        string fileName = baseName + "_ai.jpg";
+        int seq = 2;
+        while (File.Exists(Path.Combine(folderPath, fileName)) ||
+               IsIgnoredAutoImportPath(Path.Combine(folderPath, fileName)))
+        {
+            fileName = baseName + "_ai" + seq + ".jpg";
+            seq++;
+        }
+        string resultPath = Path.Combine(folderPath, fileName);
+        try { File.WriteAllBytes(resultPath, stamped); }
+        catch (Exception ex) { error = "結果の保存に失敗しました: " + ex.Message; return false; }
+
+        using (var md5 = MD5.Create())
+        {
+            resultMd5 = BitConverter.ToString(md5.ComputeHash(stamped)).Replace("-", "").ToLower();
+        }
+        resultFileName = fileName;
+        var fi = new FileInfo(resultPath);
+        var entries = new List<PendingAutoImportPhoto>();
+        entries.Add(new PendingAutoImportPhoto
+        {
+            filePath = resultPath,
+            itemId = itemId,
+            md5 = resultMd5,
+            length = fi.Length,
+            lastWriteUtcTicks = fi.LastWriteTimeUtc.Ticks
+        });
+        CommitAutoImportedPhotosBatch(entries);
+        return true;
+    }
+
+    // 番号スタンプの描画（§46 / stamp_number.py の C# 移植）。
+    // 白い円＋濃グレーの縁を左上に置き、数字は太字で円に収まるサイズまで縮小して中心揃えで描く。
+    // JPEG 品質 92（PIL 版と同一）で再エンコードしたバイト列を返す。
+    private static byte[] StampNumberOnImage(byte[] srcBytes, int number)
+    {
+        using (var ms = new MemoryStream(srcBytes))
+        using (var img = Image.FromStream(ms))
+        {
+            int w = img.Width;
+            int h = img.Height;
+            int r = (int)(w * 0.055);
+            int cx = (int)(w * 0.045) + r;
+            int cy = (int)(h * 0.03) + r;
+            using (var bmp = new Bitmap(w, h))
+            {
+                using (var g = Graphics.FromImage(bmp))
+                {
+                    g.DrawImage(img, 0, 0, w, h);
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    using (var brush = new SolidBrush(Color.White))
+                    using (var pen = new Pen(Color.FromArgb(30, 30, 30), Math.Max(3, w / 300)))
+                    {
+                        g.FillEllipse(brush, cx - r, cy - r, r * 2, r * 2);
+                        g.DrawEllipse(pen, cx - r, cy - r, r * 2, r * 2);
+                    }
+                    string text = number.ToString();
+                    int size = (int)(r * 1.15);
+                    Font font = null;
+                    try
+                    {
+                        while (size > 10)
+                        {
+                            if (font != null) font.Dispose();
+                            font = new Font(FontFamily.GenericSansSerif, size, FontStyle.Bold, GraphicsUnit.Pixel);
+                            SizeF measured = g.MeasureString(text, font);
+                            if (measured.Width <= r * 1.45) break;
+                            size = (int)(size * 0.9);
+                        }
+                        if (font == null) font = new Font(FontFamily.GenericSansSerif, size, FontStyle.Bold, GraphicsUnit.Pixel);
+                        using (var textBrush = new SolidBrush(Color.FromArgb(30, 30, 30)))
+                        using (var format = new StringFormat())
+                        {
+                            format.Alignment = StringAlignment.Center;
+                            format.LineAlignment = StringAlignment.Center;
+                            g.DrawString(text, font, textBrush, cx, cy, format);
+                        }
+                    }
+                    finally
+                    {
+                        if (font != null) font.Dispose();
+                    }
+                }
+                var jpegCodec = GetJpegEncoder();
+                if (jpegCodec == null) return null;
+                using (var encParams = new EncoderParameters(1))
+                {
+                    encParams.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 92L);
+                    using (var outMs = new MemoryStream())
+                    {
+                        bmp.Save(outMs, jpegCodec, encParams);
+                        return outMs.ToArray();
+                    }
+                }
+            }
+        }
+    }
+
     private static ImageCodecInfo GetJpegEncoder()
     {
         foreach (var codec in ImageCodecInfo.GetImageEncoders())

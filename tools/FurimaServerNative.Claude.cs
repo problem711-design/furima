@@ -73,6 +73,7 @@ internal partial class FurimaServerNative
             { "referenceMd5", job.referenceMd5 ?? "" },
             { "referenceFileName", job.referenceFileName ?? "" },
             { "stampNumber", job.stampNumber },
+            { "stampOnly", job.stampOnly },
             { "origin", job.origin ?? "" },
             { "queue", string.IsNullOrEmpty(job.queue) ? "manual" : job.queue },
             { "status", job.status ?? "" },
@@ -148,6 +149,13 @@ internal partial class FurimaServerNative
             {
                 stampNumber = stampTok.Value<bool>();
             }
+            // 番号だけモード (2026-12-04): stampOnly=true はテンプレート/プロンプト不要。
+            bool stampOnly = false;
+            var stampOnlyTok = json["stampOnly"];
+            if (stampOnlyTok != null && stampOnlyTok.Type == JTokenType.Boolean)
+            {
+                stampOnly = stampOnlyTok.Value<bool>();
+            }
 
             var reqPhotos = new List<ClaudeJobPhoto>();
             JArray photosArr = json["photos"] as JArray;
@@ -172,7 +180,7 @@ internal partial class FurimaServerNative
                 SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "送信する写真が指定されていません" } });
                 return;
             }
-            if (!hasPromptText && string.IsNullOrEmpty(templateId))
+            if (!stampOnly && !hasPromptText && string.IsNullOrEmpty(templateId))
             {
                 res.StatusCode = 400;
                 SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "プロンプトテンプレートが指定されていません" } });
@@ -217,7 +225,7 @@ internal partial class FurimaServerNative
                     else
                     {
                         TextTemplateConfig tpl = null;
-                        if (!hasPromptText)
+                        if (!stampOnly && !hasPromptText)
                         {
                             var settings = SyncStore.GetDefaultSettings();
                             if (settings != null && settings.promptTemplates != null)
@@ -225,7 +233,7 @@ internal partial class FurimaServerNative
                                 tpl = settings.promptTemplates.Find(t => t != null && t.id == templateId);
                             }
                         }
-                        if (!hasPromptText && tpl == null)
+                        if (!stampOnly && !hasPromptText && tpl == null)
                         {
                             errorMessage = "プロンプトテンプレートが見つかりません";
                         }
@@ -262,6 +270,11 @@ internal partial class FurimaServerNative
                             {
                                 errorMessage = "商品に存在しない写真が含まれています: " + missingMd5;
                             }
+                            else if (stampOnly && !string.IsNullOrEmpty(referenceMd5))
+                            {
+                                // 番号だけモードでは参考画像は使えない (AI 加工しないため)。
+                                errorMessage = "番号だけモードでは参考画像は使えません";
+                            }
                             else if (!string.IsNullOrEmpty(referenceMd5) && !IsReferenceAttachable(referenceMd5))
                             {
                                 // §47.10-5 / §47.11-4: 形式・コレクション登録済み・実ファイル存在を満たさない参考画像は作成エラーにする
@@ -281,14 +294,15 @@ internal partial class FurimaServerNative
                                     itemTitle = item.ContainsKey("title") && item["title"] != null ? item["title"].ToString() : "",
                                     folderName = folderName,
                                     photos = jobPhotos,
-                                    templateId = hasPromptText ? "" : tpl.id,
-                                    templateName = hasPromptText ? freeTextJobName : (tpl.name ?? ""),
-                                    promptText = hasPromptText ? promptTextSnapshot : (tpl.content ?? ""),
+                                    templateId = stampOnly ? "" : (hasPromptText ? "" : tpl.id),
+                                    templateName = stampOnly ? "番号だけ" : (hasPromptText ? freeTextJobName : (tpl.name ?? "")),
+                                    promptText = stampOnly ? "" : (hasPromptText ? promptTextSnapshot : (tpl.content ?? "")),
                                     origin = origin,
                                     queue = queue,
                                     referenceMd5 = referenceMd5,
                                     referenceFileName = refNameSnapshot,
-                                    stampNumber = stampNumber
+                                    stampNumber = stampNumber,
+                                    stampOnly = stampOnly
                                 };
                                 created = ClaudeJobStore.CreateJob(job);
                             }
@@ -302,6 +316,14 @@ internal partial class FurimaServerNative
                 res.StatusCode = errorCode;
                 SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", errorMessage } });
                 return;
+            }
+
+            // 番号だけモード: 作成直後にサーバー側で即時処理し、完了状態で応答する
+            // （承認・巡回・トークンの仕組みは通らない）。
+            if (created != null && stampOnly)
+            {
+                ProcessStampOnlyJob(created.jobId);
+                created = ClaudeJobStore.GetJob(created.jobId);
             }
 
             // フェーズ 6-8 (§35.4): テンプレート登録はジョブ作成の成功後に同一リクエスト内で試みる。

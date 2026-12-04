@@ -84,7 +84,7 @@ test('dashboard.html 内の inline script 構文が有効で buildViewerTrashTar
     }
 });
 
-test('dashboard.html と WebDashboardHtml.kt のバージョン表記が v1.7 (Build 2) に統一されている', () => {
+test('dashboard.html と WebDashboardHtml.kt のバージョン表記が v1.7 (Build 3) に統一されている', () => {
     const cs = readFileSync(path.join(repoRoot, 'tools', 'web', 'dashboard.html'), 'utf8');
     const kt = readFileSync(
         path.join(repoRoot, 'app', 'src', 'main', 'java', 'com', 'example', 'myapplication', 'data', 'server', 'WebDashboardHtml.kt'),
@@ -92,9 +92,9 @@ test('dashboard.html と WebDashboardHtml.kt のバージョン表記が v1.7 (B
     );
     const gradle = readFileSync(path.join(repoRoot, 'app', 'build.gradle.kts'), 'utf8');
 
-    assert.ok(cs.includes('v1.7 (Build 2)'), 'dashboard.html のバージョン表記が未更新');
-    assert.ok(kt.includes('v1.7 (Build 2)'), 'WebDashboardHtml.kt のバージョン表記が未更新');
-    assert.ok(gradle.includes('versionCode = 1702'), 'app/build.gradle.kts の versionCode が未更新');
+    assert.ok(cs.includes('v1.7 (Build 3)'), 'dashboard.html のバージョン表記が未更新');
+    assert.ok(kt.includes('v1.7 (Build 3)'), 'WebDashboardHtml.kt のバージョン表記が未更新');
+    assert.ok(gradle.includes('versionCode = 1703'), 'app/build.gradle.kts の versionCode が未更新');
 });
 
 test('wakeClaudePatrol は lastKnownClaudeRevision を先行更新しない', () => {

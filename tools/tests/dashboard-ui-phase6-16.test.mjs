@@ -242,3 +242,22 @@ test('商品複製 (もう一度出品する): カードの複製ボタンと du
     assert.ok(csItems.includes('HandleDuplicateItem'), 'サーバーのハンドラがない');
     assert.ok(csItems.includes('"DRAFT_DONE"'), '複製先ステータスが DRAFT_DONE でない');
 });
+
+test('番号だけモード (stampOnly): 加工方法セレクトと送信分岐・サーバー側処理がある', () => {
+    const html = readFileSync(htmlPath, 'utf8');
+    const csClaude = readFileSync(path.join(repoRoot, 'tools', 'FurimaServerNative.Claude.cs'), 'utf8');
+    const csDelivery = readFileSync(path.join(repoRoot, 'tools', 'FurimaServerNative.ClaudeDelivery.cs'), 'utf8');
+    const csStore = readFileSync(path.join(repoRoot, 'tools', 'ClaudeJobStore.cs'), 'utf8');
+    assert.ok(html.includes("id='viewer-claude-mode'"), '加工方法セレクトがない');
+    assert.ok(html.includes("<option value='stamp'>番号だけ</option>"), '番号だけの選択肢がない');
+    assert.ok(html.includes('function onViewerClaudeModeChange()'), 'モード切替ハンドラがない');
+    assert.ok(html.includes("stampOnly: true"), 'stampOnly ペイロードがない');
+    assert.ok(html.includes("番号を振りました"), '番号だけ完了時の文言がない');
+    assert.ok(html.includes("job.stampOnly"), 'ジョブ一覧の番号だけバッジがない');
+    assert.ok(csStore.includes('public bool stampOnly'), 'ClaudeJob に stampOnly フィールドがない');
+    assert.ok(csClaude.includes('ProcessStampOnlyJob(created.jobId)'), '作成直後の即時処理呼び出しがない');
+    assert.ok(csClaude.includes('"stampOnly"'), '公開ジョブ JSON に stampOnly がない');
+    assert.ok(csDelivery.includes('private static void ProcessStampOnlyJob'), 'ProcessStampOnlyJob がない');
+    assert.ok(csDelivery.includes('private static byte[] StampNumberOnImage'), 'StampNumberOnImage がない');
+    assert.ok(csDelivery.includes('TryBuildClaudeDeliveryCopy(raw, out normalized'), '配達用コピー化の流用がない');
+});

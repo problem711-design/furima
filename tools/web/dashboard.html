@@ -284,7 +284,7 @@
                     </div>
                     <div class='bg-slate-50 p-2 rounded border border-slate-100 flex items-center justify-between text-[11px]'>
                         <span class='text-slate-600 font-medium'>バージョン</span>
-                        <span class='font-mono font-bold text-slate-700'>v1.7 (Build 2)</span>
+                        <span class='font-mono font-bold text-slate-700'>v1.7 (Build 3)</span>
                     </div>
                     <button onclick='openCleanupModal()' class='w-full bg-amber-700 hover:bg-amber-800 text-white font-medium py-1.5 px-2.5 rounded-lg text-xs flex items-center justify-center gap-1.5 transition'>
                         <i class='fa-solid fa-broom text-xs'></i> 売却30日経過写真の整理
@@ -510,6 +510,10 @@
                 </div>
                 <div class='flex flex-wrap items-center gap-2'>
                     <span id='viewer-claude-bundle-note' class='hidden text-[11px] text-amber-700 font-bold'>まとめ商品は個別の子商品から送信してください</span>
+                    <select id='viewer-claude-mode' aria-label='加工方法' onchange='onViewerClaudeModeChange()' class='text-xs font-bold border border-violet-300 rounded-lg px-2 py-1.5 bg-white text-slate-700' title='AIで加工する / 番号だけ振る'>
+                        <option value='ai'>AIで加工する</option>
+                        <option value='stamp'>番号だけ</option>
+                    </select>
                     <div class='relative'>
                         <button type='button' id='viewer-claude-template-btn' onclick='toggleClaudeTemplatePicker()' class='text-xs font-bold border border-violet-300 rounded-lg px-2 py-1.5 bg-white text-slate-700 max-w-[220px] flex items-center gap-1' title='画像加工プロンプトの選択（タイトルを押すと本文を確認できます）'>
                             <span id='viewer-claude-template-label' class='truncate'>プロンプト未登録</span>
@@ -3264,23 +3268,27 @@
             const claudeBtn = document.getElementById('viewer-claude-send-btn');
             const claudePickerBtn = document.getElementById('viewer-claude-template-btn');
             const claudeQueueSel = document.getElementById('viewer-claude-queue');
+            const claudeModeSel = document.getElementById('viewer-claude-mode');
             const bundleNote = document.getElementById('viewer-claude-bundle-note');
             if (claudeCountSpan) claudeCountSpan.innerText = selSize;
             const viewerItem = allItems.find(i => i.id === currentViewerItemId);
             const isBundle = checkIsBundle(viewerItem);
+            // 番号だけモード (2026-12-04): テンプレート不要・参考画像と番号チェックは意味が無い
+            const stampMode = claudeModeSel ? claudeModeSel.value === 'stamp' : false;
             // フェーズ 6-8 (§40.4): 手打ちはテンプレート 0 件でも、本文が入っていれば送信可
             const customLen = viewerClaudeCustomText.trim().length;
-            const promptReady = viewerClaudeSelType === 'custom'
+            const promptReady = stampMode ? true : (viewerClaudeSelType === 'custom'
                 ? (customLen > 0 && customLen <= 4000)
-                : !!viewerClaudeSelTemplateId;
+                : !!viewerClaudeSelTemplateId);
             if (claudeBtn) claudeBtn.disabled = (selSize === 0 || isBundle || !promptReady);
-            if (claudePickerBtn) claudePickerBtn.disabled = isBundle;
-            if (claudeQueueSel) claudeQueueSel.disabled = (isBundle || !promptReady);
+            if (claudePickerBtn) claudePickerBtn.disabled = isBundle || stampMode;
+            if (claudeQueueSel) claudeQueueSel.disabled = (isBundle || !promptReady || stampMode);
+            if (claudeModeSel) claudeModeSel.disabled = isBundle;
             if (bundleNote) bundleNote.classList.toggle('hidden', !isBundle);
             const refBar = document.getElementById('viewer-claude-reference-bar');
-            if (refBar) refBar.classList.toggle('hidden', isBundle);
+            if (refBar) refBar.classList.toggle('hidden', isBundle || stampMode);
             const stampBar = document.getElementById('viewer-claude-stamp-bar');
-            if (stampBar) stampBar.classList.toggle('hidden', isBundle);
+            if (stampBar) stampBar.classList.toggle('hidden', isBundle || stampMode);
             if (typeof updateViewerStampNote === 'function') updateViewerStampNote();
         }
 
@@ -4009,6 +4017,9 @@
                     : (job.queue === 'manual'
                         ? `<span class='text-[11px] font-bold px-1.5 py-0.5 rounded bg-orange-100 text-orange-800'>手動</span>`
                         : '');
+                const stampBadge = job.stampOnly
+                    ? `<span class='text-[11px] font-bold px-1.5 py-0.5 rounded bg-violet-100 text-violet-800'>番号だけ</span>`
+                    : '';
                 const moveBtns = (job.status === 'queued' && job.queue === 'waiting')
                     ? `<button type='button' onclick='moveClaudeJob(${jsStr(job.jobId)}, "patrol")' class='px-2 py-1 bg-teal-700 hover:bg-teal-800 text-white rounded text-[11px] font-bold transition shrink-0'>巡回へ</button><button type='button' onclick='moveClaudeJob(${jsStr(job.jobId)}, "manual")' class='px-2 py-1 bg-orange-700 hover:bg-orange-800 text-white rounded text-[11px] font-bold transition shrink-0'>手動へ</button>`
                     : (((job.status === 'queued' && job.queue !== 'waiting') || job.status === 'approval_pending')
@@ -4035,6 +4046,7 @@
                         <div class='flex items-center gap-2 flex-wrap'>
                             <span class='text-[11px] font-bold px-1.5 py-0.5 rounded ${info.cls}'>${info.label}</span>
                             ${queueBadge}
+                            ${stampBadge}
                             <button type='button' onclick='jumpToClaudeJobItem(${job.itemId || 0}, ${jsStr(job.itemUuid || '')})' class='btn-unstyled font-bold text-slate-800 truncate cursor-pointer hover:underline text-left' title='商品カードへ移動'>${escapeHtml(job.itemTitle || '(無題)')}</button>
                             ${ackMark}
                         </div>
@@ -4093,6 +4105,11 @@
         // フェーズ 6-8: 手打ち送信時の登録確認モーダルが引き継ぐ送信内容
         let pendingClaudeCustomSend = null;
 
+        function onViewerClaudeModeChange() {
+            closeClaudeTemplatePicker();
+            updateViewerSelectionBar();
+        }
+
         async function sendViewerPhotosToClaude() {
             const item = allItems.find(i => i.id === currentViewerItemId);
             const photos = (item && item.photos) ? item.photos : [];
@@ -4113,6 +4130,13 @@
             });
             if (mismatch || targets.length === 0) {
                 showToast('写真の選択状態が変わっています。選択し直してください');
+                return;
+            }
+            // 番号だけモード: テンプレート・参考画像・送り先は不要。サーバー側で即時に番号を振って完了する。
+            const modeSel = document.getElementById('viewer-claude-mode');
+            if (modeSel && modeSel.value === 'stamp') {
+                if (!(await showConfirm('「' + (item.title || '') + '」の写真 ' + targets.length + '枚に番号だけを振ります（AI 加工しません）。すぐに完了します。\n\n対象ファイル:\n' + listText, { confirmLabel: '番号を振る' }))) return;
+                await postViewerClaudeJob(item, photos, targets, 'manual', '手動', { stampOnly: true });
                 return;
             }
             const refCheck = document.getElementById('viewer-claude-reference-check');
@@ -4226,7 +4250,8 @@
                 const payload = { itemId: item.id, itemUuid: item.syncUuid || '', photos: targets, origin: 'pc', queue: queue };
                 Object.assign(payload, extras);
                 // フェーズ 6-15 (§50): 番号スタンプのチェック状態をジョブへ載せる
-                payload.stampNumber = viewerStampChecked();
+                // 番号だけモードではサーバー側が常に番号を振るため送らない
+                if (!extras.stampOnly) payload.stampNumber = viewerStampChecked();
                 const res = await fetch('/api/claude/jobs', {
                     method: 'POST',
                     headers: getHeaders(),
@@ -4240,9 +4265,11 @@
                 updateViewerSelectionBar(photos.length);
                 renderViewerPhotos();
                 if (extras.promptText) pushClaudeFreeTextHistory(extras.promptText);
-                let msg = queue === 'waiting'
-                    ? '待機リストへ送りました（' + targets.length + '枚）'
-                    : 'Museジョブを作成しました（' + targets.length + '枚・' + queueLabel + '）スマホの承認をお待ちください';
+                let msg = extras.stampOnly
+                    ? '番号を振りました（' + targets.length + '枚）'
+                    : (queue === 'waiting'
+                        ? '待機リストへ送りました（' + targets.length + '枚）'
+                        : 'Museジョブを作成しました（' + targets.length + '枚・' + queueLabel + '）スマホの承認をお待ちください');
                 if (data.templateRegistered) msg += '（テンプレートに登録しました）';
                 if (data.templateRegisterError) msg += '（テンプレート登録は失敗: ' + data.templateRegisterError + '）';
                 showToast(msg);

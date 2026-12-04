@@ -59,6 +59,9 @@ public class ClaudeJob
     public string referenceFileName { get; set; }
     // フェーズ 6-15 (§50): 番号スタンプの有無。既定 true (コンストラクタで保証)。
     public bool stampNumber { get; set; }
+    // 番号だけモード (2026-12-04): AI 加工せず、元写真に位置番号だけを振って即完了させるジョブ。
+    // 既定 false（通常ジョブと区別が付く安全な既定値）。
+    public bool stampOnly { get; set; }
     public long completedAt { get; set; }
     public bool acknowledged { get; set; }
     public long acknowledgedAt { get; set; }
@@ -430,6 +433,7 @@ public static class ClaudeJobStore
             referenceMd5 = job.referenceMd5 ?? "",
             referenceFileName = job.referenceFileName ?? "",
             stampNumber = job.stampNumber,
+            stampOnly = job.stampOnly,
             completedAt = job.completedAt,
             acknowledged = job.acknowledged,
             acknowledgedAt = job.acknowledgedAt,
