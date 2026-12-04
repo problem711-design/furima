@@ -429,7 +429,7 @@ internal partial class FurimaServerNative
                     string resultFileName;
                     string resultMd5;
                     string err;
-                    if (TryStampOnePhoto(currentItemId, folderPath, photo, i + 1, out resultFileName, out resultMd5, out err))
+                    if (TryStampOnePhoto(currentItemId, folderPath, photo, (photo.number >= 1 && photo.number <= 999) ? photo.number : (i + 1), out resultFileName, out resultMd5, out err))
                     {
                         ClaudeJobStore.MutateJob(jobId, j =>
                         {

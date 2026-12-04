@@ -175,7 +175,7 @@ class A4DialogUiTest {
 
     @Test
     fun `send dialog shows and sends template at font scale 1_5`() {
-        var sent: Triple<TextTemplate, String, Boolean>? = null
+        var sent: Pair<TextTemplate, String>? = null
         val template = TextTemplate(id = "t1", name = "背景合成", content = "背景を合成します")
         composeTestRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) {
@@ -187,8 +187,8 @@ class A4DialogUiTest {
                         isConnected = true,
                         freeTextHistory = emptyList(),
                         onDismiss = {},
-                        onSendTemplate = { tpl, queue, _, stamp -> sent = Triple(tpl, queue, stamp) },
-                        onSendCustom = { _, _, _, _, _ -> }
+                        onSendTemplate = { tpl, queue, _ -> sent = Pair(tpl, queue) },
+                        onSendCustom = { _, _, _, _ -> }
                     )
                 }
             }
@@ -198,7 +198,6 @@ class A4DialogUiTest {
         composeTestRule.onNodeWithText("送信する").performClick()
         assertEquals("t1", sent?.first?.id)
         assertEquals("patrol", sent?.second)
-        assertTrue(sent?.third == true)
     }
 
     @Test
@@ -221,8 +220,8 @@ class A4DialogUiTest {
                                 ClaudeReferenceDto(md5 = "m1", displayName = refName, fileName = "ref.png")
                             )
                         },
-                        onSendTemplate = { _, _, ref, _ -> sentRefMd5 = ref?.md5 },
-                        onSendCustom = { _, _, _, _, _ -> }
+                        onSendTemplate = { _, _, ref -> sentRefMd5 = ref?.md5 },
+                        onSendCustom = { _, _, _, _ -> }
                     )
                 }
             }

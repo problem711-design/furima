@@ -261,3 +261,26 @@ test('番号だけモード (stampOnly): 加工方法セレクトと送信分岐
     assert.ok(csDelivery.includes('private static byte[] StampNumberOnImage'), 'StampNumberOnImage がない');
     assert.ok(csDelivery.includes('TryBuildClaudeDeliveryCopy(raw, out normalized'), '配達用コピー化の流用がない');
 });
+
+test('番号の統一 (Build 4): AI 側の番号チェック廃止と写真ごとの番号指定', () => {
+    const html = readFileSync(htmlPath, 'utf8');
+    const csClaude = readFileSync(path.join(repoRoot, 'tools', 'FurimaServerNative.Claude.cs'), 'utf8');
+    const csDelivery = readFileSync(path.join(repoRoot, 'tools', 'FurimaServerNative.ClaudeDelivery.cs'), 'utf8');
+    const csStore = readFileSync(path.join(repoRoot, 'tools', 'ClaudeJobStore.cs'), 'utf8');
+    // ワーカー後付け番号の UI (ダッシュボードの番号チェック) は廃止
+    assert.ok(!html.includes("id='viewer-claude-stamp-check'"), 'ダッシュボードの番号チェックが残っている');
+    assert.ok(!html.includes('viewerStampChecked'), 'viewerStampChecked が残っている');
+    assert.ok(!html.includes('payload.stampNumber'), 'stampNumber ペイロードが残っている');
+    // 写真ごとの番号指定パネルと送信
+    assert.ok(html.includes("id='viewer-claude-stamp-numbers'"), '番号指定パネルがない');
+    assert.ok(html.includes('function renderViewerStampNumbers()'), '番号パネルの描画関数がない');
+    assert.ok(html.includes('t.number = viewerStampNumberFor(t.md5, i + 1)'), '写真ごとの番号の割り当てがない');
+    // サーバー側: ClaudeJobPhoto.number の保持と実効番号の決定
+    assert.ok(csStore.includes('public int number'), 'ClaudeJobPhoto に number フィールドがない');
+    assert.ok(csClaude.includes('obj["number"]'), '作成ハンドラが number を読んでいない');
+    assert.ok(csClaude.includes('{ "number", ph.number }'), '公開ジョブ JSON に number がない');
+    assert.ok(csDelivery.includes('photo.number >= 1 && photo.number <= 999'), '実効番号の決定がない');
+    // listText は番号だけ分岐より前で宣言する (Build 3 の TDZ バグ是正)
+    const sendFn = html.slice(html.indexOf('async function sendViewerPhotosToClaude()'));
+    assert.ok(sendFn.indexOf('const listText') < sendFn.indexOf("modeSel.value === 'stamp'"), 'listText の宣言位置が番号だけ分岐より後になっている');
+});

@@ -284,7 +284,7 @@
                     </div>
                     <div class='bg-slate-50 p-2 rounded border border-slate-100 flex items-center justify-between text-[11px]'>
                         <span class='text-slate-600 font-medium'>バージョン</span>
-                        <span class='font-mono font-bold text-slate-700'>v1.7 (Build 3)</span>
+                        <span class='font-mono font-bold text-slate-700'>v1.7 (Build 4)</span>
                     </div>
                     <button onclick='openCleanupModal()' class='w-full bg-amber-700 hover:bg-amber-800 text-white font-medium py-1.5 px-2.5 rounded-lg text-xs flex items-center justify-center gap-1.5 transition'>
                         <i class='fa-solid fa-broom text-xs'></i> 売却30日経過写真の整理
@@ -555,12 +555,9 @@
                 </span>
                 <span id='viewer-claude-reference-empty' class='text-slate-500'>未選択（チェックを入れると選択画面が開きます）</span>
             </div>
-            <div id='viewer-claude-stamp-bar' class='bg-violet-50/70 px-5 py-1.5 border-b border-violet-100 flex flex-wrap items-center gap-2 text-[11px] text-slate-700'>
-                <label class='flex items-center gap-1.5 font-bold cursor-pointer' title='結果写真の左上に受け取り順の番号を振ります'>
-                    <input type='checkbox' id='viewer-claude-stamp-check' checked class='w-3.5 h-3.5 accent-violet-600 cursor-pointer'>
-                    番号を振る
-                </label>
-                <span id='viewer-claude-stamp-note' class='hidden text-amber-700'>※本文に「番号なし」が含まれるため番号は振られません</span>
+            <div id='viewer-claude-stamp-numbers' class='hidden bg-violet-50/70 px-5 py-2 border-b border-violet-100 text-[11px] text-slate-700'>
+                <div class='font-bold mb-1'>振る番号（未入力なら選択順に 1 から。写真ごとに好きな番号へ変更できます）</div>
+                <div id='viewer-claude-stamp-numbers-list' class='flex flex-col gap-1'></div>
             </div>
 
             <div class='p-4 flex-1 overflow-y-auto custom-scroll space-y-4'>
@@ -3203,8 +3200,8 @@
             currentViewerTab = 'group';
             selectedViewerPhotoKeys.clear();
             clearViewerReference();
-            // §94.2-2: 番号チェックは開くたびに既定 ON へ戻す (他商品への引きずり防止)
-            resetViewerStampCheck();
+            // 番号だけモードの番号指定は開くたびに消す (他商品への引きずり防止)
+            viewerStampNumberOverrides = {};
 
             const viewerTitleEl = document.getElementById('viewer-title');
             viewerTitleEl.innerText = '写真ギャラリー: ' + (item.title || '無題');
@@ -3287,9 +3284,7 @@
             if (bundleNote) bundleNote.classList.toggle('hidden', !isBundle);
             const refBar = document.getElementById('viewer-claude-reference-bar');
             if (refBar) refBar.classList.toggle('hidden', isBundle || stampMode);
-            const stampBar = document.getElementById('viewer-claude-stamp-bar');
-            if (stampBar) stampBar.classList.toggle('hidden', isBundle || stampMode);
-            if (typeof updateViewerStampNote === 'function') updateViewerStampNote();
+            renderViewerStampNumbers();
         }
 
         function toggleViewerPhotoSelect(index, event) {
@@ -3667,35 +3662,58 @@
             }
         }
 
-        // フェーズ 6-15 (§50): 番号スタンプのチェック状態と、本文キーワードによる実効判定
-        function viewerStampChecked() {
-            const el = document.getElementById('viewer-claude-stamp-check');
-            return el ? !!el.checked : true;
+        // 番号だけモード (v1.7 Build 4): 写真ごとの番号指定。キー = 写真の md5、値 = 入力された番号 (未入力は選択順の位置)。
+        let viewerStampNumberOverrides = {};
+
+        function viewerStampNumberFor(md5, position) {
+            const v = parseInt(viewerStampNumberOverrides[md5], 10);
+            return (v >= 1 && v <= 999) ? v : position;
         }
 
-        function viewerEffectivePromptText() {
-            if (viewerClaudeSelType === 'custom') return viewerClaudeCustomText || '';
-            const tpl = (pcSettings.promptTemplates || []).find(t => t.id === viewerClaudeSelTemplateId);
-            return tpl ? (tpl.content || '') : '';
+        function onViewerStampNumberChange(md5, el) {
+            const raw = (el.value || '').trim();
+            const v = parseInt(raw, 10);
+            if (raw === '' || isNaN(v) || v < 1 || v > 999) {
+                delete viewerStampNumberOverrides[md5];
+                el.value = '';
+                return;
+            }
+            viewerStampNumberOverrides[md5] = String(v);
+            el.value = String(v);
         }
 
-        function viewerStampEffective() {
-            if (!viewerStampChecked()) return false;
-            const text = viewerEffectivePromptText();
-            return !(text && text.indexOf('番号なし') >= 0);
-        }
-
-        function updateViewerStampNote() {
-            const note = document.getElementById('viewer-claude-stamp-note');
-            if (!note) return;
-            const text = viewerEffectivePromptText();
-            note.classList.toggle('hidden', !(text && text.indexOf('番号なし') >= 0));
-        }
-
-        function resetViewerStampCheck() {
-            const el = document.getElementById('viewer-claude-stamp-check');
-            if (el) el.checked = true;
-            updateViewerStampNote();
+        function renderViewerStampNumbers() {
+            const panel = document.getElementById('viewer-claude-stamp-numbers');
+            const list = document.getElementById('viewer-claude-stamp-numbers-list');
+            if (!panel || !list) return;
+            const modeSel = document.getElementById('viewer-claude-mode');
+            const stampMode = modeSel ? modeSel.value === 'stamp' : false;
+            const item = allItems.find(i => i.id === currentViewerItemId);
+            const photos = (item && item.photos) ? item.photos : [];
+            const rows = [];
+            let pos = 0;
+            selectedViewerPhotoKeys.forEach(key => {
+                const hit = resolveViewerPhotoByKey(photos, key);
+                if (!hit || !hit.photo.md5Hash) return;
+                pos++;
+                const md5 = hit.photo.md5Hash;
+                const val = viewerStampNumberOverrides[md5] !== undefined ? viewerStampNumberOverrides[md5] : '';
+                rows.push({ pos: pos, md5: md5, fileName: hit.photo.fileName || md5, val: val });
+            });
+            if (!stampMode || rows.length === 0) {
+                panel.classList.add('hidden');
+                list.innerHTML = '';
+                return;
+            }
+            panel.classList.remove('hidden');
+            list.innerHTML = rows.map(r =>
+                "<div class='flex items-center gap-2'>" +
+                "<span class='font-mono text-slate-500 w-6 text-right'>" + r.pos + ".</span>" +
+                "<span class='flex-1 truncate' title='" + escapeHtml(r.fileName) + "'>" + escapeHtml(r.fileName) + "</span>" +
+                "<span class='text-slate-500'>番号</span>" +
+                "<input type='number' min='1' max='999' step='1' value='" + escapeHtml(String(r.val)) + "' placeholder='" + r.pos + "' aria-label='振る番号' onchange='onViewerStampNumberChange(\"" + escapeHtml(r.md5) + "\", this)' class='w-16 border border-violet-300 rounded px-1.5 py-0.5 bg-white text-slate-700 font-mono'>" +
+                "</div>"
+            ).join('');
         }
 
         function updateViewerReferenceBar() {
@@ -4132,10 +4150,13 @@
                 showToast('写真の選択状態が変わっています。選択し直してください');
                 return;
             }
+            const listText = targets.map((t, i) => (i + 1) + '. ' + (t.fileName || t.md5)).join('\n');
             // 番号だけモード: テンプレート・参考画像・送り先は不要。サーバー側で即時に番号を振って完了する。
             const modeSel = document.getElementById('viewer-claude-mode');
             if (modeSel && modeSel.value === 'stamp') {
-                if (!(await showConfirm('「' + (item.title || '') + '」の写真 ' + targets.length + '枚に番号だけを振ります（AI 加工しません）。すぐに完了します。\n\n対象ファイル:\n' + listText, { confirmLabel: '番号を振る' }))) return;
+                targets.forEach((t, i) => { t.number = viewerStampNumberFor(t.md5, i + 1); });
+                const stampListText = targets.map(t => '番号' + t.number + ': ' + (t.fileName || t.md5)).join('\n');
+                if (!(await showConfirm('「' + (item.title || '') + '」の写真 ' + targets.length + '枚に番号だけを振ります（AI 加工しません）。すぐに完了します。\n\n対象ファイル:\n' + stampListText, { confirmLabel: '番号を振る' }))) return;
                 await postViewerClaudeJob(item, photos, targets, 'manual', '手動', { stampOnly: true });
                 return;
             }
@@ -4148,7 +4169,6 @@
             const queueSel = document.getElementById('viewer-claude-queue');
             const queue = queueSel ? queueSel.value : 'patrol';
             const queueLabel = queue === 'manual' ? '手動' : (queue === 'waiting' ? '待機' : '巡回');
-            const listText = targets.map((t, i) => (i + 1) + '. ' + (t.fileName || t.md5)).join('\n');
             if (viewerClaudeSelType === 'custom') {
                 const text = viewerClaudeCustomText.trim();
                 if (!text) {
@@ -4172,8 +4192,7 @@
             const tpl = (pcSettings.promptTemplates || []).find(t => t.id === templateId);
             const tplName = tpl ? tpl.name : '';
             const refNote = viewerClaudeReference ? '\n参考画像: ' + (viewerClaudeReference.displayName || viewerClaudeReference.md5) : '';
-            const stampNote = '\n番号スタンプ: ' + (viewerStampEffective() ? '振る' : '振らない');
-            if (!(await showConfirm('「' + (item.title || '') + '」の写真 ' + targets.length + '枚を、テンプレート「' + tplName + '」で Muse に送ります。\n送り先: ' + queueLabel + (queue === 'waiting' ? '（承認リクエストは送られません）' : '（スマホに承認リクエストが届きます）') + refNote + stampNote + '\n\n対象ファイル:\n' + listText, { confirmLabel: '送信する' }))) return;
+            if (!(await showConfirm('「' + (item.title || '') + '」の写真 ' + targets.length + '枚を、テンプレート「' + tplName + '」で Muse に送ります。\n送り先: ' + queueLabel + (queue === 'waiting' ? '（承認リクエストは送られません）' : '（スマホに承認リクエストが届きます）') + refNote + '\n\n対象ファイル:\n' + listText, { confirmLabel: '送信する' }))) return;
             const tplExtras = { templateId: templateId };
             if (viewerClaudeReference) { tplExtras.referenceMd5 = viewerClaudeReference.md5; tplExtras.referenceFileName = viewerClaudeReference.displayName || ''; }
             await postViewerClaudeJob(item, photos, targets, queue, queueLabel, tplExtras);
@@ -4234,8 +4253,7 @@
             const nameNote = registerName ? '\nテンプレート「' + registerName + '」として登録します' : '';
             // §92.3-1: テンプレート送信の確認文と揃え、参考画像の添付も明示する
             const refNote = pending.reference ? '\n参考画像: ' + (pending.reference.displayName || pending.reference.fileName) : '';
-            const stampNote = '\n番号スタンプ: ' + (viewerStampEffective() ? '振る' : '振らない');
-            if (!(await showConfirm('「' + (pending.item.title || '') + '」の写真 ' + pending.targets.length + '枚を、手打ちプロンプトで Muse に送ります。\n送り先: ' + pending.queueLabel + (pending.queue === 'waiting' ? '（承認リクエストは送られません）' : '（スマホに承認リクエストが届きます）') + nameNote + refNote + stampNote + '\n\n対象ファイル:\n' + pending.listText, { confirmLabel: '送信する' }))) return;
+            if (!(await showConfirm('「' + (pending.item.title || '') + '」の写真 ' + pending.targets.length + '枚を、手打ちプロンプトで Muse に送ります。\n送り先: ' + pending.queueLabel + (pending.queue === 'waiting' ? '（承認リクエストは送られません）' : '（スマホに承認リクエストが届きます）') + nameNote + refNote + '\n\n対象ファイル:\n' + pending.listText, { confirmLabel: '送信する' }))) return;
             const extras = { promptText: pending.text };
             if (registerName) extras.registerTemplateName = registerName;
             if (pending.reference) { extras.referenceMd5 = pending.reference.md5; extras.referenceFileName = pending.reference.displayName || ''; }
@@ -4249,9 +4267,6 @@
             try {
                 const payload = { itemId: item.id, itemUuid: item.syncUuid || '', photos: targets, origin: 'pc', queue: queue };
                 Object.assign(payload, extras);
-                // フェーズ 6-15 (§50): 番号スタンプのチェック状態をジョブへ載せる
-                // 番号だけモードではサーバー側が常に番号を振るため送らない
-                if (!extras.stampOnly) payload.stampNumber = viewerStampChecked();
                 const res = await fetch('/api/claude/jobs', {
                     method: 'POST',
                     headers: getHeaders(),
@@ -4273,8 +4288,6 @@
                 if (data.templateRegistered) msg += '（テンプレートに登録しました）';
                 if (data.templateRegisterError) msg += '（テンプレート登録は失敗: ' + data.templateRegisterError + '）';
                 showToast(msg);
-                // §94.2-2: 送信成功後は番号チェックを既定 ON へ戻す (次回送信への引きずり防止)
-                resetViewerStampCheck();
                 // §40.4: 登録できたら設定を取り直して一覧へ即反映する
                 if (data.templateRegistered) await fetchSettings();
                 openClaudeJobsModal(queue === 'waiting' ? "waiting" : "active");

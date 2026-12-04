@@ -14,6 +14,8 @@ public class ClaudeJobPhoto
 {
     public string md5 { get; set; }
     public string fileName { get; set; }
+    // 番号だけモード (v1.7 Build 4): 写真ごとに指定する番号。0 = 未指定 (位置番号を使う)。
+    public int number { get; set; }
 }
 
 public class ClaudeJobResult
@@ -443,7 +445,7 @@ public static class ClaudeJobStore
         {
             foreach (var p in job.photos)
             {
-                clone.photos.Add(new ClaudeJobPhoto { md5 = p.md5, fileName = p.fileName });
+                clone.photos.Add(new ClaudeJobPhoto { md5 = p.md5, fileName = p.fileName, number = p.number });
             }
         }
         if (job.results != null)

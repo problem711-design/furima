@@ -593,7 +593,7 @@ fun ItemEditScreen(
             onDismiss = { showClaudeSendDialog = false },
             onFetchReferences = { viewModel.fetchClaudeReferences() },
             referenceImageUrl = { md5, thumb -> viewModel.claudeReferenceImageUrl(md5, thumb) },
-            onSendTemplate = { tpl, queue, reference, stamp ->
+            onSendTemplate = { tpl, queue, reference ->
                 showClaudeSendDialog = false
                 isSendingToClaude = true
                 viewModel.sendPhotosToClaude(
@@ -604,7 +604,6 @@ fun ItemEditScreen(
                     queue = queue,
                     referenceMd5 = reference?.md5 ?: "",
                     referenceFileName = reference?.displayName ?: "",
-                    stampNumber = stamp,
                     onError = { msg ->
                         isSendingToClaude = false
                         snackbarScope.launch {
@@ -630,7 +629,7 @@ fun ItemEditScreen(
                     }
                 )
             },
-            onSendCustom = { text, queue, registerName, reference, stamp ->
+            onSendCustom = { text, queue, registerName, reference ->
                 showClaudeSendDialog = false
                 isSendingToClaude = true
                 viewModel.sendPhotosToClaude(
@@ -643,7 +642,6 @@ fun ItemEditScreen(
                     registerTemplateName = registerName,
                     referenceMd5 = reference?.md5 ?: "",
                     referenceFileName = reference?.displayName ?: "",
-                    stampNumber = stamp,
                     onError = { msg ->
                         isSendingToClaude = false
                         snackbarScope.launch {

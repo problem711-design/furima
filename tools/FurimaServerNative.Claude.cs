@@ -30,7 +30,8 @@ internal partial class FurimaServerNative
                 photos.Add(new Dictionary<string, object>
                 {
                     { "md5", ph.md5 ?? "" },
-                    { "fileName", ph.fileName ?? "" }
+                    { "fileName", ph.fileName ?? "" },
+                    { "number", ph.number }
                 });
             }
         }
@@ -167,9 +168,17 @@ internal partial class FurimaServerNative
                     if (obj == null) continue;
                     string md5 = (obj.Value<string>("md5") ?? "").Trim().ToLower();
                     string fileName = (obj.Value<string>("fileName") ?? "").Trim();
+                    // 番号だけモード (v1.7 Build 4): 写真ごとの番号指定。1..999 の整数だけを採用し、それ以外は 0 (未指定)。
+                    int photoNumber = 0;
+                    var numTok = obj["number"];
+                    if (numTok != null && numTok.Type == JTokenType.Integer)
+                    {
+                        long nv = numTok.Value<long>();
+                        if (nv >= 1 && nv <= 999) photoNumber = (int)nv;
+                    }
                     if (!string.IsNullOrEmpty(md5))
                     {
-                        reqPhotos.Add(new ClaudeJobPhoto { md5 = md5, fileName = fileName });
+                        reqPhotos.Add(new ClaudeJobPhoto { md5 = md5, fileName = fileName, number = photoNumber });
                     }
                 }
             }
@@ -263,7 +272,7 @@ internal partial class FurimaServerNative
                                 {
                                     fn = Path.GetFileName(hashToFilePathMap[rp.md5]);
                                 }
-                                jobPhotos.Add(new ClaudeJobPhoto { md5 = rp.md5, fileName = fn ?? "" });
+                                jobPhotos.Add(new ClaudeJobPhoto { md5 = rp.md5, fileName = fn ?? "", number = rp.number });
                             }
 
                             if (missingMd5 != null)

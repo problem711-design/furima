@@ -67,8 +67,8 @@ fun ClaudeSendDialog(
     onDismiss: () -> Unit,
     onFetchReferences: (suspend () -> List<ClaudeReferenceDto>?)? = null,
     referenceImageUrl: ((md5: String, thumb: Boolean) -> Pair<String, String>?)? = null,
-    onSendTemplate: (TextTemplate, String, ClaudeReferenceDto?, Boolean) -> Unit,
-    onSendCustom: (promptText: String, queue: String, registerTemplateName: String?, ClaudeReferenceDto?, Boolean) -> Unit
+    onSendTemplate: (TextTemplate, String, ClaudeReferenceDto?) -> Unit,
+    onSendCustom: (promptText: String, queue: String, registerTemplateName: String?, ClaudeReferenceDto?) -> Unit
 ) {
     var useCustom by remember { mutableStateOf(templates.isEmpty()) }
     var selectedId by remember { mutableStateOf(templates.firstOrNull()?.id) }
@@ -80,8 +80,6 @@ fun ClaudeSendDialog(
     var showRegisterName by remember { mutableStateOf(false) }
     var registerName by remember { mutableStateOf("") }
     var registerError by remember { mutableStateOf<String?>(null) }
-    // フェーズ 6-15 (§50): 番号スタンプのチェック (既定 ON)
-    var stampNumber by remember { mutableStateOf(true) }
     // フェーズ 6-13 (§47.10): 参考画像の添付 (チェック ON でピッカーを開く。管理は PC のみ)
     var attachReference by remember { mutableStateOf(false) }
     var selectedReference by remember { mutableStateOf<ClaudeReferenceDto?>(null) }
@@ -150,7 +148,7 @@ fun ClaudeSendDialog(
                     }
                     TextButton(onClick = {
                         showRegisterConfirm = false
-                        onSendCustom(customTrimmed, queue, null, selectedReference, stampNumber)
+                        onSendCustom(customTrimmed, queue, null, selectedReference)
                     }) {
                         Text("登録しないで送信")
                     }
@@ -189,7 +187,7 @@ fun ClaudeSendDialog(
                             registerError = "同名のテンプレートが既にあります: $name"
                         else -> {
                             showRegisterName = false
-                            onSendCustom(customTrimmed, queue, name, selectedReference, stampNumber)
+                            onSendCustom(customTrimmed, queue, name, selectedReference)
                         }
                     }
                 }) {
@@ -461,31 +459,6 @@ fun ClaudeSendDialog(
                     }
                 }
                 }
-                // フェーズ 6-15 (§50): 番号スタンプのチェック (既定 ON)。
-                // 本文に「番号なし」が含まれる場合はチェック状態によらず番号なしになる (§94.2-2 の注記)
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .minimumInteractiveComponentSize()
-                        .toggleable(value = stampNumber, role = Role.Checkbox) { stampNumber = it }
-                        .padding(vertical = 2.dp)
-                ) {
-                    Checkbox(
-                        checked = stampNumber,
-                        onCheckedChange = null
-                    )
-                    Text("番号を振る", style = FurimaTheme.textRoles.body, fontWeight = FontWeight.Bold)
-                }
-                val effectivePromptText = if (useCustom) customText else (selected?.content ?: "")
-                if (effectivePromptText.contains("番号なし")) {
-                    Text(
-                        "※本文に「番号なし」が含まれるため、番号は振られません",
-                        style = FurimaTheme.textRoles.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
                 // フェーズ 6-13 (§47.10): 参考画像の添付 (チェック ON でピッカーを開く)
                 if (onFetchReferences != null) {
                     Spacer(modifier = Modifier.height(12.dp))
@@ -567,7 +540,7 @@ fun ClaudeSendDialog(
                     if (useCustom) {
                         showRegisterConfirm = true
                     } else {
-                        selected?.let { onSendTemplate(it, queue, selectedReference, stampNumber) }
+                        selected?.let { onSendTemplate(it, queue, selectedReference) }
                     }
                 },
                 enabled = sendEnabled
