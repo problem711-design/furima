@@ -101,18 +101,27 @@ internal partial class FurimaServerNative
         return ext == ".jpg" || ext == ".jpeg" || ext == ".png" || ext == ".webp" || ext == ".gif" || ext == ".bmp";
     }
 
-    private static bool IsIgnoredAutoImportPath(string fullPath)
+    internal static bool IsIgnoredAutoImportPath(string fullPath)
     {
-        if (string.IsNullOrEmpty(fullPath) || string.IsNullOrEmpty(syncDir)) return true;
-        string photoTrashPrefix = Path.Combine(syncDir, "_photo_trash");
+        string activeSyncDir = !string.IsNullOrEmpty(syncDir) ? syncDir : SyncStore.SyncDir;
+        if (string.IsNullOrEmpty(fullPath) || string.IsNullOrEmpty(activeSyncDir)) return true;
+        string photoTrashPrefix = Path.Combine(activeSyncDir, "_photo_trash");
         if (fullPath.StartsWith(photoTrashPrefix, StringComparison.OrdinalIgnoreCase)) return true;
         // フェーズ 6-13 (§47.11-1): 参考画像の 3 ディレクトリも自動取り込みの対象外にする
-        string refInboxPrefix = Path.Combine(syncDir, "_reference_inbox");
+        string refInboxPrefix = Path.Combine(activeSyncDir, "_reference_inbox");
         if (fullPath.StartsWith(refInboxPrefix, StringComparison.OrdinalIgnoreCase)) return true;
-        string refPhotosPrefix = Path.Combine(syncDir, "_reference_photos");
+        string refPhotosPrefix = Path.Combine(activeSyncDir, "_reference_photos");
         if (fullPath.StartsWith(refPhotosPrefix, StringComparison.OrdinalIgnoreCase)) return true;
-        string refThumbsPrefix = Path.Combine(syncDir, "_reference_thumbs");
+        string refThumbsPrefix = Path.Combine(activeSyncDir, "_reference_thumbs");
         if (fullPath.StartsWith(refThumbsPrefix, StringComparison.OrdinalIgnoreCase)) return true;
+        // 専用画像エディタの作業領域（設計図 JSON・マスク・ロゴ・基準背景）は商品写真自動取込から完全除外する
+        string editorWorkspacePrefix = Path.Combine(activeSyncDir, "_editor_workspace");
+        if (string.Equals(fullPath, editorWorkspacePrefix, StringComparison.OrdinalIgnoreCase) ||
+            fullPath.StartsWith(editorWorkspacePrefix + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+            fullPath.StartsWith(editorWorkspacePrefix + Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
         string fileName = Path.GetFileName(fullPath);
         if (string.IsNullOrEmpty(fileName)) return true;
         if (fileName.StartsWith(".") || fileName.StartsWith("~")) return true;

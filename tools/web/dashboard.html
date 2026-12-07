@@ -73,6 +73,9 @@
                 <button onclick='openYahooSplit()' class='bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold px-2 py-0.5 rounded shadow-sm transition flex items-center gap-1 border border-rose-400/50 whitespace-nowrap shrink-0' title='Yahoo!フリマ出品画面を通常タブで開きます（タブを切り離して Win + ← / → で左右に並べて利用できます）'>
                     <i class='fa-solid fa-up-right-from-square text-[11px]'></i> <span class='hidden md:inline'>Yahoo!フリマ</span>出品画面<span class='hidden xl:inline'>を開く</span>
                 </button>
+                <a href='/editor' target='_blank' rel='noopener' class='bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold px-2 py-0.5 rounded shadow-sm transition flex items-center gap-1 border border-emerald-400/50 whitespace-nowrap shrink-0' title='別タブでブレスレット画像専用エディタを開きます'>
+                    <i class='fa-solid fa-wand-magic-sparkles text-[11px]'></i> <span class='hidden md:inline'>画像</span>エディタ
+                </a>
             </div>
 
             <!-- 中央・右側: ステータスフィルター (広幅: チップ / 狭幅: ドロップダウン) & 検索ボックス -->
@@ -284,7 +287,7 @@
                     </div>
                     <div class='bg-slate-50 p-2 rounded border border-slate-100 flex items-center justify-between text-[11px]'>
                         <span class='text-slate-600 font-medium'>バージョン</span>
-                        <span class='font-mono font-bold text-slate-700'>v1.7 (Build 4)</span>
+                        <span class='font-mono font-bold text-slate-700'>v1.7 (Build 5)</span>
                     </div>
                     <button onclick='openCleanupModal()' class='w-full bg-amber-700 hover:bg-amber-800 text-white font-medium py-1.5 px-2.5 rounded-lg text-xs flex items-center justify-center gap-1.5 transition'>
                         <i class='fa-solid fa-broom text-xs'></i> 売却30日経過写真の整理
@@ -596,6 +599,9 @@
                 </button>
                 <a id='lightbox-newtab-link' href='#' target='_blank' class='bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-xs font-bold px-3 py-1.5 rounded-lg transition flex items-center gap-1.5'>
                     <i class='fa-solid fa-up-right-from-square'></i> 別タブ
+                </a>
+                <a id='lightbox-editor-link' href='/editor' target='_blank' rel='noopener' class='bg-emerald-700 hover:bg-emerald-600 border border-emerald-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition flex items-center gap-1.5' title='この写真を画像エディタ（別タブ）で編集'>
+                    <i class='fa-solid fa-wand-magic-sparkles'></i> 画像編集
                 </a>
                 <label id='lightbox-claude-select-wrap' onclick='event.stopPropagation()' class='hidden bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer items-center gap-1.5' title='この写真を Muse 送信の選択に含める (ビューアと共有)'>
                     <input type='checkbox' id='lightbox-claude-select' onchange='toggleLightboxClaudeSelect()' class='w-3.5 h-3.5 accent-indigo-500 cursor-pointer'>
@@ -4492,6 +4498,7 @@
                     <button type='button' data-photo-url='${escapeHtml(url)}' onclick='copyPhotoBlob(this.dataset.photoUrl)' class='flex-1 bg-white hover:bg-slate-200 border border-slate-200 text-slate-700 py-1 rounded font-bold transition flex items-center justify-center gap-1' title='クリップボードに画像をコピー'>
                         <i class='fa-regular fa-copy text-indigo-600'></i> 画像コピー
                     </button>
+                    ${photo.md5Hash ? `<a href='/editor?itemId=${encodeURIComponent(photo.childItemId || currentViewerItemId)}&photoMd5=${encodeURIComponent(photo.md5Hash)}' target='_blank' rel='noopener' onclick='event.stopPropagation()' class='bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 px-2 py-1 rounded font-bold transition flex items-center justify-center gap-1' title='この写真を画像エディタ（別タブ）で開く'><i class='fa-solid fa-wand-magic-sparkles'></i></a>` : ''}
                     <button type='button' onclick='openPhotoLightbox(${index})' class='bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 px-2 py-1 rounded font-bold transition flex items-center justify-center' title='原寸表示 (送り・戻し)'>
                         <i class='fa-solid fa-expand'></i>
                     </button>
@@ -4545,6 +4552,11 @@
             }
             document.getElementById('lightbox-main-img').src = url;
             document.getElementById('lightbox-newtab-link').href = url;
+            const lbEdLink = document.getElementById('lightbox-editor-link');
+            if (lbEdLink) {
+                const targetEdItemId = photo.childItemId || currentViewerItemId || '';
+                lbEdLink.href = photo.md5Hash ? ('/editor?itemId=' + encodeURIComponent(targetEdItemId) + '&photoMd5=' + encodeURIComponent(photo.md5Hash)) : '/editor';
+            }
             document.getElementById('lightbox-prev-btn').disabled = (lightboxIndex <= 0);
             document.getElementById('lightbox-next-btn').disabled = (lightboxIndex >= lightboxPhotos.length - 1);
 

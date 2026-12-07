@@ -4,6 +4,7 @@ using System.IO;
 using System.Net;
 using System.Reflection;
 using System.Text;
+using Newtonsoft.Json.Linq;
 
 public static class FurimaServerTests
 {
@@ -276,6 +277,77 @@ public static class FurimaServerTests
                 ClaudeJobStore.MutateJob(j2.jobId, j => { j.status = "processing"; return true; });
                 ClaudeJobStore.MutateJob(j3.jobId, j => { j.status = "approved"; return true; });
                 AssertTrue(ClaudeJobStore.CountExecutableJobs() == 2, "Expected 2 executable jobs, got " + ClaudeJobStore.CountExecutableJobs());
+            });
+
+            RunTest("DashboardHtml.GetEditorHtml embeds auth token cleanly", () =>
+            {
+                string editorHtml = DashboardHtml.GetEditorHtml("ed'tok\\1");
+                AssertTrue(!editorHtml.Contains("__AUTH_TOKEN__"), "__AUTH_TOKEN__ placeholder remained in GetEditorHtml");
+                AssertTrue(editorHtml.Contains("ed\\'tok\\\\1"), "Auth token was not JS-escaped in GetEditorHtml");
+            });
+
+            RunTest("IsIgnoredAutoImportPath excludes _editor_workspace and keeps normal item photos", () =>
+            {
+                string syncDir = Path.Combine(tempRoot, "editor_ignore_test");
+                Directory.CreateDirectory(syncDir);
+                SyncStore.SetSyncDirForTest(syncDir);
+
+                AssertTrue(FurimaServerNative.IsIgnoredAutoImportPath(Path.Combine(syncDir, "_editor_workspace")), "_editor_workspace root must be ignored");
+                AssertTrue(FurimaServerNative.IsIgnoredAutoImportPath(Path.Combine(Path.Combine(syncDir, "_editor_workspace"), Path.Combine("projects", "item_1.json"))), "_editor_workspace projects must be ignored");
+                AssertTrue(FurimaServerNative.IsIgnoredAutoImportPath(Path.Combine(Path.Combine(syncDir, "_editor_workspace"), Path.Combine("masks", "item_1.png"))), "_editor_workspace masks must be ignored");
+                AssertTrue(!FurimaServerNative.IsIgnoredAutoImportPath(Path.Combine(Path.Combine(syncDir, "12_bracelet"), "photo_abcd1234.jpg")), "Normal item photo must not be ignored");
+            });
+
+            RunTest("Editor key validation and workspace project/mask/asset CRUD round-trip", () =>
+            {
+                string syncDir = Path.Combine(tempRoot, "editor_crud_test");
+                Directory.CreateDirectory(syncDir);
+                SyncStore.SetSyncDirForTest(syncDir);
+
+                AssertTrue(FurimaServerNative.IsValidEditorKey("item_12_abcdef01"), "Valid key rejected");
+                AssertTrue(!FurimaServerNative.IsValidEditorKey("../secret"), "Path traversal key must be rejected");
+                AssertTrue(!FurimaServerNative.IsValidEditorKey("a/b"), "Slash key must be rejected");
+                AssertTrue(!FurimaServerNative.IsValidEditorAssetId("bad..id"), "Traversal asset id must be rejected");
+
+                byte[] pngBytes = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D };
+                string maskUrl = "data:image/png;base64," + Convert.ToBase64String(pngBytes);
+                var projObj = new JObject();
+                projObj["itemId"] = 12;
+                projObj["itemUuid"] = "uuid-12";
+                projObj["sourceMd5"] = "abcdef0123456789abcdef0123456789";
+                projObj["mode"] = "whitebg";
+                projObj["maskDataUrl"] = maskUrl;
+
+                long updatedAt;
+                string saveErr;
+                AssertTrue(FurimaServerNative.SaveEditorProjectInternal("item_12_abcdef01", projObj, out updatedAt, out saveErr), "SaveEditorProjectInternal failed: " + saveErr);
+                AssertTrue(updatedAt > 0, "updatedAt should be set");
+
+                var list = FurimaServerNative.ListEditorProjectsInternal();
+                AssertTrue(list.Count == 1, "Expected 1 editor project, got " + list.Count);
+                AssertEquals("item_12_abcdef01", Convert.ToString(list[0]["projectKey"]), "Project key mismatch");
+                AssertTrue((bool)list[0]["hasMask"], "hasMask should be true");
+
+                var loaded = FurimaServerNative.LoadEditorProjectInternal("item_12_abcdef01");
+                AssertTrue(loaded != null, "LoadEditorProjectInternal returned null");
+                AssertEquals(maskUrl, (string)loaded["maskDataUrl"], "maskDataUrl round-trip mismatch");
+
+                string assetErr;
+                AssertTrue(FurimaServerNative.SaveEditorAssetInternal("stamps", "bad", new byte[] { 1, 2, 3 }, 10, 10, out assetErr) == null, "Non-image asset must be rejected");
+                var stamp = FurimaServerNative.SaveEditorAssetInternal("stamps", "ShopLogo", pngBytes, 100, 50, out assetErr);
+                AssertTrue(stamp != null, "SaveEditorAssetInternal failed: " + assetErr);
+
+                var assets = FurimaServerNative.ListEditorAssetsInternal();
+                var stampsList = assets["stamps"] as List<Dictionary<string, object>>;
+                AssertTrue(stampsList != null && stampsList.Count == 1, "Expected 1 stamp asset");
+
+                byte[] readBytes;
+                string readMime;
+                AssertTrue(FurimaServerNative.TryReadEditorAssetBytesInternal("stamps", Convert.ToString(stamp["id"]), out readBytes, out readMime), "TryReadEditorAssetBytesInternal failed");
+                AssertEquals("image/png", readMime, "MIME mismatch");
+                AssertTrue(FurimaServerNative.DeleteEditorAssetInternal("stamps", Convert.ToString(stamp["id"])), "DeleteEditorAssetInternal failed");
+                AssertTrue(FurimaServerNative.DeleteEditorProjectInternal("item_12_abcdef01"), "DeleteEditorProjectInternal failed");
+                AssertTrue(FurimaServerNative.LoadEditorProjectInternal("item_12_abcdef01") == null, "Deleted project should be null");
             });
         }
         finally

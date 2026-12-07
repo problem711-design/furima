@@ -1,0 +1,3478 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>フリマ ブレスレット画像エディタ</title>
+<style>
+  :root {
+    --bg-app: #e2e8f0;
+    --bg-panel: #ffffff;
+    --bg-subtle: #f8fafc;
+    --bg-canvas-well: #cbd5e1;
+    --border: #cbd5e1;
+    --border-strong: #94a3b8;
+    --text-main: #0f172a;
+    --text-muted: #475569;
+    --accent: #0f766e;
+    --accent-hover: #0d9488;
+    --accent-soft: #ccfbf1;
+    --indigo: #4338ca;
+    --indigo-soft: #e0e7ff;
+    --amber: #b45309;
+    --amber-soft: #fef3c7;
+    --danger: #dc2626;
+    --danger-soft: #fee2e2;
+    --radius: 8px;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    font-family: "Yu Gothic UI", "Hiragino Sans", "Meiryo", system-ui, -apple-system, sans-serif;
+    background: var(--bg-app);
+    color: var(--text-main);
+    font-size: 13px;
+    overflow: hidden;
+  }
+  button, input, select, textarea { font-family: inherit; font-size: 12px; }
+  button { cursor: pointer; }
+  .app-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    width: 100vw;
+  }
+  /* Header */
+  .topbar {
+    height: 48px;
+    background: #1e293b;
+    color: #f8fafc;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px;
+    gap: 10px;
+    border-bottom: 1px solid #0f172a;
+    flex-shrink: 0;
+  }
+  .topbar-left, .topbar-center, .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 800;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  .brand-badge {
+    font-size: 10px;
+    background: #0f766e;
+    color: #ccfbf1;
+    padding: 2px 6px;
+    border-radius: 999px;
+    font-weight: 700;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: #ffffff;
+    color: var(--text-main);
+    font-weight: 700;
+    white-space: nowrap;
+    transition: background 0.12s, border-color 0.12s, opacity 0.12s;
+  }
+  .btn:hover:not(:disabled) { background: #f1f5f9; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-dark {
+    background: #334155;
+    border-color: #475569;
+    color: #f8fafc;
+  }
+  .btn-dark:hover:not(:disabled) { background: #475569; }
+  .btn-primary {
+    background: var(--accent);
+    border-color: #115e59;
+    color: #ffffff;
+  }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+  .btn-indigo {
+    background: var(--indigo);
+    border-color: #3730a3;
+    color: #ffffff;
+  }
+  .btn-indigo:hover:not(:disabled) { background: #4f46e5; }
+  .btn-danger {
+    background: #fff;
+    border-color: #fca5a5;
+    color: var(--danger);
+  }
+  .btn-danger:hover:not(:disabled) { background: var(--danger-soft); }
+  .btn-sm { padding: 3px 8px; font-size: 11px; }
+  .btn-xs { padding: 2px 6px; font-size: 11px; }
+  .pill {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #334155;
+    color: #cbd5e1;
+    white-space: nowrap;
+  }
+  .pill.dirty { background: #92400e; color: #fef3c7; }
+  .pill.saved { background: #065f46; color: #d1fae5; }
+
+  /* Workspace 3-column layout */
+  .workspace {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr) 360px;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .panel {
+    background: var(--bg-panel);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .left-panel { border-right: 1px solid var(--border); }
+  .right-panel { border-left: 1px solid var(--border); }
+  .panel-header {
+    padding: 8px 10px;
+    background: var(--bg-subtle);
+    border-bottom: 1px solid var(--border);
+    font-weight: 800;
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .panel-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+    min-height: 0;
+  }
+
+  /* Left sidebar: Item search & photo picker */
+  .search-box {
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #ffffff;
+  }
+  .filter-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 6px;
+  }
+  .chip {
+    padding: 3px 7px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: #ffffff;
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .chip.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+  }
+  .item-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .item-card {
+    display: flex;
+    gap: 8px;
+    padding: 6px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: #ffffff;
+    cursor: pointer;
+    transition: border-color 0.12s, background 0.12s;
+  }
+  .item-card:hover { background: #f8fafc; border-color: var(--border-strong); }
+  .item-card.selected { border-color: var(--accent); background: #f0fdfa; box-shadow: inset 0 0 0 1px var(--accent); }
+  .item-thumb {
+    width: 48px;
+    height: 48px;
+    border-radius: 5px;
+    object-fit: cover;
+    background: #e2e8f0;
+    flex-shrink: 0;
+  }
+  .item-meta { min-width: 0; flex: 1; }
+  .item-title {
+    font-weight: 700;
+    font-size: 12px;
+    line-height: 1.3;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .item-sub {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 3px;
+    font-size: 10px;
+    color: var(--text-muted);
+    align-items: center;
+  }
+  .badge {
+    display: inline-block;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 700;
+    background: #e2e8f0;
+    color: #334155;
+  }
+  .badge-draft { background: #fef3c7; color: #92400e; }
+  .badge-done { background: #d1fae5; color: #065f46; }
+  .badge-listed { background: #dbeafe; color: #1e40af; }
+  .badge-editor { background: #ccfbf1; color: #115e59; border: 1px solid #5eead4; }
+
+  .photo-strip-wrap {
+    border-top: 1px solid var(--border);
+    background: var(--bg-subtle);
+    padding: 8px;
+    flex-shrink: 0;
+    max-height: 220px;
+    overflow-y: auto;
+  }
+  .photo-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .photo-cell {
+    position: relative;
+    aspect-ratio: 1 / 1;
+    border-radius: 6px;
+    overflow: hidden;
+    border: 2px solid transparent;
+    background: #e2e8f0;
+    cursor: pointer;
+  }
+  .photo-cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .photo-cell.selected { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.25); }
+  .photo-idx {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    background: rgba(15, 23, 42, 0.72);
+    color: #fff;
+    font-size: 10px;
+    padding: 0 4px;
+    border-radius: 3px;
+    font-weight: 700;
+  }
+  .photo-draft-dot {
+    position: absolute;
+    bottom: 2px;
+    right: 2px;
+    background: #0f766e;
+    color: #fff;
+    font-size: 9px;
+    padding: 1px 4px;
+    border-radius: 3px;
+    font-weight: 700;
+  }
+
+  /* Center Canvas Stage */
+  .stage-column {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: var(--bg-canvas-well);
+  }
+  .stage-toolbar {
+    background: #f1f5f9;
+    border-bottom: 1px solid var(--border);
+    padding: 6px 10px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .tool-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: #e2e8f0;
+    padding: 3px;
+    border-radius: 7px;
+  }
+  .tool-btn {
+    padding: 4px 8px;
+    border-radius: 5px;
+    border: none;
+    background: transparent;
+    color: #334155;
+    font-weight: 700;
+    font-size: 11px;
+  }
+  .tool-btn.active {
+    background: #ffffff;
+    color: var(--accent);
+    box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+  }
+  .stage-viewport {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at center, #d6dde6 0%, #bfc8d4 100%);
+    user-select: none;
+  }
+  #stage-canvas {
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.28), 0 0 0 1px rgba(15, 23, 42, 0.25);
+    background: #ffffff;
+    image-rendering: auto;
+    touch-action: none;
+  }
+  .stage-hint {
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(15, 23, 42, 0.8);
+    color: #f8fafc;
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  .empty-stage {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #475569;
+    text-align: center;
+    padding: 24px;
+    pointer-events: none;
+  }
+
+  /* Right Inspector */
+  .tabs-bar {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    background: #f1f5f9;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .tab-btn {
+    border: none;
+    background: transparent;
+    padding: 8px 4px;
+    font-weight: 800;
+    font-size: 11px;
+    color: var(--text-muted);
+    border-bottom: 2px solid transparent;
+  }
+  .tab-btn.active {
+    color: var(--accent);
+    background: #ffffff;
+    border-bottom-color: var(--accent);
+  }
+  .section-box {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 9px;
+    margin-bottom: 10px;
+    background: #ffffff;
+  }
+  .section-title {
+    font-weight: 800;
+    font-size: 12px;
+    margin: 0 0 7px 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    color: #0f172a;
+  }
+  .field-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .field-row label {
+    font-size: 11px;
+    font-weight: 700;
+    color: #334155;
+    white-space: nowrap;
+  }
+  .field-row input[type="range"] { flex: 1; accent-color: var(--accent); }
+  .val-pill {
+    font-family: ui-monospace, monospace;
+    font-size: 11px;
+    min-width: 36px;
+    text-align: right;
+    color: #0f172a;
+    font-weight: 700;
+  }
+  .input-ctrl, .select-ctrl, .textarea-ctrl {
+    width: 100%;
+    padding: 5px 7px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: #ffffff;
+    color: var(--text-main);
+  }
+  .textarea-ctrl { resize: vertical; min-height: 60px; }
+  .stone-palette {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .stone-chip {
+    padding: 3px 7px;
+    border-radius: 5px;
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .stone-chip.extracted {
+    border-color: #5eead4;
+    background: #f0fdfa;
+    color: #115e59;
+    font-weight: 800;
+  }
+  .stone-chip.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+  }
+  .callout-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 160px;
+    overflow-y: auto;
+  }
+  .callout-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 4px 7px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    font-size: 11px;
+    background: #f8fafc;
+    cursor: pointer;
+  }
+  .callout-row.selected { border-color: var(--accent); background: #f0fdfa; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .asset-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .asset-tile {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px;
+    background: #f8fafc;
+    text-align: center;
+    cursor: pointer;
+  }
+  .asset-tile.selected { border-color: var(--accent); background: #f0fdfa; }
+  .asset-tile img {
+    width: 100%;
+    height: 44px;
+    object-fit: contain;
+    background: repeating-conic-gradient(#e2e8f0 0% 25%, #fff 0% 50%) 50% / 12px 12px;
+    border-radius: 4px;
+  }
+  .asset-name {
+    font-size: 10px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin-top: 2px;
+  }
+  .charm-slot-card {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px;
+    margin-bottom: 6px;
+    background: #f8fafc;
+  }
+  .muse-job-card {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 7px;
+    margin-bottom: 6px;
+    background: #f8fafc;
+  }
+  .hidden { display: none !important; }
+  .toast {
+    position: fixed;
+    bottom: 18px;
+    right: 18px;
+    z-index: 999;
+    background: #0f172a;
+    color: #f8fafc;
+    padding: 9px 14px;
+    border-radius: 8px;
+    font-weight: 700;
+    font-size: 12px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.35);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s;
+  }
+  .toast.show { opacity: 1; }
+  .toast.error { background: #b91c1c; }
+  .export-footer {
+    border-top: 1px solid var(--border);
+    background: #f8fafc;
+    padding: 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  @media (max-width: 1120px) {
+    .workspace { grid-template-columns: 250px minmax(0, 1fr) 310px; }
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2dd4bf" stroke-width="2.2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="4" r="1.5" fill="#2dd4bf"/><circle cx="18.9" cy="8" r="1.3" fill="#fde047"/><circle cx="18.9" cy="16" r="1.3" fill="#f9a8d4"/><circle cx="12" cy="20" r="1.5" fill="#93c5fd"/><circle cx="5.1" cy="16" r="1.3" fill="#a7f3d0"/><circle cx="5.1" cy="8" r="1.3" fill="#c4b5fd"/></svg>
+        <span>ブレスレット画像エディタ</span>
+        <span class="brand-badge">独立作業スペース</span>
+      </div>
+      <a href="/" target="_blank" rel="noopener" class="btn btn-dark btn-sm" title="PC管理画面を別タブで開く">管理画面へ</a>
+      <span id="save-status-pill" class="pill">未選択</span>
+    </div>
+
+    <div class="topbar-center">
+      <label style="font-size:11px;color:#cbd5e1;">出力解像度:</label>
+      <select id="artboard-size-select" class="btn btn-dark btn-sm" onchange="changeArtboardPreset(this.value)">
+        <option value="1200x1200">1200×1200 (正方形)</option>
+        <option value="1000x1000">1000×1000 (標準)</option>
+        <option value="1080x1350">1080×1350 (縦4:5)</option>
+        <option value="native">元画像サイズそのまま</option>
+      </select>
+      <button type="button" class="btn btn-dark btn-sm" onclick="undoAction()" id="undo-btn" disabled title="元に戻す (Ctrl+Z)">戻す</button>
+      <button type="button" class="btn btn-dark btn-sm" onclick="redoAction()" id="redo-btn" disabled title="やり直す (Ctrl+Y)">やり直し</button>
+    </div>
+
+    <div class="topbar-right">
+      <button type="button" class="btn btn-dark btn-sm" onclick="saveCurrentProject(true)" id="save-draft-btn" disabled>一時保存 (Ctrl+S)</button>
+      <button type="button" class="btn btn-danger btn-sm" onclick="discardCurrentProject()" id="delete-draft-btn" disabled>下書き破棄</button>
+      <button type="button" class="btn btn-primary btn-sm" onclick="exportToItem()" id="topbar-export-btn" disabled>完成画像を商品に登録</button>
+    </div>
+  </header>
+
+  <!-- Main 3-Column Studio -->
+  <div class="workspace">
+    <!-- Left Column: Product & Photo Browser -->
+    <aside class="panel left-panel">
+      <div class="panel-header">
+        <span>商品・写真を選ぶ (<span id="item-count-label">0</span>件)</span>
+        <button type="button" class="btn btn-xs" onclick="reloadWorkspaceData()" title="サーバーから最新状態を再読込">再読込</button>
+      </div>
+      <div class="panel-scroll">
+        <input type="text" id="item-search-input" class="search-box" placeholder="商品名・ID・石名で絞り込み..." oninput="renderItemList()">
+        <div class="filter-chips" id="status-filter-chips">
+          <button type="button" class="chip active" data-filter="ACTIVE" onclick="setItemFilter('ACTIVE')">出品準備＋出品中</button>
+          <button type="button" class="chip" data-filter="DRAFT" onclick="setItemFilter('DRAFT')">下書き系</button>
+          <button type="button" class="chip" data-filter="LISTED" onclick="setItemFilter('LISTED')">出品中</button>
+          <button type="button" class="chip" data-filter="HAS_EDITOR" onclick="setItemFilter('HAS_EDITOR')">編集中あり</button>
+          <button type="button" class="chip" data-filter="ALL" onclick="setItemFilter('ALL')">すべて</button>
+        </div>
+        <div id="item-list" class="item-list"></div>
+      </div>
+
+      <div class="photo-strip-wrap">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <strong id="selected-item-heading" style="font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">商品を選択してください</strong>
+          <span id="selected-item-photo-count" class="badge">0枚</span>
+        </div>
+        <div id="item-photo-grid" class="photo-grid"></div>
+      </div>
+    </aside>
+
+    <!-- Center Column: Interactive Stage -->
+    <main class="stage-column">
+      <div class="stage-toolbar">
+        <div class="tool-group" id="interaction-tool-group">
+          <button type="button" class="tool-btn active" data-tool="select" onclick="setCanvasTool('select')">選択 / 移動</button>
+          <button type="button" class="tool-btn" data-tool="callout" onclick="setCanvasTool('callout')">引き出し線</button>
+          <button type="button" class="tool-btn" data-tool="polygon" onclick="setCanvasTool('polygon')">外周囲み(白化)</button>
+          <button type="button" class="tool-btn" data-tool="brush_white" onclick="setCanvasTool('brush_white')">白ブラシ</button>
+          <button type="button" class="tool-btn" data-tool="brush_erase" onclick="setCanvasTool('brush_erase')">透過消し</button>
+          <button type="button" class="tool-btn" data-tool="brush_restore" onclick="setCanvasTool('brush_restore')">元画素復元</button>
+          <button type="button" class="tool-btn" data-tool="flood_seed" onclick="setCanvasTool('flood_seed')">背景抜きクリック</button>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:6px;">
+          <label style="font-size:11px;font-weight:700;display:flex;align-items:center;gap:3px;" title="透過確認用の市松模様表示">
+            <input type="checkbox" id="checker-toggle" onchange="scheduleRender()"> 市松模様
+          </label>
+          <div class="tool-group">
+            <button type="button" class="tool-btn" onclick="stepViewZoom(-0.15)">−</button>
+            <span id="zoom-label" style="font-size:11px;font-weight:700;padding:0 5px;">フィット</span>
+            <button type="button" class="tool-btn" onclick="stepViewZoom(0.15)">＋</button>
+            <button type="button" class="tool-btn" onclick="resetViewportZoom()">100%</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="stage-viewport" id="stage-viewport">
+        <canvas id="stage-canvas" width="900" height="900"></canvas>
+        <div class="empty-stage" id="empty-stage-msg">
+          <div style="font-size:16px;font-weight:800;margin-bottom:6px;">左の一覧から商品と写真を選択してください</div>
+          <div style="font-size:12px;">写真を選ぶとここにキャンバスが開き、白背景均一化・石名引き出し線・テンプレート配置を行えます。</div>
+        </div>
+        <div class="stage-hint" id="stage-hint">ドラッグで移動 / ホイールで拡大縮小（スペース+ドラッグで画面移動）</div>
+      </div>
+    </main>
+
+    <!-- Right Column: Pipeline, Callouts, Templates, Muse -->
+    <aside class="panel right-panel">
+      <div class="tabs-bar">
+        <button type="button" class="tab-btn active" data-tab="bg" onclick="switchRightTab('bg')">抜き・白背景</button>
+        <button type="button" class="tab-btn" data-tab="annotate" onclick="switchRightTab('annotate')">石名・文字</button>
+        <button type="button" class="tab-btn" data-tab="template" onclick="switchRightTab('template')">テンプレ・ロゴ</button>
+        <button type="button" class="tab-btn" data-tab="muse" onclick="switchRightTab('muse')">ミューズ連携</button>
+      </div>
+
+      <div class="panel-scroll">
+        <!-- TAB 1: Background & Cutout -->
+        <div id="tab-bg">
+          <div class="section-box">
+            <div class="section-title">
+              <span>背景処理モード</span>
+              <select id="bg-mode-select" class="select-ctrl" style="width:auto;" onchange="onBgModeChange(this.value)">
+                <option value="whitebg">モードA: 白バック均一化 (天然石推奨)</option>
+                <option value="cutout">モードB: 切り抜き＋擬似接地影</option>
+                <option value="original">そのまま (無加工)</option>
+              </select>
+            </div>
+            <p id="bg-mode-desc" style="margin:0;font-size:11px;color:#475569;line-height:1.45;">
+              石の透明感や直下の自然な影を残したまま、照明ムラや撮影者の影を光学除算で純白(#FFFFFF)に整えます。
+            </p>
+          </div>
+
+          <!-- WhiteBg Panel -->
+          <div id="whitebg-controls">
+            <div class="section-box">
+              <div class="section-title">
+                <span>1. ムラ・撮影者影の除去（除算補正）</span>
+              </div>
+              <div class="field-row">
+                <label>基準方式</label>
+                <select id="wb-source-select" class="select-ctrl" onchange="updateBgConfig('estimator', this.value)">
+                  <option value="auto">自動背景推定（外周・大半径補間）</option>
+                  <option value="ref">登録済み「基準空背景」を使用</option>
+                  <option value="none">除算しない（レベル補正のみ）</option>
+                </select>
+              </div>
+              <div id="wb-ref-picker-row" class="hidden" style="margin-bottom:6px;">
+                <select id="wb-ref-asset-select" class="select-ctrl" onchange="selectBgRefAsset(this.value)"></select>
+              </div>
+              <div style="display:flex;gap:4px;margin-bottom:8px;">
+                <button type="button" class="btn btn-sm" style="flex:1;" onclick="registerCurrentPhotoAsBgRef()" title="今表示している空の台紙写真を基準背景として保存">今の画像を基準空背景に登録</button>
+              </div>
+              <div class="field-row">
+                <label>除算強さ</label>
+                <input type="range" id="wb-strength" min="0" max="100" value="88" oninput="updateBgSlider('divideStrength', this.value, 'wb-strength-val')">
+                <span class="val-pill" id="wb-strength-val">88%</span>
+              </div>
+              <div class="field-row">
+                <label>色カブリ補正</label>
+                <input type="range" id="wb-balance" min="0" max="100" value="70" oninput="updateBgSlider('wbStrength', this.value, 'wb-balance-val')">
+                <span class="val-pill" id="wb-balance-val">70%</span>
+              </div>
+              <div class="field-row">
+                <label>白飛ばし閾値</label>
+                <input type="range" id="wb-clip" min="185" max="254" value="230" oninput="updateBgSlider('whiteClip', this.value, 'wb-clip-val', '')">
+                <span class="val-pill" id="wb-clip-val">230</span>
+              </div>
+              <div class="field-row">
+                <label>接地影を残す</label>
+                <input type="range" id="wb-shadow-keep" min="0" max="100" value="72" oninput="updateBgSlider('shadowKeep', this.value, 'wb-shadow-keep-val')">
+                <span class="val-pill" id="wb-shadow-keep-val">72%</span>
+              </div>
+              <div class="field-row">
+                <label>被写体コントラスト</label>
+                <input type="range" id="wb-contrast" min="80" max="140" value="104" oninput="updateBgSlider('contrast', this.value, 'wb-contrast-val')">
+                <span class="val-pill" id="wb-contrast-val">104%</span>
+              </div>
+            </div>
+
+            <div class="section-box">
+              <div class="section-title">
+                <span>2. 外周白消し（腕影・枠外クリーン化）</span>
+              </div>
+              <div style="display:flex;gap:4px;margin-bottom:6px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-sm" onclick="setCanvasTool('polygon')">多角形で残す範囲を囲む</button>
+                <button type="button" class="btn btn-sm" onclick="clearKeepPolygon()">囲み解除</button>
+              </div>
+              <div id="polygon-actions" class="hidden" style="display:flex;gap:4px;margin-bottom:6px;">
+                <button type="button" class="btn btn-primary btn-xs" onclick="finishKeepPolygon()">囲みを確定 (外側を純白化)</button>
+                <button type="button" class="btn btn-xs" onclick="cancelKeepPolygon()">やり直し</button>
+              </div>
+              <div class="field-row">
+                <label>外周ぼかし幅</label>
+                <input type="range" id="poly-feather" min="0" max="60" value="18" oninput="updateBgSlider('polygonFeather', this.value, 'poly-feather-val', 'px')">
+                <span class="val-pill" id="poly-feather-val">18px</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Cutout Panel -->
+          <div id="cutout-controls" class="hidden">
+            <div class="section-box">
+              <div class="section-title">
+                <span>1. 色差フラッド抜き</span>
+                <button type="button" class="btn btn-xs" onclick="autoSeedFourCorners()">四隅自動抜き</button>
+              </div>
+              <div style="display:flex;gap:4px;margin-bottom:6px;">
+                <button type="button" class="btn btn-sm" style="flex:1;" onclick="setCanvasTool('flood_seed')">キャンバス上で背景クリック</button>
+                <button type="button" class="btn btn-sm" onclick="clearFloodSeeds()">種点クリア</button>
+              </div>
+              <div class="field-row">
+                <label>色の許容誤差</label>
+                <input type="range" id="cut-tolerance" min="4" max="90" value="28" oninput="updateCutoutSlider('tolerance', this.value, 'cut-tolerance-val', '')">
+                <span class="val-pill" id="cut-tolerance-val">28</span>
+              </div>
+              <div class="field-row">
+                <label>境界フェザー</label>
+                <input type="range" id="cut-feather" min="0" max="6" value="1" oninput="updateCutoutSlider('feather', this.value, 'cut-feather-val', 'px')">
+                <span class="val-pill" id="cut-feather-val">1px</span>
+              </div>
+              <div class="field-row">
+                <label>境界デフリンジ</label>
+                <input type="range" id="cut-defringe" min="0" max="100" value="55" oninput="updateCutoutSlider('defringe', this.value, 'cut-defringe-val')">
+                <span class="val-pill" id="cut-defringe-val">55%</span>
+              </div>
+            </div>
+
+            <div class="section-box">
+              <div class="section-title"><span>2. 擬似接地影 (影をクリーンに生成)</span></div>
+              <div class="field-row">
+                <label>擬似影をつける</label>
+                <input type="checkbox" id="cut-shadow-enabled" checked onchange="updateCutoutFlag('shadowEnabled', this.checked)">
+              </div>
+              <div class="field-row">
+                <label>影の濃さ</label>
+                <input type="range" id="cut-shadow-opacity" min="0" max="70" value="26" oninput="updateCutoutSlider('shadowOpacity', this.value, 'cut-shadow-opacity-val')">
+                <span class="val-pill" id="cut-shadow-opacity-val">26%</span>
+              </div>
+              <div class="field-row">
+                <label>影のボケ</label>
+                <input type="range" id="cut-shadow-blur" min="2" max="45" value="18" oninput="updateCutoutSlider('shadowBlur', this.value, 'cut-shadow-blur-val', 'px')">
+                <span class="val-pill" id="cut-shadow-blur-val">18px</span>
+              </div>
+              <div class="field-row">
+                <label>影のズレ(横/縦)</label>
+                <div style="display:flex;gap:4px;flex:1;">
+                  <input type="number" id="cut-shadow-ox" class="input-ctrl" value="6" min="-60" max="60" onchange="updateCutoutNumber('shadowOffsetX', this.value)">
+                  <input type="number" id="cut-shadow-oy" class="input-ctrl" value="12" min="-60" max="60" onchange="updateCutoutNumber('shadowOffsetY', this.value)">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Brush Settings & Subject Transform (shared) -->
+          <div class="section-box">
+            <div class="section-title">
+              <span>手動ブラシ微調整</span>
+              <button type="button" class="btn btn-xs" onclick="clearBrushMask()">ブラシ消去</button>
+            </div>
+            <div class="field-row">
+              <label>ブラシ太さ</label>
+              <input type="range" id="brush-size" min="4" max="120" value="26" oninput="setBrushSize(this.value)">
+              <span class="val-pill" id="brush-size-val">26px</span>
+            </div>
+            <div class="field-row">
+              <label>輪郭ボケ</label>
+              <input type="range" id="brush-softness" min="0" max="100" value="45" oninput="setBrushSoftness(this.value)">
+              <span class="val-pill" id="brush-softness-val">45%</span>
+            </div>
+          </div>
+
+          <div class="section-box">
+            <div class="section-title">
+              <span>写真の位置・拡大率</span>
+              <button type="button" class="btn btn-xs" onclick="resetSubjectTransform()">中央リセット</button>
+            </div>
+            <div class="field-row">
+              <label>拡大率</label>
+              <input type="range" id="subj-scale" min="30" max="180" value="88" oninput="updateSubjectScale(this.value)">
+              <span class="val-pill" id="subj-scale-val">88%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: Stone Palette & Callout Annotations -->
+        <div id="tab-annotate" class="hidden">
+          <div class="section-box">
+            <div class="section-title">
+              <span>説明文からの石名ピックアップ &amp; 辞書</span>
+            </div>
+            <div style="display:flex;gap:4px;margin-bottom:6px;">
+              <input type="text" id="quick-stone-input" class="input-ctrl" placeholder="石名・素材名を入力 (改行は / で入力可)">
+              <button type="button" class="btn btn-primary btn-sm" onclick="armQuickStoneCallout()">配置モード</button>
+            </div>
+            <div style="font-size:10px;color:#475569;margin-bottom:5px;">
+              クリックでテキストをセットし、キャンバス上の「石の位置→文字の位置」へドラッグして引き出し線を引きます。
+            </div>
+            <div id="stone-palette" class="stone-palette"></div>
+          </div>
+
+          <div class="section-box">
+            <div class="section-title">
+              <span>配置済みラベル (<span id="callout-count">0</span>)</span>
+              <button type="button" class="btn btn-xs" onclick="setCanvasTool('callout')">＋追加モード</button>
+            </div>
+            <div id="callout-list" class="callout-list"></div>
+          </div>
+
+          <div class="section-box" id="callout-inspector">
+            <div class="section-title">
+              <span>選択中ラベルの書式設定</span>
+              <button type="button" class="btn btn-danger btn-xs" id="del-callout-btn" onclick="deleteSelectedCallout()" disabled>削除</button>
+            </div>
+            <textarea id="ann-text" class="textarea-ctrl" placeholder="ラベル文字列 (改行可)" oninput="updateSelectedAnnotation('text', this.value)"></textarea>
+            <div class="grid-2" style="margin-top:6px;">
+              <div>
+                <label style="font-size:10px;font-weight:700;">書体</label>
+                <select id="ann-font" class="select-ctrl" onchange="updateSelectedAnnotation('fontFamily', this.value)">
+                  <option value="serif">明朝体 (上品)</option>
+                  <option value="sans">ゴシック体</option>
+                </select>
+              </div>
+              <div>
+                <label style="font-size:10px;font-weight:700;">引き出し線</label>
+                <select id="ann-line-style" class="select-ctrl" onchange="updateSelectedAnnotation('lineStyle', this.value)">
+                  <option value="straight">直線</option>
+                  <option value="elbow">折れ線</option>
+                  <option value="none">文字のみ</option>
+                </select>
+              </div>
+            </div>
+            <div class="grid-2" style="margin-top:6px;">
+              <div>
+                <label style="font-size:10px;font-weight:700;">文字サイズ</label>
+                <input type="number" id="ann-size" class="input-ctrl" min="14" max="96" value="34" onchange="updateSelectedAnnotation('fontSize', Number(this.value))">
+              </div>
+              <div>
+                <label style="font-size:10px;font-weight:700;">文字色プリセット</label>
+                <select id="ann-color" class="select-ctrl" onchange="updateSelectedAnnotation('color', this.value)">
+                  <option value="#3d352e">ダークブラウン (#3d352e)</option>
+                  <option value="#1e293b">ダークスレート (#1e293b)</option>
+                  <option value="#8c6d32">上品ゴールド (#8c6d32)</option>
+                  <option value="#111827">黒 (#111827)</option>
+                </select>
+              </div>
+            </div>
+            <div class="field-row" style="margin-top:6px;">
+              <label>白フチ幅</label>
+              <input type="range" id="ann-halo" min="0" max="16" value="7" oninput="updateSelectedAnnotation('haloWidth', Number(this.value))">
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: Templates & Common Logo Stamps -->
+        <div id="tab-template" class="hidden">
+          <div class="section-box">
+            <div class="section-title"><span>定型レイアウトテンプレート</span></div>
+            <select id="template-type-select" class="select-ctrl" onchange="onTemplateTypeChange(this.value)">
+              <option value="bracelet">1枚全面（ブレスレット図解＋上下見出し）</option>
+              <option value="charm_grid">2×3 チャーム一覧表</option>
+              <option value="info_sheet">付属品・ご案内シート（左写真＋右箇条書き）</option>
+            </select>
+          </div>
+
+          <!-- Bracelet Header/Footer labels -->
+          <div id="tpl-bracelet-box" class="section-box">
+            <div class="section-title"><span>上下共通見出し（任意）</span></div>
+            <label style="font-size:11px;font-weight:700;">上段テキスト</label>
+            <input type="text" id="tpl-br-top" class="input-ctrl" style="margin-bottom:6px;" placeholder="例: Silver 925（ピンクゴールドメッキ）" oninput="updateTemplateField('topHeadline', this.value)">
+            <label style="font-size:11px;font-weight:700;">下段テキスト</label>
+            <input type="text" id="tpl-br-bottom" class="input-ctrl" placeholder="例: Silver 925（ピンクゴールドメッキ）" oninput="updateTemplateField('bottomHeadline', this.value)">
+          </div>
+
+          <!-- Charm Grid Editor -->
+          <div id="tpl-charm-box" class="section-box hidden">
+            <div class="section-title">
+              <span>チャーム一覧表の設定</span>
+              <select id="tpl-charm-cols" class="select-ctrl" style="width:auto;" onchange="updateCharmGridLayout()">
+                <option value="3x2">2行×3列 (6枠)</option>
+                <option value="2x2">2行×2列 (4枠)</option>
+              </select>
+            </div>
+            <label style="font-size:11px;font-weight:700;">上部メイン見出し</label>
+            <input type="text" id="tpl-charm-title" class="input-ctrl" style="margin-bottom:8px;" value="無料で選べるチャーム" oninput="updateTemplateField('charmTitle', this.value)">
+            <div id="charm-slots-editor"></div>
+          </div>
+
+          <!-- Info Sheet Editor -->
+          <div id="tpl-info-box" class="section-box hidden">
+            <div class="section-title"><span>付属品・案内シート設定</span></div>
+            <label style="font-size:11px;font-weight:700;">見出し（2行可）</label>
+            <textarea id="tpl-info-title" class="textarea-ctrl" style="min-height:46px;margin-bottom:6px;" oninput="updateTemplateField('infoTitle', this.value)">ハワイのMANA（聖なる力）
+とともにお届け</textarea>
+            <label style="font-size:11px;font-weight:700;">右側の箇条書き（1行1項目）</label>
+            <textarea id="tpl-info-bullets" class="textarea-ctrl" style="min-height:96px;margin-bottom:6px;" oninput="updateTemplateField('infoBullets', this.value)">・ローズクォーツチップ
+・ハワイの香りのフレグランスボール
+・商品説明書
+・ショップカード
+・メンテナンスのご案内
+・取扱説明書</textarea>
+            <label style="font-size:11px;font-weight:700;">下部メッセージ</label>
+            <textarea id="tpl-info-footer" class="textarea-ctrl" style="min-height:70px;" oninput="updateTemplateField('infoFooter', this.value)">ALOHAの精神がそのまま届くよう、
+ショップカードにローズクォーツのチップ、
+ハワイの香りとともに梱包、お手元にお届けします。</textarea>
+          </div>
+
+          <!-- Common Logo / Stamp Library -->
+          <div class="section-box">
+            <div class="section-title">
+              <span>共通ロゴ・スタンプ</span>
+              <label class="btn btn-xs" style="margin:0;">
+                ロゴ追加
+                <input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="uploadStampFile(this.files[0]);this.value='';">
+              </label>
+            </div>
+            <div style="font-size:10px;color:#475569;margin-bottom:4px;">登録したロゴをクリックすると右下に配置（ドラッグ移動＆サイズ調整可能）できます。</div>
+            <div id="stamp-asset-grid" class="asset-grid"></div>
+            <div id="active-stamp-controls" class="hidden" style="margin-top:8px;padding-top:8px;border-top:1px solid #e2e8f0;">
+              <div class="field-row">
+                <label>ロゴ幅</label>
+                <input type="range" id="stamp-scale" min="5" max="45" value="15" oninput="updateSelectedStamp('scale', Number(this.value)/100)">
+                <button type="button" class="btn btn-danger btn-xs" onclick="removeSelectedStamp()">解除</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: Muse Bridge -->
+        <div id="tab-muse" class="hidden">
+          <div class="section-box">
+            <div class="section-title"><span>ミューズへ背景整理を送る</span></div>
+            <p style="margin:0 0 7px 0;font-size:11px;color:#475569;line-height:1.4;">
+              柄物・複雑な背景だけミューズへ依頼し、完了画像をそのまま上のキャンバスへ読み込んで文字入れできます。（ジョブの承認は管理画面側で行います）
+            </p>
+            <label style="font-size:11px;font-weight:700;">テンプレート（設定から流用）</label>
+            <select id="muse-template-select" class="select-ctrl" style="margin-bottom:6px;" onchange="onMuseTemplateSelect(this.value)"></select>
+            <label style="font-size:11px;font-weight:700;">送信プロンプト</label>
+            <textarea id="muse-prompt-input" class="textarea-ctrl" style="min-height:84px;margin-bottom:6px;">被写体の天然石ブレスレットの色合い・透明感・形状は一切変えず、背景の映り込みや撮影者の影だけを除去し、自然な接地影を残したクリーンな純白背景(#FFFFFF)に整えてください。</textarea>
+            <div style="display:flex;gap:6px;">
+              <select id="muse-queue-select" class="select-ctrl" style="width:120px;">
+                <option value="patrol">巡回キュー</option>
+                <option value="manual">手動承認</option>
+              </select>
+              <button type="button" class="btn btn-indigo" style="flex:1;" id="send-muse-btn" onclick="sendCurrentPhotoToMuse()" disabled>現在の写真をミューズへ送信</button>
+            </div>
+          </div>
+
+          <div class="section-box">
+            <div class="section-title">
+              <span>関連ジョブ状況</span>
+              <button type="button" class="btn btn-xs" onclick="refreshMuseJobs()">更新</button>
+            </div>
+            <div id="muse-jobs-list" style="font-size:11px;color:#475569;">商品を選択するとこの商品のミューズ履歴・加工結果が表示されます。</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Export Panel -->
+      <div class="export-footer">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <label style="font-size:11px;font-weight:700;display:flex;align-items:center;gap:4px;">
+            <input type="checkbox" id="export-trash-orig-cb">
+            登録後に元写真をゴミ箱へ移動する
+          </label>
+          <select id="export-format-select" class="select-ctrl" style="width:auto;padding:3px 6px;">
+            <option value="image/jpeg">JPEG (高画質)</option>
+            <option value="image/png">PNG (透過維持可)</option>
+          </select>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="btn btn-primary" style="flex:1;" id="footer-export-btn" onclick="exportToItem()" disabled>完成画像を商品に登録</button>
+          <button type="button" class="btn" id="footer-download-btn" onclick="downloadRenderedImage()" disabled>画像保存</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+const AUTH_TOKEN = '__AUTH_TOKEN__';
+
+const STONE_DICTIONARY = [
+  'Silver 925（ピンクゴールドメッキ）', 'Silver 925', 'K18GP', '14kgf',
+  'ディープアクアマリン', 'アクアマリン', 'オレンジムーンストーン', 'ブルームーンストーン', 'ムーンストーン',
+  'ラベンダーアメジスト', 'アメジスト', 'ローズクォーツ', 'レモンクォーツ', 'スモーキークォーツ',
+  'ゴールデンルチル', 'ルチルクォーツ', 'レッドアベンチュリン', 'アベンチュリン', 'グリーンアベンチュリン',
+  'ピンクオパール', 'オパール', 'クラック水晶', '水晶', '翡翠', 'キャッツアイ',
+  'フローライト', 'ペリドット', 'プレナイト', 'カーネリアン', 'ターコイズ',
+  'ブルートパーズ', 'トパーズ', 'アンバー', 'シトリン', 'タンザナイト',
+  'インカローズ', 'ロードクロサイト', '淡水パール', 'パール', 'オニキス',
+  'ラピスラズリ', 'タイガーアイ', 'ガーネット', 'アマゾナイト', 'ラブラドライト',
+  'カイヤナイト', 'チャロアイト', 'スギライト', 'スーパーセブン', 'マラカイト',
+  'モリオン', 'ヘマタイト', 'サンストーン', 'アイオライト', 'アゲート', 'カルセドニー'
+];
+
+// ===== Pure Pixel & Helper Engine (Test-Friendly & Zero External Dependencies) =====
+function extractStonesFromText(text, dictionary) {
+  const dict = dictionary || STONE_DICTIONARY;
+  const src = String(text || '');
+  const found = [];
+  const seen = new Set();
+  const sortedDict = dict.slice().sort((a, b) => b.length - a.length);
+  // 1. Dictionary matches sorted by length descending (avoids partial double hits first, keeps specific names)
+  for (const term of sortedDict) {
+    if (!term) continue;
+    if (src.indexOf(term) >= 0 && !seen.has(term)) {
+      seen.add(term);
+      found.push(term);
+    }
+  }
+  // 2. Also pick bulleted / delimited candidate fragments from description lines
+  const lines = src.split(/\r?\n/);
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || line.length > 48) continue;
+    if (/^[・•\-◆◇★☆●○■□▶▷※]/.test(line)) {
+      const cleaned = line.replace(/^[・•\-◆◇★☆●○■□▶▷※\s]+/, '').split(/[：:（(\s　]/)[0].trim();
+      if (cleaned.length >= 2 && cleaned.length <= 24 && !seen.has(cleaned)) {
+        seen.add(cleaned);
+        found.push(cleaned);
+      }
+    }
+  }
+  return found;
+}
+
+function clampByte(v) {
+  return v < 0 ? 0 : (v > 255 ? 255 : Math.round(v));
+}
+
+function smoothstep01(edge0, edge1, x) {
+  if (edge1 <= edge0) return x >= edge1 ? 1 : 0;
+  let t = (x - edge0) / (edge1 - edge0);
+  if (t < 0) t = 0;
+  if (t > 1) t = 1;
+  return t * t * (3 - 2 * t);
+}
+
+function pointInPolygon(x, y, poly) {
+  if (!poly || poly.length < 3) return true;
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i].x, yi = poly[i].y;
+    const xj = poly[j].x, yj = poly[j].y;
+    const intersect = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / ((yj - yi) || 1e-9) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function distanceToSegmentSq(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq <= 1e-9) return (px - x1) * (px - x1) + (py - y1) * (py - y1);
+  let t = ((px - x1) * dx + (py - y1) * dy) / lenSq;
+  if (t < 0) t = 0;
+  if (t > 1) t = 1;
+  const qx = x1 + t * dx;
+  const qy = y1 + t * dy;
+  return (px - qx) * (px - qx) + (py - qy) * (py - qy);
+}
+
+function distanceToPolygonEdge(x, y, poly) {
+  let minSq = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const dSq = distanceToSegmentSq(x, y, poly[j].x, poly[j].y, poly[i].x, poly[i].y);
+    if (dSq < minSq) minSq = dSq;
+  }
+  return Math.sqrt(minSq);
+}
+
+function buildAutoBackgroundField(srcData, w, h) {
+  // Downsample into a coarse grid, keeping bright low-chroma background pixels + border interpolation, then smooth
+  const gw = Math.min(96, Math.max(24, Math.round(w / 8)));
+  const gh = Math.min(96, Math.max(24, Math.round(h / 8)));
+  const sumR = new Float32Array(gw * gh);
+  const sumG = new Float32Array(gw * gh);
+  const sumB = new Float32Array(gw * gh);
+  const weight = new Float32Array(gw * gh);
+
+  let borderR = 0, borderG = 0, borderB = 0, borderCnt = 0;
+  for (let y = 0; y < h; y++) {
+    const gy = Math.min(gh - 1, Math.floor((y * gh) / h));
+    for (let x = 0; x < w; x++) {
+      const idx = (y * w + x) * 4;
+      const r = srcData[idx], g = srcData[idx + 1], b = srcData[idx + 2];
+      const maxC = Math.max(r, g, b);
+      const minC = Math.min(r, g, b);
+      const sat = maxC - minC;
+      const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+      const isBorder = (x < w * 0.08 || x > w * 0.92 || y < h * 0.08 || y > h * 0.92);
+      if (isBorder && luma > 135 && sat < 55) {
+        borderR += r; borderG += g; borderB += b; borderCnt++;
+      }
+      // Accept pixel as background evidence if reasonably bright & neutral (even under shadow slope)
+      if ((isBorder && luma > 125 && sat < 60) || (luma > 165 && sat < 36)) {
+        const gi = gy * gw + Math.min(gw - 1, Math.floor((x * gw) / w));
+        const wgt = isBorder ? 2.0 : 1.0;
+        sumR[gi] += r * wgt;
+        sumG[gi] += g * wgt;
+        sumB[gi] += b * wgt;
+        weight[gi] += wgt;
+      }
+    }
+  }
+  const avgR = borderCnt > 0 ? borderR / borderCnt : 240;
+  const avgG = borderCnt > 0 ? borderG / borderCnt : 240;
+  const avgB = borderCnt > 0 ? borderB / borderCnt : 240;
+
+  let gridR = new Float32Array(gw * gh);
+  let gridG = new Float32Array(gw * gh);
+  let gridB = new Float32Array(gw * gh);
+  for (let i = 0; i < gw * gh; i++) {
+    if (weight[i] > 0) {
+      gridR[i] = sumR[i] / weight[i];
+      gridG[i] = sumG[i] / weight[i];
+      gridB[i] = sumB[i] / weight[i];
+    } else {
+      gridR[i] = -1;
+      gridG[i] = -1;
+      gridB[i] = -1;
+    }
+  }
+  // Iterative hole-filling & smoothing passes (fill interior where bracelet was, smooth shadow gradient)
+  for (let pass = 0; pass < 14; pass++) {
+    const nextR = new Float32Array(gw * gh);
+    const nextG = new Float32Array(gw * gh);
+    const nextB = new Float32Array(gw * gh);
+    for (let y = 0; y < gh; y++) {
+      for (let x = 0; x < gw; x++) {
+        const idx = y * gw + x;
+        let accR = 0, accG = 0, accB = 0, cnt = 0;
+        for (let dy = -2; dy <= 2; dy++) {
+          const ny = y + dy;
+          if (ny < 0 || ny >= gh) continue;
+          for (let dx = -2; dx <= 2; dx++) {
+            const nx = x + dx;
+            if (nx < 0 || nx >= gw) continue;
+            const nIdx = ny * gw + nx;
+            if (gridR[nIdx] >= 0) {
+              accR += gridR[nIdx];
+              accG += gridG[nIdx];
+              accB += gridB[nIdx];
+              cnt++;
+            }
+          }
+        }
+        if (cnt > 0) {
+          if (gridR[idx] >= 0 && pass < 4) {
+            nextR[idx] = gridR[idx] * 0.55 + (accR / cnt) * 0.45;
+            nextG[idx] = gridG[idx] * 0.55 + (accG / cnt) * 0.45;
+            nextB[idx] = gridB[idx] * 0.55 + (accB / cnt) * 0.45;
+          } else {
+            nextR[idx] = accR / cnt;
+            nextG[idx] = accG / cnt;
+            nextB[idx] = accB / cnt;
+          }
+        } else {
+          nextR[idx] = avgR; nextG[idx] = avgG; nextB[idx] = avgB;
+        }
+      }
+    }
+    gridR = nextR; gridG = nextG; gridB = nextB;
+  }
+
+  // Bilinear upsample back to w x h
+  const out = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const fy = ((y + 0.5) * gh) / h - 0.5;
+    const y0 = Math.max(0, Math.min(gh - 1, Math.floor(fy)));
+    const y1 = Math.min(gh - 1, y0 + 1);
+    const ty = Math.max(0, Math.min(1, fy - y0));
+    for (let x = 0; x < w; x++) {
+      const fx = ((x + 0.5) * gw) / w - 0.5;
+      const x0 = Math.max(0, Math.min(gw - 1, Math.floor(fx)));
+      const x1 = Math.min(gw - 1, x0 + 1);
+      const tx = Math.max(0, Math.min(1, fx - x0));
+      const i00 = y0 * gw + x0, i10 = y0 * gw + x1;
+      const i01 = y1 * gw + x0, i11 = y1 * gw + x1;
+      const w00 = (1 - tx) * (1 - ty), w10 = tx * (1 - ty), w01 = (1 - tx) * ty, w11 = tx * ty;
+      const oi = (y * w + x) * 4;
+      out[oi] = clampByte(gridR[i00] * w00 + gridR[i10] * w10 + gridR[i01] * w01 + gridR[i11] * w11);
+      out[oi + 1] = clampByte(gridG[i00] * w00 + gridG[i10] * w10 + gridG[i01] * w01 + gridG[i11] * w11);
+      out[oi + 2] = clampByte(gridB[i00] * w00 + gridB[i10] * w10 + gridB[i01] * w01 + gridB[i11] * w11);
+      out[oi + 3] = 255;
+    }
+  }
+  return out;
+}
+
+function applyWhiteBgPipeline(srcData, refData, maskData, w, h, cfg) {
+  const out = new Uint8ClampedArray(srcData.length);
+  const divideStrength = (cfg.divideStrength != null ? cfg.divideStrength : 88) / 100;
+  const wbStrength = (cfg.wbStrength != null ? cfg.wbStrength : 70) / 100;
+  const whiteClip = cfg.whiteClip != null ? cfg.whiteClip : 230;
+  const shadowKeep = (cfg.shadowKeep != null ? cfg.shadowKeep : 72) / 100;
+  const contrast = (cfg.contrast != null ? cfg.contrast : 104) / 100;
+  const useDiv = cfg.estimator !== 'none' && refData && divideStrength > 0.001;
+  const poly = (cfg.keepPolygon && cfg.keepPolygon.length >= 3) ? cfg.keepPolygon : null;
+  const featherPx = Math.max(1, (cfg.polygonFeather != null ? cfg.polygonFeather : 18) * (w / 900));
+  const polyPx = poly ? poly.map(p => ({ x: p.x * w, y: p.y * h })) : null;
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      let r = srcData[i], g = srcData[i + 1], b = srcData[i + 2];
+      const origR = r, origG = g, origB = b;
+
+      if (useDiv) {
+        const rr = Math.max(48, refData[i]);
+        const rg = Math.max(48, refData[i + 1]);
+        const rb = Math.max(48, refData[i + 2]);
+        const refLuma = Math.max(48, 0.299 * rr + 0.587 * rg + 0.114 * rb);
+        const lumaGain = 250 / refLuma;
+        const chGainR = 250 / rr;
+        const chGainG = 250 / rg;
+        const chGainB = 250 / rb;
+        const gR = lumaGain * (1 - wbStrength) + chGainR * wbStrength;
+        const gG = lumaGain * (1 - wbStrength) + chGainG * wbStrength;
+        const gB = lumaGain * (1 - wbStrength) + chGainB * wbStrength;
+        const dR = r * (1 - divideStrength) + (r * gR) * divideStrength;
+        const dG = g * (1 - divideStrength) + (g * gG) * divideStrength;
+        const dB = b * (1 - divideStrength) + (b * gB) * divideStrength;
+        r = dR; g = dG; b = dB;
+      }
+
+      // Contrast pivot around midtone while keeping whites crisp
+      if (Math.abs(contrast - 1) > 0.005) {
+        r = 128 + (r - 128) * contrast;
+        g = 128 + (g - 128) * contrast;
+        b = 128 + (b - 128) * contrast;
+      }
+
+      const cr = Math.max(0, Math.min(255, r));
+      const cg = Math.max(0, Math.min(255, g));
+      const cb = Math.max(0, Math.min(255, b));
+      const luma = 0.299 * cr + 0.587 * cg + 0.114 * cb;
+      const sat = Math.max(cr, cg, cb) - Math.min(cr, cg, cb);
+
+      // Neutral white-clip & shadow-retention curve (protects colored/translucent stones)
+      const neutralMask = 1 - smoothstep01(18, 46, sat);
+      const lowClip = Math.max(120, whiteClip - 45);
+      const whiteFactor = smoothstep01(lowClip, whiteClip, luma) * neutralMask;
+      // shadowKeep controls how gently near-white shadows transition instead of snapping hard
+      const shadowBlend = Math.pow(whiteFactor, 0.65 + (1 - shadowKeep) * 0.9);
+      r = cr + (255 - cr) * shadowBlend;
+      g = cg + (255 - cg) * shadowBlend;
+      b = cb + (255 - cb) * shadowBlend;
+
+      // Outer polygon garbage matte -> pure white
+      if (polyPx) {
+        const inside = pointInPolygon(x, y, polyPx);
+        if (!inside) {
+          const dist = distanceToPolygonEdge(x, y, polyPx);
+          const wipe = smoothstep01(0, featherPx, dist);
+          r = r + (255 - r) * wipe;
+          g = g + (255 - g) * wipe;
+          b = b + (255 - b) * wipe;
+        }
+      }
+
+      // Manual brush mask: mask R = force pure white, mask G = restore original pixel
+      if (maskData) {
+        const wipeAmt = maskData[i] / 255;
+        const restoreAmt = maskData[i + 1] / 255;
+        if (wipeAmt > 0.003) {
+          r = r + (255 - r) * wipeAmt;
+          g = g + (255 - g) * wipeAmt;
+          b = b + (255 - b) * wipeAmt;
+        }
+        if (restoreAmt > 0.003) {
+          r = r + (origR - r) * restoreAmt;
+          g = g + (origG - g) * restoreAmt;
+          b = b + (origB - b) * restoreAmt;
+        }
+      }
+
+      out[i] = clampByte(r);
+      out[i + 1] = clampByte(g);
+      out[i + 2] = clampByte(b);
+      out[i + 3] = 255;
+    }
+  }
+  return out;
+}
+
+function applyCutoutPipeline(srcData, maskData, w, h, cfg) {
+  const out = new Uint8ClampedArray(srcData.length);
+  const tol = cfg.tolerance != null ? cfg.tolerance : 28;
+  const feather = cfg.feather != null ? cfg.feather : 1;
+  const defringe = (cfg.defringe != null ? cfg.defringe : 55) / 100;
+  const seeds = (cfg.seeds && cfg.seeds.length) ? cfg.seeds : [{ x: 0.01, y: 0.01 }, { x: 0.99, y: 0.01 }, { x: 0.01, y: 0.99 }, { x: 0.99, y: 0.99 }];
+
+  const total = w * h;
+  const bgAlpha = new Float32Array(total);
+  bgAlpha.fill(1.0); // 1 = keep foreground, 0 = transparent background
+  const visited = new Uint8Array(total);
+  const queue = new Int32Array(total);
+  const tolSq = (tol * 1.95) * (tol * 1.95);
+  const outerTolSq = ((tol + 14) * 1.95) * ((tol + 14) * 1.95);
+
+  for (const s of seeds) {
+    const sx = Math.max(0, Math.min(w - 1, Math.round(s.x * (w - 1))));
+    const sy = Math.max(0, Math.min(h - 1, Math.round(s.y * (h - 1))));
+    const startIdx = sy * w + sx;
+    if (visited[startIdx]) continue;
+    const sr = srcData[startIdx * 4];
+    const sg = srcData[startIdx * 4 + 1];
+    const sb = srcData[startIdx * 4 + 2];
+
+    let head = 0, tail = 0;
+    queue[tail++] = startIdx;
+    visited[startIdx] = 1;
+    while (head < tail) {
+      const p = queue[head++];
+      const pi = p * 4;
+      const dr = srcData[pi] - sr;
+      const dg = srcData[pi + 1] - sg;
+      const db = srcData[pi + 2] - sb;
+      const distSq = dr * dr * 0.30 + dg * dg * 0.59 + db * db * 0.11;
+      if (distSq <= tolSq) {
+        bgAlpha[p] = 0.0;
+        const px = p % w;
+        const py = (p - px) / w;
+        if (px > 0) { const n = p - 1; if (!visited[n]) { visited[n] = 1; queue[tail++] = n; } }
+        if (px + 1 < w) { const n = p + 1; if (!visited[n]) { visited[n] = 1; queue[tail++] = n; } }
+        if (py > 0) { const n = p - w; if (!visited[n]) { visited[n] = 1; queue[tail++] = n; } }
+        if (py + 1 < h) { const n = p + w; if (!visited[n]) { visited[n] = 1; queue[tail++] = n; } }
+      } else if (distSq <= outerTolSq) {
+        const edgeRatio = smoothstep01(tolSq, outerTolSq, distSq);
+        if (edgeRatio < bgAlpha[p]) bgAlpha[p] = edgeRatio;
+      }
+    }
+  }
+
+  // Optional 1-pass soft feather on alpha transitions
+  let alphaMap = bgAlpha;
+  if (feather > 0) {
+    const rad = Math.min(4, Math.round(feather));
+    const blurred = new Float32Array(total);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = y * w + x;
+        const c = alphaMap[idx];
+        if (c <= 0.01 || c >= 0.99) {
+          // Only soften boundary pixels
+          let hasOpp = false;
+          if (x > 0 && Math.abs(alphaMap[idx - 1] - c) > 0.25) hasOpp = true;
+          else if (x + 1 < w && Math.abs(alphaMap[idx + 1] - c) > 0.25) hasOpp = true;
+          else if (y > 0 && Math.abs(alphaMap[idx - w] - c) > 0.25) hasOpp = true;
+          else if (y + 1 < h && Math.abs(alphaMap[idx + w] - c) > 0.25) hasOpp = true;
+          if (!hasOpp) { blurred[idx] = c; continue; }
+        }
+        let acc = 0, cnt = 0;
+        for (let dy = -rad; dy <= rad; dy++) {
+          const ny = y + dy; if (ny < 0 || ny >= h) continue;
+          for (let dx = -rad; dx <= rad; dx++) {
+            const nx = x + dx; if (nx < 0 || nx >= w) continue;
+            acc += alphaMap[ny * w + nx]; cnt++;
+          }
+        }
+        blurred[idx] = cnt > 0 ? acc / cnt : c;
+      }
+    }
+    alphaMap = blurred;
+  }
+
+  // Apply manual mask overrides: mask R = erase to transparent, mask G = restore opaque foreground
+  if (maskData) {
+    for (let p = 0; p < total; p++) {
+      const pi = p * 4;
+      const eraseAmt = maskData[pi] / 255;
+      const keepAmt = maskData[pi + 1] / 255;
+      let a = alphaMap[p];
+      if (eraseAmt > 0.003) a = a * (1 - eraseAmt);
+      if (keepAmt > 0.003) a = a + (1 - a) * keepAmt;
+      alphaMap[p] = a;
+    }
+  }
+
+  // Write RGB + Alpha with inner-boundary defringe (lifts dark fringe on translucent crystal/metal edges)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const p = y * w + x;
+      const i = p * 4;
+      let r = srcData[i], g = srcData[i + 1], b = srcData[i + 2];
+      const a = alphaMap[p];
+      if (defringe > 0.01 && a > 0.05 && a < 0.98) {
+        // Sample bright interior neighbor if edge is semi-transparent
+        let bestR = r, bestG = g, bestB = b, bestLuma = 0.299 * r + 0.587 * g + 0.114 * b;
+        for (let dy = -2; dy <= 2; dy++) {
+          const ny = y + dy; if (ny < 0 || ny >= h) continue;
+          for (let dx = -2; dx <= 2; dx++) {
+            const nx = x + dx; if (nx < 0 || nx >= w) continue;
+            const np = ny * w + nx;
+            if (alphaMap[np] >= 0.92) {
+              const ni = np * 4;
+              const nl = 0.299 * srcData[ni] + 0.587 * srcData[ni + 1] + 0.114 * srcData[ni + 2];
+              if (nl > bestLuma) {
+                bestLuma = nl; bestR = srcData[ni]; bestG = srcData[ni + 1]; bestB = srcData[ni + 2];
+              }
+            }
+          }
+        }
+        const mix = defringe * (1 - a * 0.55);
+        r = r + (bestR - r) * mix;
+        g = g + (bestG - g) * mix;
+        b = b + (bestB - b) * mix;
+      }
+      out[i] = clampByte(r);
+      out[i + 1] = clampByte(g);
+      out[i + 2] = clampByte(b);
+      out[i + 3] = clampByte(a * 255);
+    }
+  }
+  return out;
+}
+
+// ===== Application State =====
+let allItems = [];
+let appSettings = { promptTemplates: [] };
+let savedProjectsList = [];
+let savedProjectKeysSet = new Set();
+let editorAssets = { bg_refs: [], stamps: [] };
+let museJobs = [];
+
+let currentItemFilter = 'ACTIVE';
+let selectedItemId = null;
+let selectedPhotoMd5 = '';
+let selectedProjectKey = '';
+let activeBaseImage = null; // HTMLImageElement
+let previewBaseCanvas = document.createElement('canvas'); // max 900px downsampled source for real-time speed
+let autoRefCanvas = null; // cached auto-estimated bg field matching previewBaseCanvas
+let loadedRefAssetImg = null;
+let loadedRefAssetId = '';
+let maskCanvas = document.createElement('canvas'); // R=white/erase, G=restore (in source aspect, max 1024px)
+let cachedProcessedPreview = null; // offscreen canvas of processed subject at preview resolution
+let cachedProcessedKey = '';
+let stampImageCache = new Map(); // id -> HTMLImageElement
+let itemPhotoImageCache = new Map(); // md5 -> HTMLImageElement
+
+let currentTool = 'select';
+let viewZoom = 0; // 0 = fit viewport
+let viewPan = { x: 0, y: 0 };
+let brushSize = 26;
+let brushSoftness = 45;
+let selectedAnnotationId = null;
+let selectedStampUid = null;
+let armedStoneText = '';
+let polygonDraftPoints = [];
+
+let isDirty = false;
+let autoSaveTimer = null;
+let renderTimer = null;
+let musePollTimer = null;
+
+let undoStack = [];
+let redoStack = [];
+let dragState = null;
+
+function createDefaultProject(item, sourceMd5) {
+  return {
+    projectKey: makeProjectKey(item ? item.id : 0, sourceMd5),
+    itemId: item ? item.id : 0,
+    itemUuid: item && item.syncUuid ? item.syncUuid : '',
+    sourceMd5: sourceMd5 || '',
+    activeBaseMd5: sourceMd5 || '',
+    artboardPreset: '1200x1200',
+    mode: 'whitebg',
+    templateType: 'bracelet',
+    subjectTransform: { cx: 0.5, cy: 0.5, scale: 0.88 },
+    bgConfig: {
+      estimator: 'auto',
+      refAssetId: '',
+      divideStrength: 88,
+      wbStrength: 70,
+      whiteClip: 230,
+      shadowKeep: 72,
+      contrast: 104,
+      keepPolygon: [],
+      polygonFeather: 18
+    },
+    cutoutConfig: {
+      tolerance: 28,
+      feather: 1,
+      defringe: 55,
+      seeds: [],
+      shadowEnabled: true,
+      shadowOpacity: 26,
+      shadowBlur: 18,
+      shadowOffsetX: 6,
+      shadowOffsetY: 12
+    },
+    annotations: [],
+    templateData: {
+      topHeadline: '',
+      bottomHeadline: '',
+      charmCols: '3x2',
+      charmTitle: '無料で選べるチャーム',
+      charmSlots: [
+        { topLabel: 'ハート', caption: '愛・癒し', photoMd5: '', assetId: '' },
+        { topLabel: 'スター', caption: '夢・守護', photoMd5: '', assetId: '' },
+        { topLabel: 'クロス', caption: '守護・永遠', photoMd5: '', assetId: '' },
+        { topLabel: 'ホヌ', caption: '健康・長寿', photoMd5: '', assetId: '' },
+        { topLabel: 'シェル', caption: '富貴・健康', photoMd5: '', assetId: '' },
+        { topLabel: 'オーバル', caption: '調和・守護', photoMd5: '', assetId: '' }
+      ],
+      infoTitle: 'ハワイのMANA（聖なる力）\nとともにお届け',
+      infoBullets: '・ローズクォーツチップ\n・ハワイの香りのフレグランスボール\n・商品説明書\n・ショップカード\n・メンテナンスのご案内\n・取扱説明書',
+      infoFooter: 'ALOHAの精神がそのまま届くよう、\nショップカードにローズクォーツのチップ、\nハワイの香りとともに梱包、お手元にお届けします。'
+    },
+    stamps: []
+  };
+}
+
+let project = createDefaultProject(null, '');
+
+function makeProjectKey(itemId, md5) {
+  const cleanMd5 = String(md5 || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  return 'item_' + (Number(itemId) || 0) + '_' + (cleanMd5 || 'none');
+}
+
+function getHeaders(extra) {
+  const h = extra ? Object.assign({}, extra) : {};
+  if (AUTH_TOKEN) h['Authorization'] = 'Bearer ' + AUTH_TOKEN;
+  return h;
+}
+
+async function apiFetch(url, opts) {
+  const o = Object.assign({}, opts || {});
+  o.headers = getHeaders(o.headers);
+  const res = await fetch(url, o);
+  return res;
+}
+
+let toastTimer = null;
+function showToast(msg, isErr) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast show' + (isErr ? ' error' : '');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = 'toast'; }, 2800);
+}
+
+function updateSavePill(stateText, cls) {
+  const el = document.getElementById('save-status-pill');
+  el.textContent = stateText;
+  el.className = 'pill' + (cls ? ' ' + cls : '');
+}
+
+function markDirty(skipHistory) {
+  if (!selectedItemId || !selectedPhotoMd5) return;
+  isDirty = true;
+  updateSavePill('未保存の変更あり', 'dirty');
+  invalidateProcessedCache();
+  scheduleRender();
+  if (autoSaveTimer) clearTimeout(autoSaveTimer);
+  autoSaveTimer = setTimeout(() => { saveCurrentProject(false); }, 2500);
+}
+
+function pushUndoState() {
+  if (!selectedItemId || !selectedPhotoMd5) return;
+  const snap = JSON.stringify({
+    project: project,
+    maskUrl: maskCanvas.width > 0 ? maskCanvas.toDataURL('image/png') : ''
+  });
+  undoStack.push(snap);
+  if (undoStack.length > 30) undoStack.shift();
+  redoStack = [];
+  refreshUndoButtons();
+}
+
+function refreshUndoButtons() {
+  document.getElementById('undo-btn').disabled = undoStack.length === 0;
+  document.getElementById('redo-btn').disabled = redoStack.length === 0;
+}
+
+async function applySnapshot(snapStr) {
+  const snap = JSON.parse(snapStr);
+  project = snap.project;
+  if (snap.maskUrl && maskCanvas.width > 0) {
+    await new Promise(resolve => {
+      const im = new Image();
+      im.onload = () => {
+        const ctx = maskCanvas.getContext('2d');
+        ctx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
+        ctx.drawImage(im, 0, 0, maskCanvas.width, maskCanvas.height);
+        resolve();
+      };
+      im.onerror = resolve;
+      im.src = snap.maskUrl;
+    });
+  } else if (maskCanvas.width > 0) {
+    maskCanvas.getContext('2d').clearRect(0, 0, maskCanvas.width, maskCanvas.height);
+  }
+  syncControlsFromProject();
+  invalidateProcessedCache();
+  markDirty(true);
+}
+
+async function undoAction() {
+  if (!undoStack.length) return;
+  const current = JSON.stringify({
+    project: project,
+    maskUrl: maskCanvas.width > 0 ? maskCanvas.toDataURL('image/png') : ''
+  });
+  redoStack.push(current);
+  const prev = undoStack.pop();
+  await applySnapshot(prev);
+  refreshUndoButtons();
+}
+
+async function redoAction() {
+  if (!redoStack.length) return;
+  const current = JSON.stringify({
+    project: project,
+    maskUrl: maskCanvas.width > 0 ? maskCanvas.toDataURL('image/png') : ''
+  });
+  undoStack.push(current);
+  const next = redoStack.pop();
+  await applySnapshot(next);
+  refreshUndoButtons();
+}
+
+// ===== Bootstrap & Data Loading =====
+async function reloadWorkspaceData() {
+  try {
+    const [itemsRes, settingsRes, projRes, assetsRes, jobsRes] = await Promise.all([
+      apiFetch('/api/items'),
+      apiFetch('/api/settings'),
+      apiFetch('/api/editor/projects'),
+      apiFetch('/api/editor/assets'),
+      apiFetch('/api/claude/jobs')
+    ]);
+    if (itemsRes.ok) allItems = await itemsRes.json();
+    if (settingsRes.ok) appSettings = await settingsRes.json();
+    if (projRes.ok) {
+      const pj = await projRes.json();
+      savedProjectsList = pj.projects || [];
+      savedProjectKeysSet = new Set(savedProjectsList.map(p => p.projectKey));
+    }
+    if (assetsRes.ok) {
+      const aj = await assetsRes.json();
+      editorAssets = { bg_refs: aj.bg_refs || [], stamps: aj.stamps || [] };
+    }
+    if (jobsRes.ok) {
+      const jj = await jobsRes.json();
+      museJobs = Array.isArray(jj) ? jj : (jj.jobs || []);
+    }
+    renderItemList();
+    renderAssetSelectors();
+    populateMuseTemplateDropdown();
+    if (selectedItemId) {
+      renderSelectedItemPhotos();
+      renderMuseJobsList();
+    }
+  } catch (e) {
+    showToast('データ読込に失敗しました: ' + e.message, true);
+  }
+}
+
+function setItemFilter(filter) {
+  currentItemFilter = filter;
+  document.querySelectorAll('#status-filter-chips .chip').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.filter === filter);
+  });
+  renderItemList();
+}
+
+function getStatusBadge(status) {
+  if (status === 'DRAFT' || status === 'DRAFT_DONE') return '<span class="badge badge-draft">下書き</span>';
+  if (status === 'LISTED') return '<span class="badge badge-listed">出品中</span>';
+  if (status === 'SOLD') return '<span class="badge">売却済</span>';
+  if (status === 'TRASH') return '<span class="badge">ゴミ箱</span>';
+  return '<span class="badge">' + escapeHtml(status || '') + '</span>';
+}
+
+function escapeHtml(s) {
+  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function itemHasEditorDraft(item) {
+  if (!item) return false;
+  if (savedProjectsList.some(p => Number(p.itemId) === Number(item.id))) return true;
+  const photos = item.photos || [];
+  return photos.some(ph => ph.md5Hash && savedProjectKeysSet.has(makeProjectKey(item.id, ph.md5Hash)));
+}
+
+function renderItemList() {
+  const q = (document.getElementById('item-search-input').value || '').trim().toLowerCase();
+  const terms = q ? q.split(/\s+/).filter(Boolean) : [];
+
+  const filtered = (allItems || []).filter(item => {
+    if (!item || item.isDeleted || item.status === 'TRASH') return false;
+    if (currentItemFilter === 'ACTIVE' && item.status !== 'DRAFT' && item.status !== 'DRAFT_DONE' && item.status !== 'LISTED') return false;
+    if (currentItemFilter === 'DRAFT' && item.status !== 'DRAFT' && item.status !== 'DRAFT_DONE') return false;
+    if (currentItemFilter === 'LISTED' && item.status !== 'LISTED') return false;
+    if (currentItemFilter === 'HAS_EDITOR' && !itemHasEditorDraft(item)) return false;
+    if (terms.length > 0) {
+      const hay = (String(item.id) + ' ' + (item.title || '') + ' ' + (item.description || '')).toLowerCase();
+      for (const t of terms) {
+        if (hay.indexOf(t) < 0) return false;
+      }
+    }
+    return true;
+  });
+
+  document.getElementById('item-count-label').textContent = String(filtered.length);
+  const listEl = document.getElementById('item-list');
+  if (filtered.length === 0) {
+    listEl.innerHTML = '<div style="text-align:center;color:#64748b;padding:24px 8px;font-size:12px;">該当する商品がありません</div>';
+    return;
+  }
+
+  listEl.innerHTML = filtered.slice(0, 150).map(item => {
+    const photos = item.photos || [];
+    const firstPhoto = photos[0];
+    const thumbUrl = firstPhoto && firstPhoto.md5Hash ? '/api/photos/' + encodeURIComponent(firstPhoto.md5Hash) : '';
+    const hasDraft = itemHasEditorDraft(item);
+    const isSel = Number(item.id) === Number(selectedItemId);
+    return `<div class="item-card ${isSel ? 'selected' : ''}" onclick="selectItem(${Number(item.id)})">
+      ${thumbUrl ? `<img class="item-thumb" src="${thumbUrl}" loading="lazy" alt="">` : '<div class="item-thumb"></div>'}
+      <div class="item-meta">
+        <div class="item-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title || '無題')}</div>
+        <div class="item-sub">
+          <span>#${Number(item.id)}</span>
+          ${getStatusBadge(item.status)}
+          <span>${photos.length}枚</span>
+          ${hasDraft ? '<span class="badge badge-editor">編集中</span>' : ''}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function selectItem(itemId, preferredMd5) {
+  if (isDirty && selectedItemId && selectedPhotoMd5) {
+    await saveCurrentProject(false);
+  }
+  const item = allItems.find(i => Number(i.id) === Number(itemId));
+  if (!item) return;
+  selectedItemId = Number(item.id);
+  renderItemList();
+  renderSelectedItemPhotos();
+  renderStonePaletteForItem(item);
+  renderMuseJobsList();
+
+  const photos = item.photos || [];
+  let targetMd5 = preferredMd5 || '';
+  if (!targetMd5 || !photos.some(p => String(p.md5Hash || '').toLowerCase() === targetMd5.toLowerCase())) {
+    const draftPhoto = photos.find(p => p.md5Hash && savedProjectKeysSet.has(makeProjectKey(item.id, p.md5Hash)));
+    targetMd5 = draftPhoto ? draftPhoto.md5Hash : (photos[0] && photos[0].md5Hash ? photos[0].md5Hash : '');
+  }
+  if (targetMd5) {
+    await openPhotoInEditor(targetMd5);
+  } else {
+    selectedPhotoMd5 = '';
+    activeBaseImage = null;
+    document.getElementById('empty-stage-msg').classList.remove('hidden');
+    updateExportButtonsState();
+    scheduleRender();
+  }
+}
+
+function renderSelectedItemPhotos() {
+  const item = allItems.find(i => Number(i.id) === Number(selectedItemId));
+  const heading = document.getElementById('selected-item-heading');
+  const countBadge = document.getElementById('selected-item-photo-count');
+  const grid = document.getElementById('item-photo-grid');
+  if (!item) {
+    heading.textContent = '商品を選択してください';
+    countBadge.textContent = '0枚';
+    grid.innerHTML = '';
+    return;
+  }
+  const photos = item.photos || [];
+  heading.textContent = '#' + item.id + ' ' + (item.title || '無題');
+  countBadge.textContent = photos.length + '枚';
+  grid.innerHTML = photos.map((ph, idx) => {
+    const md5 = (ph.md5Hash || '').toLowerCase();
+    if (!md5) return '';
+    const isSel = md5 === selectedPhotoMd5.toLowerCase();
+    const hasDraft = savedProjectKeysSet.has(makeProjectKey(item.id, md5));
+    return `<div class="photo-cell ${isSel ? 'selected' : ''}" onclick="openPhotoInEditor('${escapeHtml(md5)}')" title="${escapeHtml(ph.fileName || md5)}">
+      <img src="/api/photos/${encodeURIComponent(md5)}" loading="lazy" alt="">
+      <span class="photo-idx">#${idx + 1}</span>
+      ${hasDraft ? '<span class="photo-draft-dot">下書き</span>' : ''}
+    </div>`;
+  }).join('');
+}
+
+async function openPhotoInEditor(md5, forceBaseMd5) {
+  if (isDirty && selectedItemId && selectedPhotoMd5 && selectedPhotoMd5 !== md5) {
+    await saveCurrentProject(false);
+  }
+  const item = allItems.find(i => Number(i.id) === Number(selectedItemId));
+  if (!item || !md5) return;
+  selectedPhotoMd5 = md5.toLowerCase();
+  selectedProjectKey = makeProjectKey(item.id, selectedPhotoMd5);
+  renderSelectedItemPhotos();
+
+  // Try loading saved draft project first
+  let loaded = null;
+  if (savedProjectKeysSet.has(selectedProjectKey)) {
+    try {
+      const r = await apiFetch('/api/editor/projects/' + encodeURIComponent(selectedProjectKey));
+      if (r.ok) {
+        const j = await r.json();
+        if (j && j.project) loaded = j.project;
+      }
+    } catch {}
+  }
+
+  project = Object.assign(createDefaultProject(item, selectedPhotoMd5), loaded || {});
+  project.projectKey = selectedProjectKey;
+  project.itemId = item.id;
+  project.itemUuid = item.syncUuid || '';
+  project.sourceMd5 = selectedPhotoMd5;
+  if (forceBaseMd5) {
+    project.activeBaseMd5 = forceBaseMd5.toLowerCase();
+  } else if (!project.activeBaseMd5) {
+    project.activeBaseMd5 = selectedPhotoMd5;
+  }
+
+  undoStack = [];
+  redoStack = [];
+  refreshUndoButtons();
+  selectedAnnotationId = null;
+  selectedStampUid = null;
+  polygonDraftPoints = [];
+
+  await loadActiveBaseImage(project.activeBaseMd5);
+  // Restore brush mask if saved
+  maskCanvas.width = Math.max(1, previewBaseCanvas.width);
+  maskCanvas.height = Math.max(1, previewBaseCanvas.height);
+  const mctx = maskCanvas.getContext('2d');
+  mctx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
+  if (loaded && loaded.maskDataUrl) {
+    await new Promise(resolve => {
+      const im = new Image();
+      im.onload = () => {
+        mctx.drawImage(im, 0, 0, maskCanvas.width, maskCanvas.height);
+        resolve();
+      };
+      im.onerror = resolve;
+      im.src = loaded.maskDataUrl;
+    });
+  }
+
+  if (project.bgConfig && project.bgConfig.refAssetId) {
+    await ensureRefAssetImage(project.bgConfig.refAssetId);
+  }
+  await preloadProjectExtraImages();
+
+  isDirty = false;
+  updateSavePill(loaded ? '下書き復元済み' : '新規編集', loaded ? 'saved' : '');
+  document.getElementById('empty-stage-msg').classList.add('hidden');
+  syncControlsFromProject();
+  updateExportButtonsState();
+  invalidateProcessedCache();
+  resetViewportZoom();
+  scheduleRender();
+}
+
+function loadImageUrl(url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('画像の読み込みに失敗しました: ' + url));
+    img.src = url;
+  });
+}
+
+async function loadActiveBaseImage(md5) {
+  const img = await loadImageUrl('/api/photos/' + encodeURIComponent(md5));
+  activeBaseImage = img;
+  const maxSide = 900;
+  const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+  const pw = Math.max(1, Math.round(img.naturalWidth * scale));
+  const ph = Math.max(1, Math.round(img.naturalHeight * scale));
+  previewBaseCanvas.width = pw;
+  previewBaseCanvas.height = ph;
+  const pctx = previewBaseCanvas.getContext('2d', { willReadFrequently: true });
+  pctx.clearRect(0, 0, pw, ph);
+  pctx.drawImage(img, 0, 0, pw, ph);
+  autoRefCanvas = null;
+}
+
+async function ensureRefAssetImage(assetId) {
+  if (!assetId) { loadedRefAssetImg = null; loadedRefAssetId = ''; return null; }
+  if (loadedRefAssetId === assetId && loadedRefAssetImg) return loadedRefAssetImg;
+  try {
+    const im = await loadImageUrl('/api/editor/assets/bg_refs/' + encodeURIComponent(assetId));
+    loadedRefAssetImg = im;
+    loadedRefAssetId = assetId;
+    return im;
+  } catch {
+    loadedRefAssetImg = null;
+    loadedRefAssetId = '';
+    return null;
+  }
+}
+
+async function preloadProjectExtraImages() {
+  for (const st of (project.stamps || [])) {
+    if (st.assetId && !stampImageCache.has(st.assetId)) {
+      try {
+        const im = await loadImageUrl('/api/editor/assets/stamps/' + encodeURIComponent(st.assetId));
+        stampImageCache.set(st.assetId, im);
+      } catch {}
+    }
+  }
+  const slots = (project.templateData && project.templateData.charmSlots) || [];
+  for (const sl of slots) {
+    if (sl.photoMd5 && !itemPhotoImageCache.has(sl.photoMd5)) {
+      try {
+        const im = await loadImageUrl('/api/photos/' + encodeURIComponent(sl.photoMd5));
+        itemPhotoImageCache.set(sl.photoMd5, im);
+      } catch {}
+    }
+    if (sl.assetId && !stampImageCache.has(sl.assetId)) {
+      try {
+        const im = await loadImageUrl('/api/editor/assets/stamps/' + encodeURIComponent(sl.assetId));
+        stampImageCache.set(sl.assetId, im);
+      } catch {}
+    }
+  }
+}
+
+function updateExportButtonsState() {
+  const ready = !!(selectedItemId && selectedPhotoMd5 && activeBaseImage);
+  document.getElementById('save-draft-btn').disabled = !ready;
+  document.getElementById('delete-draft-btn').disabled = !(ready && savedProjectKeysSet.has(selectedProjectKey));
+  document.getElementById('topbar-export-btn').disabled = !ready;
+  document.getElementById('footer-export-btn').disabled = !ready;
+  document.getElementById('footer-download-btn').disabled = !ready;
+  document.getElementById('send-muse-btn').disabled = !ready;
+}
+
+// ===== Save / Discard / Export =====
+async function saveCurrentProject(explicitToast) {
+  if (!selectedItemId || !selectedPhotoMd5 || !selectedProjectKey) return;
+  if (autoSaveTimer) { clearTimeout(autoSaveTimer); autoSaveTimer = null; }
+  const payload = JSON.parse(JSON.stringify(project));
+  payload.maskDataUrl = maskCanvas.width > 0 ? maskCanvas.toDataURL('image/png') : '';
+  try {
+    const res = await apiFetch('/api/editor/projects/' + encodeURIComponent(selectedProjectKey), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const j = await res.json();
+    if (!res.ok) throw new Error(j.message || '保存エラー');
+    isDirty = false;
+    savedProjectKeysSet.add(selectedProjectKey);
+    if (!savedProjectsList.some(p => p.projectKey === selectedProjectKey)) {
+      savedProjectsList.push({ projectKey: selectedProjectKey, itemId: selectedItemId, sourceMd5: selectedPhotoMd5, updatedAt: j.updatedAt });
+    }
+    updateSavePill('下書き保存済み', 'saved');
+    updateExportButtonsState();
+    renderItemList();
+    renderSelectedItemPhotos();
+    if (explicitToast) showToast('作業プロジェクトを非破壊保存しました');
+  } catch (e) {
+    updateSavePill('保存失敗', 'dirty');
+    if (explicitToast) showToast(e.message, true);
+  }
+}
+
+async function discardCurrentProject() {
+  if (!selectedProjectKey || !savedProjectKeysSet.has(selectedProjectKey)) return;
+  if (!confirm('この写真の編集下書きを破棄し、元画像の状態に戻しますか？')) return;
+  try {
+    const res = await apiFetch('/api/editor/projects/' + encodeURIComponent(selectedProjectKey), { method: 'DELETE' });
+    if (!res.ok) throw new Error('削除に失敗しました');
+    savedProjectKeysSet.delete(selectedProjectKey);
+    savedProjectsList = savedProjectsList.filter(p => p.projectKey !== selectedProjectKey);
+    isDirty = false;
+    showToast('下書きを破棄しました');
+    await openPhotoInEditor(selectedPhotoMd5);
+    renderItemList();
+  } catch (e) {
+    showToast(e.message, true);
+  }
+}
+
+function getTargetArtboardSize() {
+  const preset = project.artboardPreset || '1200x1200';
+  if (preset === '1000x1000') return { w: 1000, h: 1000 };
+  if (preset === '1080x1350') return { w: 1080, h: 1350 };
+  if (preset === 'native' && activeBaseImage) {
+    return { w: activeBaseImage.naturalWidth || 1200, h: activeBaseImage.naturalHeight || 1200 };
+  }
+  return { w: 1200, h: 1200 };
+}
+
+async function renderFinalExportBlob(mimeType) {
+  const dims = getTargetArtboardSize();
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = dims.w;
+  outCanvas.height = dims.h;
+  const ctx = outCanvas.getContext('2d');
+  const fullProcessed = buildProcessedSubjectCanvas(true);
+  const transparentBg = mimeType === 'image/png' && project.mode === 'cutout' && project.templateType === 'bracelet';
+  await composeArtboard(ctx, dims.w, dims.h, fullProcessed, { transparentBg: transparentBg, forExport: true });
+  return await new Promise((resolve, reject) => {
+    outCanvas.toBlob(blob => {
+      if (blob) resolve(blob);
+      else reject(new Error('画像エンコードに失敗しました'));
+    }, mimeType, mimeType === 'image/jpeg' ? 0.94 : undefined);
+  });
+}
+
+async function exportToItem() {
+  if (!selectedItemId || !selectedPhotoMd5 || !activeBaseImage) return;
+  const btnTop = document.getElementById('topbar-export-btn');
+  const btnFoot = document.getElementById('footer-export-btn');
+  btnTop.disabled = true; btnFoot.disabled = true;
+  try {
+    await saveCurrentProject(false);
+    const mime = document.getElementById('export-format-select').value || 'image/jpeg';
+    const blob = await renderFinalExportBlob(mime);
+    const addRes = await apiFetch('/api/items/' + selectedItemId + '/photos/add', {
+      method: 'POST',
+      headers: { 'Content-Type': mime },
+      body: blob
+    });
+    const addJson = await addRes.json();
+    if (!addRes.ok) throw new Error(addJson.message || '商品への写真登録に失敗しました');
+
+    const trashOrig = document.getElementById('export-trash-orig-cb').checked;
+    if (trashOrig && selectedPhotoMd5 && addJson.hash && addJson.hash.toLowerCase() !== selectedPhotoMd5.toLowerCase()) {
+      await apiFetch('/api/items/' + selectedItemId + '/photos/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ md5Hash: selectedPhotoMd5 })
+      });
+    }
+    showToast('完成画像を商品に登録しました (同期待機中)');
+    await reloadWorkspaceData();
+  } catch (e) {
+    showToast(e.message, true);
+  } finally {
+    updateExportButtonsState();
+  }
+}
+
+async function downloadRenderedImage() {
+  if (!activeBaseImage) return;
+  try {
+    const mime = document.getElementById('export-format-select').value || 'image/jpeg';
+    const blob = await renderFinalExportBlob(mime);
+    const ext = mime === 'image/png' ? 'png' : 'jpg';
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'furima_edit_' + (selectedItemId || 'img') + '_' + Date.now() + '.' + ext;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (e) {
+    showToast(e.message, true);
+  }
+}
+
+// ===== Image Processing & Artboard Compositor =====
+function invalidateProcessedCache() {
+  cachedProcessedPreview = null;
+  cachedProcessedKey = '';
+}
+
+function buildProcessedSubjectCanvas(fullRes) {
+  if (!activeBaseImage) return null;
+  const srcCanvas = fullRes ? (() => {
+    const c = document.createElement('canvas');
+    c.width = activeBaseImage.naturalWidth;
+    c.height = activeBaseImage.naturalHeight;
+    c.getContext('2d', { willReadFrequently: true }).drawImage(activeBaseImage, 0, 0);
+    return c;
+  })() : previewBaseCanvas;
+
+  const w = srcCanvas.width;
+  const h = srcCanvas.height;
+  if (project.mode === 'original') return srcCanvas;
+
+  if (!fullRes && cachedProcessedPreview) return cachedProcessedPreview;
+
+  const sctx = srcCanvas.getContext('2d', { willReadFrequently: true });
+  const srcImgData = sctx.getImageData(0, 0, w, h);
+
+  // Scale brush mask to match target width/height
+  let maskData = null;
+  if (maskCanvas.width > 0 && maskCanvas.height > 0) {
+    if (!fullRes && maskCanvas.width === w && maskCanvas.height === h) {
+      maskData = maskCanvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+    } else {
+      const mc = document.createElement('canvas');
+      mc.width = w; mc.height = h;
+      mc.getContext('2d', { willReadFrequently: true }).drawImage(maskCanvas, 0, 0, w, h);
+      maskData = mc.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+    }
+  }
+
+  let outPixels;
+  if (project.mode === 'whitebg') {
+    let refData = null;
+    if (project.bgConfig.estimator === 'ref' && loadedRefAssetImg) {
+      const rc = document.createElement('canvas');
+      rc.width = w; rc.height = h;
+      const rctx = rc.getContext('2d', { willReadFrequently: true });
+      rctx.filter = 'blur(6px)';
+      rctx.drawImage(loadedRefAssetImg, 0, 0, w, h);
+      refData = rctx.getImageData(0, 0, w, h).data;
+    } else if (project.bgConfig.estimator === 'auto') {
+      if (!fullRes) {
+        if (!autoRefCanvas) {
+          const est = buildAutoBackgroundField(srcImgData.data, w, h);
+          autoRefCanvas = document.createElement('canvas');
+          autoRefCanvas.width = w; autoRefCanvas.height = h;
+          autoRefCanvas.getContext('2d').putImageData(new ImageData(est, w, h), 0, 0);
+        }
+        refData = autoRefCanvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+      } else {
+        refData = buildAutoBackgroundField(srcImgData.data, w, h);
+      }
+    }
+    outPixels = applyWhiteBgPipeline(srcImgData.data, refData, maskData, w, h, project.bgConfig);
+  } else {
+    outPixels = applyCutoutPipeline(srcImgData.data, maskData, w, h, project.cutoutConfig);
+  }
+
+  const resCanvas = document.createElement('canvas');
+  resCanvas.width = w;
+  resCanvas.height = h;
+  resCanvas.getContext('2d').putImageData(new ImageData(outPixels, w, h), 0, 0);
+  if (!fullRes) cachedProcessedPreview = resCanvas;
+  return resCanvas;
+}
+
+function getSubjectRect(artW, artH, srcW, srcH, tr) {
+  const fit = Math.min(artW / srcW, artH / srcH);
+  const scale = (tr && tr.scale) || 0.88;
+  const cx = (tr && tr.cx != null) ? tr.cx : 0.5;
+  const cy = (tr && tr.cy != null) ? tr.cy : 0.5;
+  const dw = srcW * fit * scale;
+  const dh = srcH * fit * scale;
+  return { dx: artW * cx - dw / 2, dy: artH * cy - dh / 2, dw: dw, dh: dh };
+}
+
+function drawSubjectWithShadow(ctx, subjCanvas, dx, dy, dw, dh, scaleFactor) {
+  if (!subjCanvas) return;
+  if (project.mode === 'cutout' && project.cutoutConfig.shadowEnabled) {
+    const sc = project.cutoutConfig;
+    const ox = (sc.shadowOffsetX || 0) * scaleFactor;
+    const oy = (sc.shadowOffsetY || 0) * scaleFactor;
+    const blur = Math.max(0, (sc.shadowBlur || 16) * scaleFactor);
+    const opacity = Math.max(0, Math.min(0.9, (sc.shadowOpacity || 26) / 100));
+    const shadowTmp = document.createElement('canvas');
+    shadowTmp.width = subjCanvas.width;
+    shadowTmp.height = subjCanvas.height;
+    const stx = shadowTmp.getContext('2d');
+    stx.drawImage(subjCanvas, 0, 0);
+    stx.globalCompositeOperation = 'source-in';
+    stx.fillStyle = '#000000';
+    stx.fillRect(0, 0, shadowTmp.width, shadowTmp.height);
+    ctx.save();
+    ctx.globalAlpha = opacity;
+    ctx.filter = 'blur(' + blur.toFixed(1) + 'px)';
+    ctx.drawImage(shadowTmp, dx + ox, dy + oy, dw, dh);
+    ctx.restore();
+  }
+  ctx.drawImage(subjCanvas, dx, dy, dw, dh);
+}
+
+function drawCrispText(ctx, text, x, y, opts) {
+  const fontSize = opts.fontSize || 34;
+  const family = opts.fontFamily === 'sans'
+    ? '"Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif'
+    : '"Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "MS PMincho", serif';
+  ctx.save();
+  ctx.font = (opts.bold ? 'bold ' : '') + fontSize + 'px ' + family;
+  ctx.textAlign = opts.align || 'center';
+  ctx.textBaseline = opts.baseline || 'middle';
+  const lines = String(text || '').split('\n');
+  const lh = fontSize * 1.24;
+  const startY = y - ((lines.length - 1) * lh) / 2;
+  for (let i = 0; i < lines.length; i++) {
+    const ly = startY + i * lh;
+    if (opts.haloWidth > 0) {
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = opts.haloWidth;
+      ctx.strokeStyle = opts.haloColor || 'rgba(255,255,255,0.95)';
+      ctx.strokeText(lines[i], x, ly);
+    }
+    ctx.fillStyle = opts.color || '#3d352e';
+    ctx.fillText(lines[i], x, ly);
+  }
+  ctx.restore();
+}
+
+function drawCallout(ctx, ann, artW, artH, isSelected, forExport) {
+  const scaleFactor = artW / 1000;
+  const ax = ann.ax * artW;
+  const ay = ann.ay * artH;
+  const lx = ann.lx * artW;
+  const ly = ann.ly * artH;
+  const fontSize = Math.round((ann.fontSize || 34) * scaleFactor);
+  const haloWidth = Math.round((ann.haloWidth != null ? ann.haloWidth : 7) * scaleFactor);
+  const lineStyle = ann.lineStyle || 'straight';
+
+  if (lineStyle !== 'none') {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    if (lineStyle === 'elbow') {
+      const mx = ax + (lx - ax) * 0.55;
+      ctx.lineTo(mx, ly);
+    }
+    ctx.lineTo(lx, ly);
+    ctx.lineWidth = Math.max(1.2, 1.8 * scaleFactor);
+    ctx.strokeStyle = isSelected && !forExport ? '#0f766e' : '#57534e';
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(ax, ay, Math.max(2.5, 3.5 * scaleFactor), 0, Math.PI * 2);
+    ctx.fillStyle = isSelected && !forExport ? '#0f766e' : '#57534e';
+    ctx.fill();
+    ctx.restore();
+  }
+
+  let align = ann.align || 'auto';
+  if (align === 'auto') {
+    if (lx > ax + 14 * scaleFactor) align = 'left';
+    else if (lx < ax - 14 * scaleFactor) align = 'right';
+    else align = 'center';
+  }
+  const padX = (lineStyle === 'none' ? 0 : (align === 'left' ? 6 : (align === 'right' ? -6 : 0))) * scaleFactor;
+  drawCrispText(ctx, ann.text, lx + padX, ly, {
+    fontSize: fontSize,
+    fontFamily: ann.fontFamily || 'serif',
+    color: ann.color || '#3d352e',
+    haloWidth: haloWidth,
+    align: align
+  });
+
+  if (isSelected && !forExport) {
+    ctx.save();
+    ctx.fillStyle = '#0f766e';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    for (const pt of [{ x: ax, y: ay }, { x: lx, y: ly }]) {
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 6 * scaleFactor, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+async function composeArtboard(ctx, artW, artH, processedSubjectCanvas, opts) {
+  const options = opts || {};
+  const sf = artW / 1000;
+  ctx.clearRect(0, 0, artW, artH);
+
+  // Background fill (checkerboard on screen when enabled, pure #FFFFFF otherwise)
+  if (!options.transparentBg) {
+    if (options.checkerboard && !options.forExport) {
+      const sz = Math.max(12, Math.round(20 * sf));
+      for (let y = 0; y < artH; y += sz) {
+        for (let x = 0; x < artW; x += sz) {
+          ctx.fillStyle = (((x / sz) + (y / sz)) & 1) === 0 ? '#f1f5f9' : '#cbd5e1';
+          ctx.fillRect(x, y, sz, sz);
+        }
+      }
+    } else {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, artW, artH);
+    }
+  }
+
+  const td = project.templateData || {};
+  const tpl = project.templateType || 'bracelet';
+
+  if (tpl === 'bracelet') {
+    if (processedSubjectCanvas) {
+      const r = getSubjectRect(artW, artH, processedSubjectCanvas.width, processedSubjectCanvas.height, project.subjectTransform);
+      drawSubjectWithShadow(ctx, processedSubjectCanvas, r.dx, r.dy, r.dw, r.dh, sf);
+    }
+    if (td.topHeadline && td.topHeadline.trim()) {
+      drawCrispText(ctx, td.topHeadline, artW * 0.04, artH * 0.048, {
+        fontSize: Math.round(34 * sf),
+        fontFamily: 'serif',
+        color: '#3d352e',
+        haloWidth: Math.round(6 * sf),
+        align: 'left'
+      });
+    }
+    if (td.bottomHeadline && td.bottomHeadline.trim()) {
+      drawCrispText(ctx, td.bottomHeadline, artW * 0.04, artH * 0.945, {
+        fontSize: Math.round(34 * sf),
+        fontFamily: 'serif',
+        color: '#3d352e',
+        haloWidth: Math.round(6 * sf),
+        align: 'left'
+      });
+    }
+  } else if (tpl === 'charm_grid') {
+    // Outer subtle warm gold border like reference
+    ctx.save();
+    ctx.strokeStyle = '#c5ad73';
+    ctx.lineWidth = Math.max(2, 4 * sf);
+    ctx.strokeRect(ctx.lineWidth / 2, ctx.lineWidth / 2, artW - ctx.lineWidth, artH - ctx.lineWidth);
+    ctx.restore();
+
+    drawCrispText(ctx, td.charmTitle || '無料で選べるチャーム', artW * 0.5, artH * 0.085, {
+      fontSize: Math.round(48 * sf),
+      fontFamily: 'serif',
+      bold: true,
+      color: '#9c7d3c',
+      haloWidth: 0,
+      align: 'center'
+    });
+
+    const is2x2 = td.charmCols === '2x2';
+    const cols = is2x2 ? 2 : 3;
+    const rows = 2;
+    const slots = (td.charmSlots || []).slice(0, cols * rows);
+    const padX = artW * 0.07;
+    const topY = artH * 0.16;
+    const gridW = artW - padX * 2;
+    const gridH = artH * 0.72;
+    const cellW = gridW / cols;
+    const cellH = gridH / rows;
+
+    for (let idx = 0; idx < slots.length; idx++) {
+      const slot = slots[idx] || {};
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      const cx = padX + col * cellW + cellW / 2;
+      const cy = topY + row * cellH;
+      drawCrispText(ctx, slot.topLabel || '', cx, cy + cellH * 0.1, {
+        fontSize: Math.round(28 * sf),
+        fontFamily: 'serif',
+        color: '#5c4b3b',
+        haloWidth: 0,
+        align: 'center'
+      });
+      const slotImg = slot.assetId ? stampImageCache.get(slot.assetId) : (slot.photoMd5 ? itemPhotoImageCache.get(slot.photoMd5) : null);
+      if (slotImg) {
+        const boxW = cellW * 0.74;
+        const boxH = cellH * 0.56;
+        const sc = Math.min(boxW / slotImg.naturalWidth, boxH / slotImg.naturalHeight);
+        const dw = slotImg.naturalWidth * sc;
+        const dh = slotImg.naturalHeight * sc;
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,0.22)';
+        ctx.shadowBlur = 10 * sf;
+        ctx.shadowOffsetX = 3 * sf;
+        ctx.shadowOffsetY = 6 * sf;
+        ctx.drawImage(slotImg, cx - dw / 2, cy + cellH * 0.45 - dh / 2, dw, dh);
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.setLineDash([4 * sf, 4 * sf]);
+        ctx.strokeRect(cx - cellW * 0.3, cy + cellH * 0.2, cellW * 0.6, cellH * 0.52);
+        ctx.restore();
+      }
+      drawCrispText(ctx, slot.caption || '', cx, cy + cellH * 0.85, {
+        fontSize: Math.round(27 * sf),
+        fontFamily: 'serif',
+        color: '#5c4b3b',
+        haloWidth: 0,
+        align: 'center'
+      });
+    }
+  } else if (tpl === 'info_sheet') {
+    ctx.save();
+    ctx.strokeStyle = '#c5ad73';
+    ctx.lineWidth = Math.max(2, 4 * sf);
+    ctx.strokeRect(ctx.lineWidth / 2, ctx.lineWidth / 2, artW - ctx.lineWidth, artH - ctx.lineWidth);
+    ctx.restore();
+
+    drawCrispText(ctx, td.infoTitle || '', artW * 0.5, artH * 0.11, {
+      fontSize: Math.round(44 * sf),
+      fontFamily: 'serif',
+      bold: true,
+      color: '#9c7d3c',
+      haloWidth: 0,
+      align: 'center'
+    });
+    ctx.save();
+    ctx.strokeStyle = '#e5dcc5';
+    ctx.lineWidth = Math.max(1, 2 * sf);
+    ctx.beginPath();
+    ctx.moveTo(artW * 0.04, artH * 0.205);
+    ctx.lineTo(artW * 0.96, artH * 0.205);
+    ctx.stroke();
+    ctx.restore();
+
+    if (processedSubjectCanvas) {
+      const boxW = artW * 0.48;
+      const boxH = artH * 0.44;
+      const sc = Math.min(boxW / processedSubjectCanvas.width, boxH / processedSubjectCanvas.height);
+      const dw = processedSubjectCanvas.width * sc;
+      const dh = processedSubjectCanvas.height * sc;
+      drawSubjectWithShadow(ctx, processedSubjectCanvas, artW * 0.27 - dw / 2, artH * 0.44 - dh / 2, dw, dh, sf);
+    }
+
+    drawCrispText(ctx, td.infoBullets || '', artW * 0.54, artH * 0.45, {
+      fontSize: Math.round(28 * sf),
+      fontFamily: 'serif',
+      color: '#5c4b3b',
+      haloWidth: 0,
+      align: 'left'
+    });
+    drawCrispText(ctx, td.infoFooter || '', artW * 0.5, artH * 0.78, {
+      fontSize: Math.round(26 * sf),
+      fontFamily: 'serif',
+      color: '#5c4b3b',
+      haloWidth: 0,
+      align: 'center'
+    });
+  }
+
+  // Common Stamp / Logo overlay
+  for (const st of (project.stamps || [])) {
+    const img = stampImageCache.get(st.assetId);
+    if (!img) continue;
+    const dw = artW * (st.scale || 0.15);
+    const dh = dw * (img.naturalHeight / Math.max(1, img.naturalWidth));
+    const sx = st.cx * artW - dw / 2;
+    const sy = st.cy * artH - dh / 2;
+    ctx.drawImage(img, sx, sy, dw, dh);
+    if (st.uid === selectedStampUid && !options.forExport) {
+      ctx.save();
+      ctx.strokeStyle = '#0f766e';
+      ctx.lineWidth = Math.max(1.5, 2 * sf);
+      ctx.setLineDash([5 * sf, 4 * sf]);
+      ctx.strokeRect(sx, sy, dw, dh);
+      ctx.restore();
+    }
+  }
+
+  // Vector Callouts
+  for (const ann of (project.annotations || [])) {
+    drawCallout(ctx, ann, artW, artH, ann.id === selectedAnnotationId, options.forExport);
+  }
+
+  // Active interactive overlays (polygon draft, callout rubberband)
+  if (!options.forExport) {
+    if (polygonDraftPoints.length > 0 && processedSubjectCanvas && project.templateType === 'bracelet') {
+      const r = getSubjectRect(artW, artH, processedSubjectCanvas.width, processedSubjectCanvas.height, project.subjectTransform);
+      ctx.save();
+      ctx.beginPath();
+      polygonDraftPoints.forEach((p, idx) => {
+        const px = r.dx + p.x * r.dw;
+        const py = r.dy + p.y * r.dh;
+        if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      });
+      ctx.strokeStyle = '#0f766e';
+      ctx.lineWidth = 2.5 * sf;
+      ctx.setLineDash([6 * sf, 4 * sf]);
+      ctx.stroke();
+      polygonDraftPoints.forEach(p => {
+        ctx.beginPath();
+        ctx.arc(r.dx + p.x * r.dw, r.dy + p.y * r.dh, 5 * sf, 0, Math.PI * 2);
+        ctx.fillStyle = '#0f766e';
+        ctx.fill();
+      });
+      ctx.restore();
+    }
+    if (dragState && dragState.kind === 'new_callout') {
+      drawCallout(ctx, dragState.previewAnn, artW, artH, true, false);
+    }
+  }
+}
+
+function scheduleRender() {
+  if (renderTimer) cancelAnimationFrame(renderTimer);
+  renderTimer = requestAnimationFrame(renderStageNow);
+}
+
+function renderStageNow() {
+  renderTimer = null;
+  const canvas = document.getElementById('stage-canvas');
+  const vp = document.getElementById('stage-viewport');
+  const dims = getTargetArtboardSize();
+  // Display canvas up to 900px internally while keeping crisp CSS zoom fit
+  const maxPreview = 900;
+  const sc = Math.min(1, maxPreview / Math.max(dims.w, dims.h));
+  const cw = Math.max(100, Math.round(dims.w * sc));
+  const ch = Math.max(100, Math.round(dims.h * sc));
+  if (canvas.width !== cw || canvas.height !== ch) {
+    canvas.width = cw;
+    canvas.height = ch;
+  }
+
+  const fitScale = Math.min((vp.clientWidth - 28) / cw, (vp.clientHeight - 28) / ch);
+  const effectiveZoom = viewZoom > 0 ? viewZoom : Math.max(0.2, fitScale);
+  canvas.style.width = Math.round(cw * effectiveZoom) + 'px';
+  canvas.style.height = Math.round(ch * effectiveZoom) + 'px';
+  canvas.style.transform = `translate(${viewPan.x}px, ${viewPan.y}px)`;
+  document.getElementById('zoom-label').textContent = viewZoom > 0 ? Math.round(viewZoom * 100) + '%' : 'フィット';
+
+  const ctx = canvas.getContext('2d');
+  const processed = buildProcessedSubjectCanvas(false);
+  composeArtboard(ctx, cw, ch, processed, {
+    checkerboard: document.getElementById('checker-toggle').checked,
+    forExport: false
+  });
+}
+
+// ===== Canvas Interaction (Tools, Zoom/Pan, Drag) =====
+function setCanvasTool(tool) {
+  currentTool = tool;
+  document.querySelectorAll('#interaction-tool-group .tool-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.tool === tool);
+  });
+  const hints = {
+    select: 'ドラッグでラベル/ロゴ/写真を移動・選択 | ホイールで拡大',
+    callout: '石の上をクリック→文字位置までドラッグして引き出し線を引きます',
+    polygon: '残したいブレスレットの外側を順番にクリックし、右側の「囲みを確定」を押してください',
+    brush_white: 'ドラッグで周囲の影やゴミを純白(#FFFFFF)に塗ります',
+    brush_erase: '切り抜き時に残った不要な背景をドラッグで透明にします',
+    brush_restore: '消しすぎた石や金具をドラッグで元画像に戻します',
+    flood_seed: '抜きたい背景色をクリックすると同系色の背景が透過されます'
+  };
+  document.getElementById('stage-hint').textContent = hints[tool] || '';
+  document.getElementById('polygon-actions').classList.toggle('hidden', tool !== 'polygon' && polygonDraftPoints.length === 0);
+  const canvas = document.getElementById('stage-canvas');
+  canvas.style.cursor = (tool === 'select') ? 'grab' : 'crosshair';
+}
+
+function stepViewZoom(delta) {
+  const vp = document.getElementById('stage-viewport');
+  const canvas = document.getElementById('stage-canvas');
+  const cur = viewZoom > 0 ? viewZoom : Math.min((vp.clientWidth - 28) / canvas.width, (vp.clientHeight - 28) / canvas.height);
+  viewZoom = Math.max(0.25, Math.min(4.0, cur + delta));
+  scheduleRender();
+}
+
+function resetViewportZoom() {
+  viewZoom = 0;
+  viewPan = { x: 0, y: 0 };
+  scheduleRender();
+}
+
+function canvasClientToArtboard(clientX, clientY) {
+  const canvas = document.getElementById('stage-canvas');
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: (clientX - rect.left) / Math.max(1, rect.width),
+    y: (clientY - rect.top) / Math.max(1, rect.height),
+    px: ((clientX - rect.left) / Math.max(1, rect.width)) * canvas.width,
+    py: ((clientY - rect.top) / Math.max(1, rect.height)) * canvas.height,
+    cw: canvas.width,
+    ch: canvas.height
+  };
+}
+
+function artboardNormToSubjectNorm(nx, ny) {
+  if (!activeBaseImage) return { x: nx, y: ny };
+  const canvas = document.getElementById('stage-canvas');
+  const r = getSubjectRect(canvas.width, canvas.height, previewBaseCanvas.width, previewBaseCanvas.height, project.subjectTransform);
+  return {
+    x: (nx * canvas.width - r.dx) / Math.max(1, r.dw),
+    y: (ny * canvas.height - r.dy) / Math.max(1, r.dh)
+  };
+}
+
+function paintMaskStroke(snx0, sny0, snx1, sny1, mode) {
+  if (maskCanvas.width === 0 || maskCanvas.height === 0) return;
+  const ctx = maskCanvas.getContext('2d');
+  const x0 = snx0 * maskCanvas.width, y0 = sny0 * maskCanvas.height;
+  const x1 = snx1 * maskCanvas.width, y1 = sny1 * maskCanvas.height;
+  const rad = Math.max(2, (brushSize / 2) * (maskCanvas.width / 900));
+  const soft = Math.max(0.05, 1 - brushSoftness / 100);
+  const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / Math.max(1, rad * 0.35)));
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-over';
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const x = x0 + (x1 - x0) * t;
+    const y = y0 + (y1 - y0) * t;
+    const grad = ctx.createRadialGradient(x, y, rad * soft * 0.65, x, y, rad);
+    const col = mode === 'brush_restore' ? '0, 255, 0' : '255, 0, 0';
+    grad.addColorStop(0, `rgba(${col}, 1)`);
+    grad.addColorStop(1, `rgba(${col}, 0)`);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(x, y, rad, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+let spaceKeyDown = false;
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space' && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) {
+    spaceKeyDown = true;
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    saveCurrentProject(true);
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+    if (!/INPUT|TEXTAREA/.test((document.activeElement || {}).tagName || '')) {
+      e.preventDefault();
+      undoAction();
+    }
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+    if (!/INPUT|TEXTAREA/.test((document.activeElement || {}).tagName || '')) {
+      e.preventDefault();
+      redoAction();
+    }
+  }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selectedAnnotationId && !/INPUT|TEXTAREA/.test((document.activeElement || {}).tagName || '')) {
+    e.preventDefault();
+    deleteSelectedCallout();
+  }
+});
+window.addEventListener('keyup', e => { if (e.code === 'Space') spaceKeyDown = false; });
+
+const stageCanvasEl = document.getElementById('stage-canvas');
+const stageVpEl = document.getElementById('stage-viewport');
+
+stageVpEl.addEventListener('wheel', e => {
+  if (!activeBaseImage) return;
+  e.preventDefault();
+  stepViewZoom(e.deltaY < 0 ? 0.12 : -0.12);
+}, { passive: false });
+
+stageCanvasEl.addEventListener('pointerdown', e => {
+  if (!activeBaseImage) return;
+  stageCanvasEl.setPointerCapture(e.pointerId);
+  const pt = canvasClientToArtboard(e.clientX, e.clientY);
+
+  if (spaceKeyDown || e.button === 1) {
+    dragState = { kind: 'pan', startX: e.clientX, startY: e.clientY, origPan: Object.assign({}, viewPan) };
+    return;
+  }
+
+  if (currentTool === 'polygon') {
+    const spt = artboardNormToSubjectNorm(pt.x, pt.y);
+    polygonDraftPoints.push({ x: Math.max(0, Math.min(1, spt.x)), y: Math.max(0, Math.min(1, spt.y)) });
+    document.getElementById('polygon-actions').classList.remove('hidden');
+    scheduleRender();
+    return;
+  }
+
+  if (currentTool === 'flood_seed') {
+    pushUndoState();
+    const spt = artboardNormToSubjectNorm(pt.x, pt.y);
+    if (project.mode !== 'cutout') {
+      project.mode = 'cutout';
+      syncControlsFromProject();
+    }
+    project.cutoutConfig.seeds = project.cutoutConfig.seeds || [];
+    project.cutoutConfig.seeds.push({ x: Math.max(0, Math.min(1, spt.x)), y: Math.max(0, Math.min(1, spt.y)) });
+    markDirty(true);
+    return;
+  }
+
+  if (currentTool === 'brush_white' || currentTool === 'brush_erase' || currentTool === 'brush_restore') {
+    pushUndoState();
+    if (currentTool === 'brush_erase' && project.mode !== 'cutout') {
+      project.mode = 'cutout';
+      syncControlsFromProject();
+    }
+    const spt = artboardNormToSubjectNorm(pt.x, pt.y);
+    paintMaskStroke(spt.x, spt.y, spt.x, spt.y, currentTool);
+    dragState = { kind: currentTool, lastSpt: spt };
+    invalidateProcessedCache();
+    scheduleRender();
+    return;
+  }
+
+  if (currentTool === 'callout') {
+    const text = armedStoneText || document.getElementById('quick-stone-input').value.trim() || '水晶';
+    dragState = {
+      kind: 'new_callout',
+      previewAnn: {
+        id: 'ann_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        ax: pt.x, ay: pt.y, lx: pt.x, ly: pt.y,
+        text: text, fontSize: 34, fontFamily: 'serif', color: '#3d352e', haloWidth: 7, lineStyle: 'straight', align: 'auto'
+      }
+    };
+    scheduleRender();
+    return;
+  }
+
+  // Select / Move mode: hit-test handles, labels, stamps, then subject
+  const hitR = 0.032;
+  for (let i = (project.annotations || []).length - 1; i >= 0; i--) {
+    const a = project.annotations[i];
+    if (Math.hypot(a.lx - pt.x, a.ly - pt.y) < hitR * 1.6) {
+      pushUndoState();
+      selectedAnnotationId = a.id;
+      selectedStampUid = null;
+      dragState = { kind: 'drag_ann_label', ann: a, offX: a.lx - pt.x, offY: a.ly - pt.y };
+      renderAnnotationControls();
+      scheduleRender();
+      return;
+    }
+    if (Math.hypot(a.ax - pt.x, a.ay - pt.y) < hitR) {
+      pushUndoState();
+      selectedAnnotationId = a.id;
+      selectedStampUid = null;
+      dragState = { kind: 'drag_ann_anchor', ann: a };
+      renderAnnotationControls();
+      scheduleRender();
+      return;
+    }
+  }
+
+  for (let i = (project.stamps || []).length - 1; i >= 0; i--) {
+    const st = project.stamps[i];
+    if (Math.hypot(st.cx - pt.x, st.cy - pt.y) < Math.max(0.06, (st.scale || 0.15) * 0.6)) {
+      pushUndoState();
+      selectedStampUid = st.uid;
+      selectedAnnotationId = null;
+      dragState = { kind: 'drag_stamp', stamp: st, offX: st.cx - pt.x, offY: st.cy - pt.y };
+      renderStampControls();
+      scheduleRender();
+      return;
+    }
+  }
+
+  selectedAnnotationId = null;
+  selectedStampUid = null;
+  renderAnnotationControls();
+  renderStampControls();
+  if (project.templateType === 'bracelet') {
+    pushUndoState();
+    dragState = { kind: 'drag_subject', startX: pt.x, startY: pt.y, origCx: project.subjectTransform.cx, origCy: project.subjectTransform.cy };
+  }
+  scheduleRender();
+});
+
+stageCanvasEl.addEventListener('pointermove', e => {
+  if (!dragState) return;
+  if (dragState.kind === 'pan') {
+    viewPan.x = dragState.origPan.x + (e.clientX - dragState.startX);
+    viewPan.y = dragState.origPan.y + (e.clientY - dragState.startY);
+    scheduleRender();
+    return;
+  }
+  const pt = canvasClientToArtboard(e.clientX, e.clientY);
+  if (dragState.kind === 'brush_white' || dragState.kind === 'brush_erase' || dragState.kind === 'brush_restore') {
+    const spt = artboardNormToSubjectNorm(pt.x, pt.y);
+    paintMaskStroke(dragState.lastSpt.x, dragState.lastSpt.y, spt.x, spt.y, dragState.kind);
+    dragState.lastSpt = spt;
+    invalidateProcessedCache();
+    scheduleRender();
+    return;
+  }
+  if (dragState.kind === 'new_callout') {
+    dragState.previewAnn.lx = pt.x;
+    dragState.previewAnn.ly = pt.y;
+    scheduleRender();
+    return;
+  }
+  if (dragState.kind === 'drag_ann_label') {
+    dragState.ann.lx = Math.max(0.02, Math.min(0.98, pt.x + dragState.offX));
+    dragState.ann.ly = Math.max(0.02, Math.min(0.98, pt.y + dragState.offY));
+    scheduleRender();
+    return;
+  }
+  if (dragState.kind === 'drag_ann_anchor') {
+    dragState.ann.ax = Math.max(0.01, Math.min(0.99, pt.x));
+    dragState.ann.ay = Math.max(0.01, Math.min(0.99, pt.y));
+    scheduleRender();
+    return;
+  }
+  if (dragState.kind === 'drag_stamp') {
+    dragState.stamp.cx = Math.max(0.02, Math.min(0.98, pt.x + dragState.offX));
+    dragState.stamp.cy = Math.max(0.02, Math.min(0.98, pt.y + dragState.offY));
+    scheduleRender();
+    return;
+  }
+  if (dragState.kind === 'drag_subject') {
+    project.subjectTransform.cx = dragState.origCx + (pt.x - dragState.startX);
+    project.subjectTransform.cy = dragState.origCy + (pt.y - dragState.startY);
+    scheduleRender();
+  }
+});
+
+stageCanvasEl.addEventListener('pointerup', e => {
+  if (!dragState) return;
+  const finished = dragState;
+  dragState = null;
+  if (finished.kind === 'new_callout') {
+    const ann = finished.previewAnn;
+    if (Math.hypot(ann.lx - ann.ax, ann.ly - ann.ay) < 0.025) {
+      ann.lx = Math.min(0.9, ann.ax + 0.14);
+      ann.ly = Math.max(0.08, ann.ay - 0.08);
+    }
+    pushUndoState();
+    project.annotations.push(ann);
+    selectedAnnotationId = ann.id;
+    renderAnnotationControls();
+    switchRightTab('annotate');
+    markDirty(true);
+  } else if (finished.kind !== 'pan') {
+    markDirty(true);
+  }
+});
+
+// ===== Right Panel Controls & Sync =====
+function switchRightTab(tab) {
+  document.querySelectorAll('.tabs-bar .tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  ['bg', 'annotate', 'template', 'muse'].forEach(t => {
+    document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
+  });
+}
+
+function changeArtboardPreset(val) {
+  pushUndoState();
+  project.artboardPreset = val;
+  resetViewportZoom();
+  markDirty(true);
+}
+
+function onBgModeChange(val) {
+  pushUndoState();
+  project.mode = val;
+  syncControlsFromProject();
+  markDirty(true);
+}
+
+function updateBgConfig(key, val) {
+  pushUndoState();
+  project.bgConfig[key] = val;
+  if (key === 'estimator') {
+    document.getElementById('wb-ref-picker-row').classList.toggle('hidden', val !== 'ref');
+  }
+  markDirty(true);
+}
+
+async function selectBgRefAsset(assetId) {
+  pushUndoState();
+  project.bgConfig.refAssetId = assetId;
+  await ensureRefAssetImage(assetId);
+  markDirty(true);
+}
+
+async function registerCurrentPhotoAsBgRef() {
+  if (!activeBaseImage) return;
+  const defaultName = '空背景_' + (selectedItemId || 'ref');
+  const name = prompt('基準空背景の登録名を入力してください:', defaultName);
+  if (name === null) return;
+  const c = document.createElement('canvas');
+  const sc = Math.min(1, 1200 / Math.max(activeBaseImage.naturalWidth, activeBaseImage.naturalHeight));
+  c.width = Math.round(activeBaseImage.naturalWidth * sc);
+  c.height = Math.round(activeBaseImage.naturalHeight * sc);
+  c.getContext('2d').drawImage(activeBaseImage, 0, 0, c.width, c.height);
+  const dataUrl = c.toDataURL('image/jpeg', 0.92);
+  try {
+    const res = await apiFetch('/api/editor/assets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'bg_refs', name: name, dataUrl: dataUrl, width: c.width, height: c.height })
+    });
+    const j = await res.json();
+    if (!res.ok) throw new Error(j.message || '登録エラー');
+    editorAssets.bg_refs.unshift(j.asset);
+    project.bgConfig.estimator = 'ref';
+    project.bgConfig.refAssetId = j.asset.id;
+    await ensureRefAssetImage(j.asset.id);
+    renderAssetSelectors();
+    syncControlsFromProject();
+    markDirty(true);
+    showToast('基準空背景として登録しました');
+  } catch (e) {
+    showToast(e.message, true);
+  }
+}
+
+function updateBgSlider(key, val, labelId, unit) {
+  project.bgConfig[key] = Number(val);
+  document.getElementById(labelId).textContent = val + (unit === undefined ? '%' : unit);
+  markDirty(true);
+}
+
+function finishKeepPolygon() {
+  if (polygonDraftPoints.length < 3) {
+    showToast('最低3点以上クリックして囲んでください', true);
+    return;
+  }
+  pushUndoState();
+  project.bgConfig.keepPolygon = polygonDraftPoints.slice();
+  polygonDraftPoints = [];
+  setCanvasTool('select');
+  markDirty(true);
+}
+
+function cancelKeepPolygon() {
+  polygonDraftPoints = [];
+  scheduleRender();
+}
+
+function clearKeepPolygon() {
+  pushUndoState();
+  polygonDraftPoints = [];
+  project.bgConfig.keepPolygon = [];
+  document.getElementById('polygon-actions').classList.add('hidden');
+  markDirty(true);
+}
+
+function autoSeedFourCorners() {
+  pushUndoState();
+  project.cutoutConfig.seeds = [
+    { x: 0.01, y: 0.01 }, { x: 0.99, y: 0.01 },
+    { x: 0.01, y: 0.99 }, { x: 0.99, y: 0.99 }
+  ];
+  markDirty(true);
+}
+
+function clearFloodSeeds() {
+  pushUndoState();
+  project.cutoutConfig.seeds = [];
+  markDirty(true);
+}
+
+function updateCutoutSlider(key, val, labelId, unit) {
+  project.cutoutConfig[key] = Number(val);
+  document.getElementById(labelId).textContent = val + (unit === undefined ? '%' : unit);
+  markDirty(true);
+}
+
+function updateCutoutFlag(key, val) {
+  pushUndoState();
+  project.cutoutConfig[key] = !!val;
+  markDirty(true);
+}
+
+function updateCutoutNumber(key, val) {
+  project.cutoutConfig[key] = Number(val) || 0;
+  markDirty(true);
+}
+
+function setBrushSize(v) {
+  brushSize = Number(v);
+  document.getElementById('brush-size-val').textContent = v + 'px';
+}
+
+function setBrushSoftness(v) {
+  brushSoftness = Number(v);
+  document.getElementById('brush-softness-val').textContent = v + '%';
+}
+
+function clearBrushMask() {
+  if (maskCanvas.width === 0) return;
+  pushUndoState();
+  maskCanvas.getContext('2d').clearRect(0, 0, maskCanvas.width, maskCanvas.height);
+  markDirty(true);
+}
+
+function updateSubjectScale(v) {
+  project.subjectTransform.scale = Number(v) / 100;
+  document.getElementById('subj-scale-val').textContent = v + '%';
+  scheduleRender();
+  markDirty(true);
+}
+
+function resetSubjectTransform() {
+  pushUndoState();
+  project.subjectTransform = { cx: 0.5, cy: 0.5, scale: 0.88 };
+  syncControlsFromProject();
+  markDirty(true);
+}
+
+// ===== Stone Palette & Annotations =====
+function renderStonePaletteForItem(item) {
+  const descText = (item ? ((item.title || '') + '\n' + (item.description || '')) : '');
+  const extracted = extractStonesFromText(descText, STONE_DICTIONARY);
+  const extractedSet = new Set(extracted);
+  const rest = STONE_DICTIONARY.filter(s => !extractedSet.has(s)).slice(0, 22);
+  const combined = extracted.concat(rest);
+  document.getElementById('stone-palette').innerHTML = combined.map(s => {
+    const isExt = extractedSet.has(s);
+    const isAct = armedStoneText === s;
+    return `<button type="button" class="stone-chip ${isExt ? 'extracted' : ''} ${isAct ? 'active' : ''}" onclick="pickStoneChip(this.textContent)">${escapeHtml(s)}</button>`;
+  }).join('');
+}
+
+function pickStoneChip(text) {
+  armedStoneText = text.replace(/\s*\/\s*/g, '\n');
+  document.getElementById('quick-stone-input').value = text;
+  if (selectedAnnotationId) {
+    const ann = project.annotations.find(a => a.id === selectedAnnotationId);
+    if (ann) {
+      pushUndoState();
+      ann.text = armedStoneText;
+      renderAnnotationControls();
+      markDirty(true);
+    }
+  } else {
+    setCanvasTool('callout');
+  }
+  const item = allItems.find(i => Number(i.id) === Number(selectedItemId));
+  if (item) renderStonePaletteForItem(item);
+}
+
+function armQuickStoneCallout() {
+  const val = document.getElementById('quick-stone-input').value.trim();
+  if (!val) return;
+  armedStoneText = val.replace(/\s*\/\s*/g, '\n');
+  setCanvasTool('callout');
+}
+
+function renderAnnotationControls() {
+  const listEl = document.getElementById('callout-list');
+  const anns = project.annotations || [];
+  document.getElementById('callout-count').textContent = String(anns.length);
+  listEl.innerHTML = anns.map(a => {
+    const sel = a.id === selectedAnnotationId;
+    return `<div class="callout-row ${sel ? 'selected' : ''}" onclick="selectAnnotationById('${escapeHtml(a.id)}')">
+      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml((a.text || '').replace(/\n/g, ' '))}</span>
+      <span style="font-size:10px;color:#64748b;">${a.fontSize || 34}px</span>
+    </div>`;
+  }).join('');
+
+  const selAnn = anns.find(a => a.id === selectedAnnotationId);
+  document.getElementById('del-callout-btn').disabled = !selAnn;
+  document.getElementById('ann-text').value = selAnn ? (selAnn.text || '') : '';
+  document.getElementById('ann-font').value = selAnn ? (selAnn.fontFamily || 'serif') : 'serif';
+  document.getElementById('ann-line-style').value = selAnn ? (selAnn.lineStyle || 'straight') : 'straight';
+  document.getElementById('ann-size').value = selAnn ? (selAnn.fontSize || 34) : 34;
+  document.getElementById('ann-color').value = selAnn ? (selAnn.color || '#3d352e') : '#3d352e';
+  document.getElementById('ann-halo').value = selAnn ? (selAnn.haloWidth != null ? selAnn.haloWidth : 7) : 7;
+}
+
+function selectAnnotationById(id) {
+  selectedAnnotationId = id;
+  renderAnnotationControls();
+  scheduleRender();
+}
+
+function updateSelectedAnnotation(field, val) {
+  const selAnn = (project.annotations || []).find(a => a.id === selectedAnnotationId);
+  if (!selAnn) return;
+  selAnn[field] = val;
+  renderAnnotationControls();
+  markDirty(true);
+}
+
+function deleteSelectedCallout() {
+  if (!selectedAnnotationId) return;
+  pushUndoState();
+  project.annotations = (project.annotations || []).filter(a => a.id !== selectedAnnotationId);
+  selectedAnnotationId = null;
+  renderAnnotationControls();
+  markDirty(true);
+}
+
+// ===== Templates & Assets =====
+function onTemplateTypeChange(tpl) {
+  pushUndoState();
+  project.templateType = tpl;
+  syncControlsFromProject();
+  markDirty(true);
+}
+
+function updateTemplateField(field, val) {
+  project.templateData = project.templateData || {};
+  project.templateData[field] = val;
+  markDirty(true);
+}
+
+function updateCharmGridLayout() {
+  project.templateData.charmCols = document.getElementById('tpl-charm-cols').value;
+  renderCharmSlotsEditor();
+  markDirty(true);
+}
+
+function renderCharmSlotsEditor() {
+  const wrap = document.getElementById('charm-slots-editor');
+  const td = project.templateData || {};
+  const count = td.charmCols === '2x2' ? 4 : 6;
+  const item = allItems.find(i => Number(i.id) === Number(selectedItemId));
+  const photos = (item && item.photos) || [];
+  let html = '';
+  for (let i = 0; i < count; i++) {
+    const sl = (td.charmSlots && td.charmSlots[i]) || { topLabel: '', caption: '', photoMd5: '', assetId: '' };
+    const photoOpts = '<option value="">-- 画像なし --</option>' +
+      photos.map((p, pi) => `<option value="md5:${escapeHtml(p.md5Hash)}" ${sl.photoMd5 === p.md5Hash ? 'selected' : ''}>商品写真 #${pi + 1}</option>`).join('') +
+      (editorAssets.stamps || []).map(a => `<option value="asset:${escapeHtml(a.id)}" ${sl.assetId === a.id ? 'selected' : ''}>共通素材: ${escapeHtml(a.name)}</option>`).join('');
+    html += `<div class="charm-slot-card">
+      <div style="font-size:11px;font-weight:800;margin-bottom:4px;">枠 #${i + 1}</div>
+      <div class="grid-2" style="margin-bottom:4px;">
+        <input type="text" class="input-ctrl" placeholder="上タイトル" value="${escapeHtml(sl.topLabel || '')}" oninput="updateCharmSlot(${i}, 'topLabel', this.value)">
+        <input type="text" class="input-ctrl" placeholder="下説明" value="${escapeHtml(sl.caption || '')}" oninput="updateCharmSlot(${i}, 'caption', this.value)">
+      </div>
+      <select class="select-ctrl" onchange="assignCharmSlotImage(${i}, this.value)">${photoOpts}</select>
+    </div>`;
+  }
+  wrap.innerHTML = html;
+}
+
+function updateCharmSlot(idx, field, val) {
+  project.templateData.charmSlots = project.templateData.charmSlots || [];
+  while (project.templateData.charmSlots.length <= idx) project.templateData.charmSlots.push({ topLabel: '', caption: '', photoMd5: '', assetId: '' });
+  project.templateData.charmSlots[idx][field] = val;
+  markDirty(true);
+}
+
+async function assignCharmSlotImage(idx, encoded) {
+  project.templateData.charmSlots = project.templateData.charmSlots || [];
+  while (project.templateData.charmSlots.length <= idx) project.templateData.charmSlots.push({ topLabel: '', caption: '', photoMd5: '', assetId: '' });
+  const slot = project.templateData.charmSlots[idx];
+  slot.photoMd5 = '';
+  slot.assetId = '';
+  if (encoded.startsWith('md5:')) slot.photoMd5 = encoded.slice(4);
+  else if (encoded.startsWith('asset:')) slot.assetId = encoded.slice(6);
+  await preloadProjectExtraImages();
+  markDirty(true);
+}
+
+function renderAssetSelectors() {
+  const bgSel = document.getElementById('wb-ref-asset-select');
+  bgSel.innerHTML = '<option value="">-- 基準背景を選択 --</option>' +
+    (editorAssets.bg_refs || []).map(a => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)}</option>`).join('');
+  if (project.bgConfig && project.bgConfig.refAssetId) bgSel.value = project.bgConfig.refAssetId;
+
+  const stGrid = document.getElementById('stamp-asset-grid');
+  if (!editorAssets.stamps || editorAssets.stamps.length === 0) {
+    stGrid.innerHTML = '<div style="grid-column:1/-1;font-size:11px;color:#64748b;padding:6px 0;">まだロゴ・スタンプがありません。「ロゴ追加」からPNG等を登録してください。</div>';
+  } else {
+    stGrid.innerHTML = editorAssets.stamps.map(a => `<div class="asset-tile" onclick="placeStampAsset('${escapeHtml(a.id)}')" title="${escapeHtml(a.name)} を配置">
+      <img src="${escapeHtml(a.url)}" alt="">
+      <div class="asset-name">${escapeHtml(a.name)}</div>
+    </div>`).join('');
+  }
+  renderCharmSlotsEditor();
+}
+
+async function uploadStampFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = async () => {
+    try {
+      const dataUrl = String(reader.result || '');
+      const im = await loadImageUrl(dataUrl);
+      const name = file.name.replace(/\.[^.]+$/, '').slice(0, 40) || 'ショップロゴ';
+      const res = await apiFetch('/api/editor/assets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: 'stamps', name: name, dataUrl: dataUrl, width: im.naturalWidth, height: im.naturalHeight })
+      });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.message || 'ロゴ登録エラー');
+      editorAssets.stamps.unshift(j.asset);
+      renderAssetSelectors();
+      showToast('ロゴ・スタンプを登録しました');
+    } catch (e) {
+      showToast(e.message, true);
+    }
+  };
+  reader.readAsDataURL(file);
+}
+
+async function placeStampAsset(assetId) {
+  if (!activeBaseImage) {
+    showToast('先に編集対象の商品写真を開いてください', true);
+    return;
+  }
+  pushUndoState();
+  if (!stampImageCache.has(assetId)) {
+    try {
+      const im = await loadImageUrl('/api/editor/assets/stamps/' + encodeURIComponent(assetId));
+      stampImageCache.set(assetId, im);
+    } catch {}
+  }
+  const uid = 'st_' + Date.now();
+  project.stamps = project.stamps || [];
+  project.stamps.push({ uid: uid, assetId: assetId, cx: 0.89, cy: 0.91, scale: 0.14 });
+  selectedStampUid = uid;
+  renderStampControls();
+  markDirty(true);
+}
+
+function renderStampControls() {
+  const st = (project.stamps || []).find(s => s.uid === selectedStampUid);
+  document.getElementById('active-stamp-controls').classList.toggle('hidden', !st);
+  if (st) {
+    document.getElementById('stamp-scale').value = Math.round((st.scale || 0.15) * 100);
+  }
+}
+
+function updateSelectedStamp(field, val) {
+  const st = (project.stamps || []).find(s => s.uid === selectedStampUid);
+  if (!st) return;
+  st[field] = val;
+  markDirty(true);
+}
+
+function removeSelectedStamp() {
+  if (!selectedStampUid) return;
+  pushUndoState();
+  project.stamps = (project.stamps || []).filter(s => s.uid !== selectedStampUid);
+  selectedStampUid = null;
+  renderStampControls();
+  markDirty(true);
+}
+
+// ===== Muse Bridge =====
+function populateMuseTemplateDropdown() {
+  const sel = document.getElementById('muse-template-select');
+  const tpls = (appSettings && appSettings.promptTemplates) || [];
+  sel.innerHTML = '<option value="">-- 手動プロンプトを使用 --</option>' +
+    tpls.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}</option>`).join('');
+}
+
+function onMuseTemplateSelect(id) {
+  const tpl = ((appSettings && appSettings.promptTemplates) || []).find(t => t.id === id);
+  if (tpl && tpl.content) {
+    document.getElementById('muse-prompt-input').value = tpl.content;
+  }
+}
+
+async function sendCurrentPhotoToMuse() {
+  if (!selectedItemId || !selectedPhotoMd5) return;
+  const item = allItems.find(i => Number(i.id) === Number(selectedItemId));
+  if (!item) return;
+  const promptText = document.getElementById('muse-prompt-input').value.trim();
+  if (!promptText) {
+    showToast('送信プロンプトを入力してください', true);
+    return;
+  }
+  const ph = (item.photos || []).find(p => String(p.md5Hash || '').toLowerCase() === selectedPhotoMd5.toLowerCase());
+  const queue = document.getElementById('muse-queue-select').value || 'patrol';
+  try {
+    const res = await apiFetch('/api/claude/jobs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        itemId: item.id,
+        itemUuid: item.syncUuid || '',
+        photos: [{ md5: selectedPhotoMd5, fileName: (ph && ph.fileName) || '' }],
+        promptText: promptText,
+        customPromptName: 'エディタ背景整理',
+        origin: 'pc',
+        queue: queue,
+        stampNumber: false,
+        stampOnly: false
+      })
+    });
+    const j = await res.json();
+    if (!res.ok) throw new Error(j.message || 'ミューズ送信失敗');
+    showToast('ミューズへ送信しました（管理画面の巡回/承認後に完了します）');
+    await refreshMuseJobs();
+  } catch (e) {
+    showToast(e.message, true);
+  }
+}
+
+async function refreshMuseJobs() {
+  try {
+    const res = await apiFetch('/api/claude/jobs');
+    if (res.ok) {
+      const j = await res.json();
+      museJobs = Array.isArray(j) ? j : (j.jobs || []);
+      renderMuseJobsList();
+    }
+  } catch {}
+}
+
+function renderMuseJobsList() {
+  const el = document.getElementById('muse-jobs-list');
+  const item = allItems.find(i => Number(i.id) === Number(selectedItemId));
+  if (!item) {
+    el.textContent = '商品を選択するとこの商品のミューズ履歴が表示されます。';
+    return;
+  }
+  const jobs = (museJobs || []).filter(j =>
+    (item.syncUuid && String(j.itemUuid || '').toLowerCase() === String(item.syncUuid).toLowerCase()) ||
+    Number(j.itemId) === Number(item.id)
+  );
+  if (jobs.length === 0) {
+    el.textContent = 'この商品のミューズ加工ジョブはまだありません。';
+    return;
+  }
+  const labels = {
+    approval_pending: '承認待ち', approved: '開始待ち', queued: '待機中',
+    processing: '加工中', done: '完了', done_with_errors: '一部エラー', cancelled: '取消'
+  };
+  el.innerHTML = jobs.slice(0, 10).map(job => {
+    const resultsHtml = (job.results || []).map(r => `
+      <div style="display:flex;align-items:center;gap:6px;margin-top:5px;background:#fff;padding:4px;border-radius:4px;border:1px solid #cbd5e1;">
+        <img src="/api/photos/${encodeURIComponent(r.resultMd5)}" style="width:40px;height:40px;object-fit:cover;border-radius:4px;" alt="">
+        <button type="button" class="btn btn-primary btn-xs" style="flex:1;" onclick="loadMuseResultOntoCanvas('${escapeHtml(r.resultMd5)}')">キャンバスへ読込</button>
+      </div>`).join('');
+    return `<div class="muse-job-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong>${escapeHtml(job.templateName || 'Muse加工')}</strong>
+        <span class="badge">${escapeHtml(labels[job.status] || job.status)}</span>
+      </div>
+      ${resultsHtml}
+    </div>`;
+  }).join('');
+}
+
+async function loadMuseResultOntoCanvas(resultMd5) {
+  if (!resultMd5) return;
+  pushUndoState();
+  project.activeBaseMd5 = resultMd5.toLowerCase();
+  await loadActiveBaseImage(project.activeBaseMd5);
+  invalidateProcessedCache();
+  markDirty(true);
+  showToast('ミューズ加工結果をキャンバスに読み込みました');
+}
+
+function syncControlsFromProject() {
+  document.getElementById('artboard-size-select').value = project.artboardPreset || '1200x1200';
+  document.getElementById('bg-mode-select').value = project.mode || 'whitebg';
+  const modeDesc = {
+    whitebg: '石の透明感や直下の自然な影を残したまま、照明ムラや撮影者の影を光学除算で純白(#FFFFFF)に整えます。',
+    cutout: '背景を透過で抜き、均一でクリーンな擬似接地影を背面に生成します。チャーム表や案内シート素材に最適です。',
+    original: '元画像をそのまま描画し、石名引き出し線やテンプレート枠のみを重ねます。'
+  };
+  document.getElementById('bg-mode-desc').textContent = modeDesc[project.mode || 'whitebg'] || '';
+  document.getElementById('whitebg-controls').classList.toggle('hidden', project.mode !== 'whitebg');
+  document.getElementById('cutout-controls').classList.toggle('hidden', project.mode !== 'cutout');
+
+  const bg = project.bgConfig || {};
+  document.getElementById('wb-source-select').value = bg.estimator || 'auto';
+  document.getElementById('wb-ref-picker-row').classList.toggle('hidden', bg.estimator !== 'ref');
+  document.getElementById('wb-ref-asset-select').value = bg.refAssetId || '';
+  document.getElementById('wb-strength').value = bg.divideStrength != null ? bg.divideStrength : 88;
+  document.getElementById('wb-strength-val').textContent = document.getElementById('wb-strength').value + '%';
+  document.getElementById('wb-balance').value = bg.wbStrength != null ? bg.wbStrength : 70;
+  document.getElementById('wb-balance-val').textContent = document.getElementById('wb-balance').value + '%';
+  document.getElementById('wb-clip').value = bg.whiteClip != null ? bg.whiteClip : 230;
+  document.getElementById('wb-clip-val').textContent = document.getElementById('wb-clip').value;
+  document.getElementById('wb-shadow-keep').value = bg.shadowKeep != null ? bg.shadowKeep : 72;
+  document.getElementById('wb-shadow-keep-val').textContent = document.getElementById('wb-shadow-keep').value + '%';
+  document.getElementById('wb-contrast').value = bg.contrast != null ? bg.contrast : 104;
+  document.getElementById('wb-contrast-val').textContent = document.getElementById('wb-contrast').value + '%';
+  document.getElementById('poly-feather').value = bg.polygonFeather != null ? bg.polygonFeather : 18;
+  document.getElementById('poly-feather-val').textContent = document.getElementById('poly-feather').value + 'px';
+
+  const co = project.cutoutConfig || {};
+  document.getElementById('cut-tolerance').value = co.tolerance != null ? co.tolerance : 28;
+  document.getElementById('cut-tolerance-val').textContent = document.getElementById('cut-tolerance').value;
+  document.getElementById('cut-feather').value = co.feather != null ? co.feather : 1;
+  document.getElementById('cut-feather-val').textContent = document.getElementById('cut-feather').value + 'px';
+  document.getElementById('cut-defringe').value = co.defringe != null ? co.defringe : 55;
+  document.getElementById('cut-defringe-val').textContent = document.getElementById('cut-defringe').value + '%';
+  document.getElementById('cut-shadow-enabled').checked = co.shadowEnabled !== false;
+  document.getElementById('cut-shadow-opacity').value = co.shadowOpacity != null ? co.shadowOpacity : 26;
+  document.getElementById('cut-shadow-opacity-val').textContent = document.getElementById('cut-shadow-opacity').value + '%';
+  document.getElementById('cut-shadow-blur').value = co.shadowBlur != null ? co.shadowBlur : 18;
+  document.getElementById('cut-shadow-blur-val').textContent = document.getElementById('cut-shadow-blur').value + 'px';
+  document.getElementById('cut-shadow-ox').value = co.shadowOffsetX != null ? co.shadowOffsetX : 6;
+  document.getElementById('cut-shadow-oy').value = co.shadowOffsetY != null ? co.shadowOffsetY : 12;
+
+  const scPct = Math.round(((project.subjectTransform && project.subjectTransform.scale) || 0.88) * 100);
+  document.getElementById('subj-scale').value = scPct;
+  document.getElementById('subj-scale-val').textContent = scPct + '%';
+
+  const tpl = project.templateType || 'bracelet';
+  document.getElementById('template-type-select').value = tpl;
+  document.getElementById('tpl-bracelet-box').classList.toggle('hidden', tpl !== 'bracelet');
+  document.getElementById('tpl-charm-box').classList.toggle('hidden', tpl !== 'charm_grid');
+  document.getElementById('tpl-info-box').classList.toggle('hidden', tpl !== 'info_sheet');
+  const td = project.templateData || {};
+  document.getElementById('tpl-br-top').value = td.topHeadline || '';
+  document.getElementById('tpl-br-bottom').value = td.bottomHeadline || '';
+  document.getElementById('tpl-charm-cols').value = td.charmCols || '3x2';
+  document.getElementById('tpl-charm-title').value = td.charmTitle || '';
+  document.getElementById('tpl-info-title').value = td.infoTitle || '';
+  document.getElementById('tpl-info-bullets').value = td.infoBullets || '';
+  document.getElementById('tpl-info-footer').value = td.infoFooter || '';
+
+  renderCharmSlotsEditor();
+  renderAnnotationControls();
+  renderStampControls();
+}
+
+window.addEventListener('resize', () => { if (viewZoom === 0) scheduleRender(); });
+
+(async function initEditor() {
+  renderStonePaletteForItem(null);
+  setCanvasTool('select');
+  await reloadWorkspaceData();
+  const params = new URLSearchParams(window.location.search);
+  const qItemId = Number(params.get('itemId') || 0);
+  const qPhotoMd5 = (params.get('photoMd5') || '').trim().toLowerCase();
+  if (qItemId > 0) {
+    await selectItem(qItemId, qPhotoMd5);
+  }
+  musePollTimer = setInterval(() => {
+    if (!document.getElementById('tab-muse').classList.contains('hidden')) {
+      refreshMuseJobs();
+    }
+  }, 5000);
+})();
+</script>
+</body>
+</html>

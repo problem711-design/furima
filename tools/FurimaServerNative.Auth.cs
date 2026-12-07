@@ -75,12 +75,27 @@ internal partial class FurimaServerNative
 
         // レビュー 24-1 (方式1): 管理画面 HTML は合鍵そのものを含むため PC ローカル専用とする。
         // 転送ヘッダ付き (トンネル経由) またはループバック以外からの画面取得は拒否する。
-        if (path == "/")
+        if (path == "/" || path == "/editor")
         {
             if (forwarded || !isLoopback)
             {
                 res.StatusCode = 403;
-                SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "管理画面は PC ローカルからのみ利用できます" } });
+                string msg = (path == "/editor")
+                    ? "画像エディタは PC ローカルからのみ利用できます"
+                    : "管理画面は PC ローカルからのみ利用できます";
+                SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", msg } });
+                return false;
+            }
+            return true;
+        }
+
+        // 画像エディタの専用ワークスペース API も PC ローカルからの直接アクセス限定とする
+        if (path.StartsWith("/api/editor/", StringComparison.Ordinal) || path == "/api/editor")
+        {
+            if (forwarded || !isLoopback)
+            {
+                res.StatusCode = 403;
+                SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "画像エディタ API は PC ローカルからのみ利用できます" } });
                 return false;
             }
             return true;

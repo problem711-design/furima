@@ -707,6 +707,55 @@ internal partial class FurimaServerNative
             {
                 ServeDashboardHtml(res);
             }
+            else if (rawPath == "/editor")
+            {
+                ServeEditorHtml(res);
+            }
+            else if (rawPath == "/api/editor/projects" && req.HttpMethod == "GET")
+            {
+                HandleListEditorProjects(res);
+            }
+            else if (rawPath.StartsWith("/api/editor/projects/") && req.HttpMethod == "GET")
+            {
+                string projKey = rawPath.Substring("/api/editor/projects/".Length).Trim();
+                HandleGetEditorProject(res, projKey);
+            }
+            else if (rawPath.StartsWith("/api/editor/projects/") && req.HttpMethod == "PUT")
+            {
+                string projKey = rawPath.Substring("/api/editor/projects/".Length).Trim();
+                HandleSaveEditorProject(req, res, projKey);
+            }
+            else if (rawPath.StartsWith("/api/editor/projects/") && req.HttpMethod == "DELETE")
+            {
+                string projKey = rawPath.Substring("/api/editor/projects/".Length).Trim();
+                HandleDeleteEditorProject(res, projKey);
+            }
+            else if (rawPath == "/api/editor/assets" && req.HttpMethod == "GET")
+            {
+                HandleListEditorAssets(res);
+            }
+            else if (rawPath == "/api/editor/assets" && req.HttpMethod == "POST")
+            {
+                HandleCreateEditorAsset(req, res);
+            }
+            else if (rawPath.StartsWith("/api/editor/assets/"))
+            {
+                string rest = rawPath.Substring("/api/editor/assets/".Length).Trim();
+                string[] assetParts = rest.Split('/');
+                if (assetParts.Length == 2 && req.HttpMethod == "GET")
+                {
+                    HandleGetEditorAssetFile(req, res, assetParts[0], assetParts[1]);
+                }
+                else if (assetParts.Length == 2 && req.HttpMethod == "DELETE")
+                {
+                    HandleDeleteEditorAsset(res, assetParts[0], assetParts[1]);
+                }
+                else
+                {
+                    res.StatusCode = 404;
+                    res.Close();
+                }
+            }
             else if (rawPath == "/api/items" && req.HttpMethod == "GET")
             {
                 bool isPhoneClient = string.Equals(req.Headers["X-Client-Type"], "phone", StringComparison.OrdinalIgnoreCase);

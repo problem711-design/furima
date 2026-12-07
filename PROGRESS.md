@@ -1,6 +1,6 @@
 # 開発進捗・引き継ぎログ (Progress & Handover Log)
 
-**現在バージョン: `v1.7 (Build 4)` (`versionName = "1.7"`, `versionCode = 1704`)**（2026-12-04 時点）
+**現在バージョン: `v1.7 (Build 5)` (`versionName = "1.7"`, `versionCode = 1705`)**（2026-12-07 時点）
 
 本ドキュメントは、第2世代アーキテクチャ（母艦PCマスターサーバー型 ＆ MD5ハッシュ差分同期構成）の現行構成、実装・レビュー規則、および主要マイルストーンを管理するための引き継ぎ台帳です。過去のフェーズ別詳細ログ・計画書・レビュー台帳は [`docs/archive/`](docs/archive/) に整理・保管しています。
 
@@ -17,7 +17,7 @@
 | └ ViewModel・UI 層 | `FleaMarketViewModel.kt`, `ItemFilterSorter.kt`, `MaintenanceExportHelper.kt`, `ClaudeWorkflowController.kt`, `PcSyncController.kt`, `ui/screens/*`, `ui/components/*` |
 | **PC 母艦サーバー (`tools/`)** | C# 5 (.NET Framework 4.x `csc.exe` ビルド、9分割 `partial class`) |
 | ├ サーバー本体 | `FurimaServerNative.Core.cs`, `.Auth.cs`, `.Persistence.cs`, `.Sync.cs`, `.Items.cs`, `.Photos.cs`, `.MuseRef.cs`, `.Claude.cs`, `.ClaudeDelivery.cs` |
-| ├ ストア・UI・補助ツール | `SyncStore.cs`, `ClaudeJobStore.cs`, `TunnelQrForm.cs`（WinForms＋トレイ＋再起動）, `DashboardHtml.cs`（埋め込みリソース `tools/web/dashboard.html`）, `FurimaSyncNative.cs` |
+| ├ ストア・UI・補助ツール | `SyncStore.cs`, `ClaudeJobStore.cs`, `TunnelQrForm.cs`（WinForms＋トレイ＋再起動）, `DashboardHtml.cs`（埋め込みリソース `tools/web/dashboard.html`, `tools/web/editor.html`）, `FurimaSyncNative.cs` |
 | **自動テスト ＆ CI** | `.github/workflows/build-check.yml`: Windows C# ビルド＆`tools/tests/FurimaServerTests.cs` (`furima-server-tests.exe`), `node --test tools/tests/*.mjs`, Android `assembleDebug` ＆ `testDebugUnitTest`（Robolectric 含む） |
 
 ---
@@ -50,7 +50,14 @@
 
 ## 3. 主要マイルストーン履歴（整理版）
 
-### `v1.7 (Build 4)` — 2026-12-04（最新）
+### `v1.7 (Build 5)` — 2026-12-07（最新）
+PC母艦サーバーから別タブ配信される専用ブレスレット画像エディタ (`/editor`) を新設。
+- サーバー基盤と安全隔離: `FurimaServerNative.Editor.cs` と埋め込みリソース `FurimaEditor.html` (`tools/web/editor.html`) を追加。`/editor` および `/api/editor/*` は PC ローカル直接アクセス（ループバックかつ非転送）限定とし、作業領域 `syncDir/_editor_workspace/`（設計図 JSON・マスク PNG・基準背景 `bg_refs`・共通ロゴ `stamps`）を `IsIgnoredAutoImportPath` で自動取込対象から完全除外
+- 光学白バック均一化＆切り抜きパイプライン: 基準空背景または自動外周推定による除算フラット補正（水晶等の半透明エッジと接地影を損なわず撮影者影・照明ムラを除去）、白点クリップ、多角形外周白消し、色差フラッド透過、境界デフリンジ、擬似接地影、復元/透過/白ブラシをブラウザ内 Canvas `ImageData` で実装（編集中は軽量プレビュー、書き出し時に原本フル解像度で再合成）
+- 石名図解・定型テンプレ・ミューズ連携: 商品説明文からの石名自動ピックアップ＋定番辞書パレット、引き出し線＋白フチ日本語ラベル、3テンプレート（ブレスレット図解 / 2×3チャーム一覧 / 付属品・案内シート）、共通ロゴ配置、ミューズ送信＆完了結果 `resultMd5` のキャンバス直接読込を実装。管理画面ヘッダ・写真カード・ライトボックスにも別タブ起動導線を追加
+- ビルド・テスト整備: `build-exe.bat`・`.github/workflows/build-check.yml` へ新 `.cs` / `FurimaEditor.html` リソースと `tools/tests/editor-workspace.test.mjs` を組み込み、`FurimaServerTests.cs` に除外パス・鍵検証・CRUD テストを追加（4箇所のバージョン表記を `v1.7 (Build 5)` / `1705` に統一）
+
+### `v1.7 (Build 4)` — 2026-12-04
 
 番号の付け方を「番号だけ」モードへ統一し、写真ごとの番号指定を追加（ユーザー指示 2026-12-04）。
 
