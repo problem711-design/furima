@@ -582,7 +582,7 @@ internal partial class FurimaServerNative
 
     internal static JObject LoadEditorSettingsInternal()
     {
-        lock (EditorWorkspaceLock)
+        lock (editorLock)
         {
             string path = GetEditorSettingsPath();
             if (!string.IsNullOrEmpty(path) && File.Exists(path))
@@ -601,7 +601,7 @@ internal partial class FurimaServerNative
     internal static bool SaveEditorSettingsInternal(JObject settings)
     {
         if (settings == null) return false;
-        lock (EditorWorkspaceLock)
+        lock (editorLock)
         {
             string path = GetEditorSettingsPath();
             if (string.IsNullOrEmpty(path)) return false;
@@ -617,7 +617,7 @@ internal partial class FurimaServerNative
 
     internal static JArray LoadUserTemplatesInternal()
     {
-        lock (EditorWorkspaceLock)
+        lock (editorLock)
         {
             string path = GetUserTemplatesPath();
             if (!string.IsNullOrEmpty(path) && File.Exists(path))
@@ -637,7 +637,7 @@ internal partial class FurimaServerNative
     internal static bool SaveUserTemplatesInternal(JArray templates)
     {
         if (templates == null) return false;
-        lock (EditorWorkspaceLock)
+        lock (editorLock)
         {
             string path = GetUserTemplatesPath();
             if (string.IsNullOrEmpty(path)) return false;
