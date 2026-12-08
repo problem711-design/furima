@@ -1298,6 +1298,8 @@ test('第4回レビュー M4/L1: テキスト高さの測定ベース化とリ�
         'function measureShowcaseTextHeight',
         'function getElementRect',
         'function applyElementRect',
+        'function rotatedRectTopLeftCorner',
+        'function anchorRotatedResizeTopLeft',
         'function computeResizedRect'
     ].map(mk => extractFunction(js, mk)).join('\n');
 
@@ -1399,4 +1401,61 @@ test('第4回レビュー M4/L1: テキスト高さの測定ベース化とリ�
     // 180度回転では下ドラッグで高さが減る (ハンドルは左上側へ移っている)
     const rot180 = ctx.__resized({ x: 0.4, y: 0.4, w: 0.2, h: 0.2 }, 0, 0.1, 180, 1);
     assert.ok(Math.abs(rot180.h - 0.1) < 1e-9, '180度回転で拡縮方向が反転していない: ' + rot180.h);
+});
+
+test('第4回レビュー補足: 回転要素のリサイズで対角コーナーの回転後座標が不変 (アンカー補正)', () => {
+    const html = readFileSync(path.join(repoRoot, 'tools', 'web', 'editor.html'), 'utf8');
+    const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+
+    // 配線: computeResizedRect がアンカー補正を経由している
+    const resizedFn = extractFunction(js, 'function computeResizedRect');
+    assert.ok(resizedFn.includes('anchorRotatedResizeTopLeft('), 'computeResizedRect がアンカー補正を使っていない');
+
+    const fns = [
+        'function rotatedRectTopLeftCorner',
+        'function anchorRotatedResizeTopLeft',
+        'function computeResizedRect'
+    ].map(mk => extractFunction(js, mk)).join('\n');
+    const ctx = vm.createContext({});
+    vm.runInContext(fns +
+        '\nglobalThis.__corner = rotatedRectTopLeftCorner;' +
+        '\nglobalThis.__anchor = anchorRotatedResizeTopLeft;' +
+        '\nglobalThis.__resized = computeResizedRect;', ctx);
+
+    const near = (a, b) => Math.abs(a - b) < 1e-9;
+
+    // 90°回転した decor 相当の矩形: 下ドラッグで幅が増え、対角コーナー (左上) の
+    // 回転後キャンバス座標がリサイズ前後で不変になる
+    const orig90 = { x: 0.4, y: 0.4, w: 0.2, h: 0.1 };
+    const c90before = ctx.__corner(orig90, orig90.w, orig90.h, 90, 1);
+    const r90 = ctx.__resized(orig90, 0, 0.1, 90, 1);
+    assert.ok(near(r90.w, 0.3) && near(r90.h, 0.1), '90度回転のリサイズ量が想定と違う: ' + JSON.stringify(r90));
+    const c90after = ctx.__corner(r90, r90.w, r90.h, 90, 1);
+    assert.ok(near(c90after.x, c90before.x) && near(c90after.y, c90before.y),
+        '90度回転で対角コーナーが移動した: ' + JSON.stringify({ before: c90before, after: c90after }));
+    // 補正が入っている証拠に、未回転の左上そのものは従来位置から動いている
+    assert.ok(!(near(r90.x, orig90.x) && near(r90.y, orig90.y)), '90度回転でアンカー補正が効いていない');
+
+    // 180°回転でも同様に対角コーナーが不変
+    const orig180 = { x: 0.4, y: 0.4, w: 0.2, h: 0.2 };
+    const c180before = ctx.__corner(orig180, orig180.w, orig180.h, 180, 1);
+    const r180 = ctx.__resized(orig180, 0, 0.1, 180, 1);
+    assert.ok(near(r180.h, 0.1), '180度回転のリサイズ量が想定と違う: ' + JSON.stringify(r180));
+    const c180after = ctx.__corner(r180, r180.w, r180.h, 180, 1);
+    assert.ok(near(c180after.x, c180before.x) && near(c180after.y, c180before.y),
+        '180度回転で対角コーナーが移動した: ' + JSON.stringify({ before: c180before, after: c180after }));
+
+    // aspect が 1 でない画布 + 斜めの回転角 (-30°) でも不変
+    const origA = { x: 0.2, y: 0.3, w: 0.25, h: 0.12 };
+    const cAbefore = ctx.__corner(origA, origA.w, origA.h, -30, 1.5);
+    const rA = ctx.__resized(origA, 0.06, -0.04, -30, 1.5);
+    const cAafter = ctx.__corner(rA, rA.w, rA.h, -30, 1.5);
+    assert.ok(near(cAafter.x, cAbefore.x) && near(cAafter.y, cAbefore.y),
+        'aspect 1.5 / -30度で対角コーナーが移動した: ' + JSON.stringify({ before: cAbefore, after: cAafter }));
+
+    // 0°では従来どおり左上固定と一致する (回帰なし)
+    const r0 = ctx.__resized({ x: 0.1, y: 0.1, w: 0.2, h: 0.2 }, 0.05, 0.03, 0, 1);
+    assert.ok(r0.x === 0.1 && r0.y === 0.1 && near(r0.w, 0.25) && near(r0.h, 0.23), '0度で従来挙動と一致しない');
+    const anch0 = ctx.__anchor({ x: 0.1, y: 0.1, w: 0.2, h: 0.2 }, 0.3, 0.3, 0, 1);
+    assert.ok(anch0.x === 0.1 && anch0.y === 0.1, '0度のアンカー補正が左上固定と一致しない');
 });

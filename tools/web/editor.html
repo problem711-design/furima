@@ -3884,10 +3884,41 @@ function getElementRect(type, obj) {
   return null;
 }
 
+// 最終調整 (第4回レビュー補足): 矩形の左上コーナーを要素中心まわりに回転させた
+// キャンバス座標 (正規化座標) を返す純粋関数。描画・当たり判定・ハンドル位置と
+// 同じ等方空間 (x, y/aspect) で計算する (getElementHandlePoint の左上版)
+function rotatedRectTopLeftCorner(rect, w, h, rotation, aspect) {
+  const a = aspect || 1;
+  const rad = rotation * Math.PI / 180;
+  const cos = Math.cos(rad), sin = Math.sin(rad);
+  const cx = rect.x + w / 2, cy = (rect.y + h / 2) / a;
+  const dx = -w / 2, dy = -(h / a) / 2;
+  return { x: cx + dx * cos - dy * sin, y: (cy + dx * sin + dy * cos) * a };
+}
+
+// 最終調整 (第4回レビュー補足): 回転した要素のリサイズで、固定点 (アンカー) を
+// 未回転矩形の左上ではなく「ハンドル (右下) の対角コーナー (左上) の回転後
+// キャンバス座標」に取るための純粋関数。新しい w/h に対して、そのコーナーの
+// 回転後座標が origRect のコーナーと一致する左上 (x, y) を解いて返す。
+// 回転なしの場合は従来どおり origRect の左上をそのまま返す
+function anchorRotatedResizeTopLeft(origRect, newW, newH, rotation, aspect) {
+  const a = aspect || 1;
+  if (!rotation) return { x: origRect.x, y: origRect.y };
+  const anchor = rotatedRectTopLeftCorner(origRect, origRect.w, origRect.h, rotation, a);
+  const rad = rotation * Math.PI / 180;
+  const cos = Math.cos(rad), sin = Math.sin(rad);
+  const dx = -newW / 2, dy = -(newH / a) / 2;
+  const rx = dx * cos - dy * sin, ry = dx * sin + dy * cos;
+  // 中心 (等方空間) = アンカー − 回転後のローカルオフセット → 左上へ戻す
+  const cx = anchor.x - rx, cy = anchor.y / a - ry;
+  return { x: cx - newW / 2, y: cy * a - newH / 2 };
+}
+
 // L1 (第4回レビュー): 右下ハンドルのドラッグ量 (正規化座標) からリサイズ後の
 // 矩形を求める純粋関数。回転がある場合はピクセル空間 (y を aspect で等方化) で
 // 逆回転させてから w/h の増減に変換し、ハンドルの移動方向と拡縮方向を一致させる。
-// 左上 (x, y) は常に固定される
+// 左上 (x, y) は回転なしでは固定。回転時は対角コーナーの回転後座標が不変に
+// なるよう anchorRotatedResizeTopLeft で補正する (第4回レビュー補足)
 function computeResizedRect(origRect, dx, dy, rotation, aspect) {
   const a = aspect || 1;
   if (!rotation) {
@@ -3897,7 +3928,9 @@ function computeResizedRect(origRect, dx, dy, rotation, aspect) {
   const px = dx, py = dy / a;
   const lx = px * Math.cos(rad) - py * Math.sin(rad);
   const ly = px * Math.sin(rad) + py * Math.cos(rad);
-  return { x: origRect.x, y: origRect.y, w: Math.max(0.03, origRect.w + lx), h: Math.max(0.03, origRect.h + ly * a) };
+  const w = Math.max(0.03, origRect.w + lx), h = Math.max(0.03, origRect.h + ly * a);
+  const pos = anchorRotatedResizeTopLeft(origRect, w, h, rotation, a);
+  return { x: pos.x, y: pos.y, w, h };
 }
 
 function applyElementRect(type, obj, rect, opts) {
