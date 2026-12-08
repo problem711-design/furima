@@ -191,6 +191,8 @@ test('P1 §6: Undo で土台画像が戻り、差し戻し・失敗時巻き戻�
         'function syncBaseIndicator',
         'function resizeMaskCanvasToPreview',
         'async function loadActiveBaseImage',
+        'function captureSnapshotString',
+        'function pushSnapshotString',
         'async function applySnapshot',
         'async function loadMuseResultOntoCanvas',
         'async function restoreSourceBase'
@@ -241,14 +243,16 @@ test('P1 §6: Undo で土台画像が戻り、差し戻し・失敗時巻き戻�
         'let currentBaseProjectKey = "";\n' +
         'let baseLoadGeneration = 0;\n' +
         'let snapshotGeneration = 0;\n' +
+        'let snapshotApplyInFlight = false;\n' +
         'let museResultDateByMd5 = new Map();\n' +
         'let toastLog = [];\n' +
-        'let undoPushCount = 0;\n' +
+        'let undoStack = [];\n' +
+        'let redoStack = [];\n' +
         'function showToast(msg, isErr) { toastLog.push({ msg: msg, isErr: !!isErr }); }\n' +
         'function syncControlsFromProject() {}\n' +
         'function invalidateProcessedCache() {}\n' +
         'function markDirty() {}\n' +
-        'function pushUndoState() { undoPushCount++; }\n' +
+        'function refreshUndoButtons() {}\n' +
         fns +
         '\nglobalThis.__api = { loadActiveBaseImage, applySnapshot, restoreSourceBase };' +
         '\nglobalThis.__get = (expr) => eval(expr);',
@@ -288,13 +292,15 @@ test('P1 §6: Undo で土台画像が戻り、差し戻し・失敗時巻き戻�
     assert.equal(elStubs['base-indicator'].textContent, '表示中: 元の写真');
 
     // 4) 専用差し戻し: 結果を土台にしてから restoreSourceBase で一発復帰し、Undo 履歴にも乗る
+    // (P1補強で履歴の積み方は「読込成功後に変更前スナップショットを積む」方式に変わったため、実スタックで確認する)
     get('project').activeBaseMd5 = 'bbbb';
     assert.equal(await api.loadActiveBaseImage('bbbb'), true);
-    const undoBefore = get('undoPushCount');
+    const undoBefore = get('undoStack.length');
     await api.restoreSourceBase();
     assert.equal(get('project.activeBaseMd5'), 'aaaa');
     assert.equal(get('currentBaseMd5'), 'aaaa');
-    assert.ok(get('undoPushCount') > undoBefore, '差し戻しは Undo 履歴に乗るべき (Redo で結果へ進める)');
+    assert.ok(get('undoStack.length') > undoBefore, '差し戻しは Undo 履歴に乗るべき (Redo で結果へ進める)');
+    assert.equal(JSON.parse(get('undoStack[undoStack.length - 1]')).project.activeBaseMd5, 'bbbb', '履歴には差し戻し前の土台が入るべき');
 
     // 5) 取得失敗時: activeBaseMd5 は表示中の土台へ巻き戻る
     get('project').activeBaseMd5 = 'zzzz';
@@ -307,6 +313,435 @@ test('P1 §6: Undo で土台画像が戻り、差し戻し・失敗時巻き戻�
     const pFast = api.loadActiveBaseImage('bbbb');
     await Promise.all([pSlow, pFast]);
     assert.equal(get('currentBaseMd5'), 'bbbb', '後発ロードが優先され、先発の遅いロードに上書きされないべき');
+});
+
+test('P1補強: applySnapshot は土台読込失敗で状態を進めず、Undo/Redo は巻き戻り、連打は直列化される', async () => {
+    const html = readFileSync(path.join(repoRoot, 'tools', 'web', 'editor.html'), 'utf8');
+    const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+
+    // 配線確認: 失敗を無視せず false を返し、Undo/Redo 側でスタックを巻き戻す構造になっている
+    const snapFn = extractFunction(js, 'async function applySnapshot');
+    assert.ok(snapFn.includes('if (!ok) return false'), 'applySnapshot が読込失敗時に中断していない');
+    assert.ok(snapFn.includes('project = targetProject'), 'applySnapshot が読込成功後に project を差し替えていない');
+    assert.ok(snapFn.indexOf('loadActiveBaseImage') < snapFn.indexOf('project = targetProject'), '土台読込が project 差し替えより前にあるべき');
+    const undoFn = extractFunction(js, 'async function undoAction');
+    assert.ok(undoFn.includes('snapshotApplyInFlight'), 'undoAction に直列化ガードがない');
+    assert.ok(undoFn.includes('undoStack.push(prev)'), 'undoAction が失敗時にスタックを巻き戻していない');
+    // 差し戻し系は読込成功後に履歴を積む (失敗時に変化なし履歴と redoStack 消去が起きない)
+    const loadMuseFn = extractFunction(js, 'async function loadMuseResultOntoCanvas');
+    assert.ok(loadMuseFn.indexOf('loadActiveBaseImage') < loadMuseFn.indexOf('pushSnapshotString(beforeSnap)'), 'loadMuseResultOntoCanvas は成功後に履歴を積むべき');
+    const restoreFn = extractFunction(js, 'async function restoreSourceBase');
+    assert.ok(restoreFn.indexOf('loadActiveBaseImage') < restoreFn.indexOf('pushSnapshotString(beforeSnap)'), 'restoreSourceBase は成功後に履歴を積むべき');
+    // 写真0枚の商品で土台表示がリセットされる
+    assert.ok(js.includes("currentBaseMd5 = '';") && js.includes('syncBaseIndicator();'), '写真0枚時の表示リセットがない');
+
+    const fns = [
+        'function loadImageUrl',
+        'function baseResultDateText',
+        'function syncBaseIndicator',
+        'function resizeMaskCanvasToPreview',
+        'async function loadActiveBaseImage',
+        'function captureSnapshotString',
+        'function pushSnapshotString',
+        'function pushUndoState',
+        'function refreshUndoButtons',
+        'async function applySnapshot',
+        'function resyncBaseToProject',
+        'async function undoAction',
+        'async function redoAction',
+        'async function loadMuseResultOntoCanvas',
+        'async function restoreSourceBase'
+    ].map(m => extractFunction(js, m)).join('\n');
+
+    const IMG_DIMS = { aaaa: [1800, 900], bbbb: [900, 1800], slow: [1200, 1200] };
+    class FakeImage {
+        set src(url) {
+            const md5 = decodeURIComponent(String(url).split('/').pop());
+            const dims = IMG_DIMS[md5];
+            const delay = md5 === 'slow' ? 40 : 0;
+            setTimeout(() => {
+                if (!dims) { if (this.onerror) this.onerror(new Error('not found')); return; }
+                this.naturalWidth = dims[0];
+                this.naturalHeight = dims[1];
+                if (this.onload) this.onload();
+            }, delay);
+        }
+    }
+    const makeFakeCanvas = () => ({
+        width: 300, height: 150,
+        getContext: () => ({ clearRect() {}, drawImage() {} }),
+        toDataURL: () => 'data:image/png;base64,'
+    });
+    const elStubs = {};
+    const documentStub = {
+        createElement: () => makeFakeCanvas(),
+        getElementById: (id) => {
+            if (!elStubs[id]) elStubs[id] = { textContent: '', disabled: false };
+            return elStubs[id];
+        }
+    };
+    const ctx = vm.createContext({ document: documentStub, Image: FakeImage, setTimeout, clearTimeout });
+    vm.runInContext(
+        'let project = { projectKey: "item_1_aaaa", itemId: 1, sourceMd5: "aaaa", activeBaseMd5: "aaaa" };\n' +
+        'let selectedItemId = 1;\n' +
+        'let selectedPhotoMd5 = "aaaa";\n' +
+        'let activeBaseImage = null;\n' +
+        'let previewBaseCanvas = document.createElement("canvas");\n' +
+        'let maskCanvas = document.createElement("canvas");\n' +
+        'let autoRefCanvas = null;\n' +
+        'let baseImageCache = new Map();\n' +
+        'let currentBaseMd5 = "";\n' +
+        'let currentBaseProjectKey = "";\n' +
+        'let baseLoadGeneration = 0;\n' +
+        'let snapshotGeneration = 0;\n' +
+        'let snapshotApplyInFlight = false;\n' +
+        'let museResultDateByMd5 = new Map();\n' +
+        'let undoStack = [];\n' +
+        'let redoStack = [];\n' +
+        'let toastLog = [];\n' +
+        'function showToast(msg, isErr) { toastLog.push({ msg: msg, isErr: !!isErr }); }\n' +
+        'function syncControlsFromProject() {}\n' +
+        'function invalidateProcessedCache() {}\n' +
+        'function markDirty() {}\n' +
+        fns +
+        '\nglobalThis.__api = { loadActiveBaseImage, undoAction, redoAction, loadMuseResultOntoCanvas, restoreSourceBase };' +
+        '\nglobalThis.__get = (expr) => eval(expr);' +
+        '\nglobalThis.__set = (code) => eval(code);',
+        ctx
+    );
+    const api = ctx.__api;
+    const get = (expr) => ctx.__get(expr);
+    const snapOf = (md5) => JSON.stringify({
+        project: { projectKey: 'item_1_aaaa', itemId: 1, sourceMd5: 'aaaa', activeBaseMd5: md5 },
+        maskUrl: ''
+    });
+    ctx.__snapBad = snapOf('zzzz');
+    ctx.__snapGood = snapOf('bbbb');
+    ctx.__snapSlow = snapOf('slow');
+
+    assert.equal(await api.loadActiveBaseImage('aaaa'), true);
+    assert.equal(get('currentBaseMd5'), 'aaaa');
+
+    // 1) Undo 先の画像が削除済み (読込失敗): 状態は一切進まず、スタックは元に戻る
+    ctx.__set('undoStack = [globalThis.__snapBad]; redoStack = []');
+    await api.undoAction();
+    assert.equal(get('project.activeBaseMd5'), 'aaaa', '読込失敗時に project が差し替わってはいけない');
+    assert.equal(get('currentBaseMd5'), 'aaaa');
+    assert.equal(get('undoStack.length'), 1, '失敗した Undo は巻き戻されるべき');
+    assert.equal(get('redoStack.length'), 0, '失敗した Undo で redo が積まれてはいけない');
+    assert.ok(get('toastLog').some(t => t.isErr), '失敗がユーザーに通知されるべき');
+
+    // 2) 正常な Undo/Redo: 土台も一緒に行き来する
+    ctx.__set('undoStack = [globalThis.__snapGood]; redoStack = []');
+    await api.undoAction();
+    assert.equal(get('project.activeBaseMd5'), 'bbbb');
+    assert.equal(get('currentBaseMd5'), 'bbbb');
+    assert.equal(get('redoStack.length'), 1);
+    await api.redoAction();
+    assert.equal(get('project.activeBaseMd5'), 'aaaa');
+    assert.equal(get('currentBaseMd5'), 'aaaa');
+
+    // 3) Muse結果の読込失敗: 履歴は積まれず、redoStack も消えない
+    ctx.__set('undoStack = []; redoStack = ["keep-me"]');
+    await api.loadMuseResultOntoCanvas('zzzz');
+    assert.equal(get('project.activeBaseMd5'), 'aaaa', '読込失敗で土台が変わってはいけない');
+    assert.equal(get('undoStack.length'), 0, '失敗時に変化なし履歴が残ってはいけない');
+    assert.equal(get('redoStack.length'), 1, '失敗時に redoStack が消えてはいけない');
+    assert.equal(get('redoStack[0]'), 'keep-me');
+
+    // 4) Muse結果の読込成功: 変更前の状態が1件だけ履歴に積まれる
+    await api.loadMuseResultOntoCanvas('bbbb');
+    assert.equal(get('project.activeBaseMd5'), 'bbbb');
+    assert.equal(get('undoStack.length'), 1);
+    const topSnap = JSON.parse(get('undoStack[0]'));
+    assert.equal(topSnap.project.activeBaseMd5, 'aaaa', '履歴には変更前の土台が入るべき');
+
+    // 5) Undo 連打の直列化: 遅い読込の最中に2回目の Undo を呼んでも二重適用されない
+    await api.restoreSourceBase(); // 土台を aaaa に戻す (履歴に1件積まれる)
+    assert.equal(get('currentBaseMd5'), 'aaaa');
+    ctx.__set('undoStack = [globalThis.__snapSlow]; redoStack = []');
+    const p1 = api.undoAction();
+    const p2 = api.undoAction(); // 実行中なので無視されるべき
+    await Promise.all([p1, p2]);
+    assert.equal(get('project.activeBaseMd5'), 'slow');
+    assert.equal(get('redoStack.length'), 1, 'Undo は1回分だけ適用されるべき');
+    assert.equal(get('undoStack.length'), 0);
+});
+
+test('P2 §5: ハンドル常時表示・実描画矩形ヒットテスト・lineStyle=none のアンカー除外', () => {
+    const html = readFileSync(path.join(repoRoot, 'tools', 'web', 'editor.html'), 'utf8');
+    const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+
+    const fns = [
+        'function fontFamilyCss',
+        'function measureTextBlock',
+        'function getCalloutLabelRect',
+        'function getDimensionTextRect',
+        'function pointSegmentDistance',
+        'function hitTestAnnotationAt',
+        'function drawCrispText',
+        'function drawCallout'
+    ].map(m => extractFunction(js, m)).join('\n');
+    const measureDecl = js.slice(js.indexOf('const textMeasureCtx'), js.indexOf(';', js.indexOf('const textMeasureCtx')) + 1);
+
+    const makeCtx2d = () => ({
+        font: '',
+        measureText(s) {
+            const m = /(\d+(?:\.\d+)?)px/.exec(this.font || '');
+            const fs = m ? Number(m[1]) : 10;
+            return { width: String(s).length * fs * 0.6 };
+        },
+        save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {},
+        stroke() {}, fill() {}, strokeText() {}, fillText() {},
+        arc() { this.arcCount = (this.arcCount || 0) + 1; },
+        setLineDash() {}
+    });
+    const documentStub = {
+        createElement: () => ({ width: 0, height: 0, getContext: () => makeCtx2d() })
+    };
+    const ctx = vm.createContext({ document: documentStub });
+    vm.runInContext(
+        'let project = { annotations: [] };\n' +
+        'let stageCanvasEl = { width: 1000, height: 1000 };\n' +
+        'let currentTool = "select";\n' +
+        'let flashAnnotationId = null;\n' +
+        'let flashAnnotationUntil = 0;\n' +
+        measureDecl + '\n' + fns +
+        '\nglobalThis.__api = { hitTestAnnotationAt, getCalloutLabelRect, drawCallout, measureTextBlock };' +
+        '\nglobalThis.__set = (code) => eval(code);' +
+        '\nglobalThis.__mkCtx = () => { const c = document.createElement("canvas").getContext("2d"); return c; };',
+        ctx
+    );
+    const api = ctx.__api;
+
+    const callout = { id: 'a1', ax: 0.1, ay: 0.5, lx: 0.3, ly: 0.5, text: '水晶', fontSize: 34, fontFamily: 'serif', lineStyle: 'straight' };
+    ctx.__set('project.annotations = ' + JSON.stringify([callout]));
+
+    // ラベル矩形: 実描画位置 (左揃え) に沿った矩形が返る
+    const rect = api.getCalloutLabelRect(callout, 1000, 1000);
+    assert.ok(rect.x0 <= 306 && rect.x1 >= 340 && rect.y0 < 500 && rect.y1 > 500, 'ラベル矩形が描画位置と合っていない: ' + JSON.stringify(rect));
+
+    // ラベルの文字の端 (中心から離れた点) でも掴める
+    let hit = api.hitTestAnnotationAt({ x: 0.335, y: 0.5 });
+    assert.ok(hit && hit.part === 'label', 'ラベル端がヒットするべき: ' + JSON.stringify(hit));
+    // アンカー (石の点) がヒットする
+    hit = api.hitTestAnnotationAt({ x: 0.1, y: 0.5 });
+    assert.ok(hit && hit.part === 'anchor', 'アンカーがヒットするべき');
+    // どちらでもない場所はヒットしない
+    hit = api.hitTestAnnotationAt({ x: 0.8, y: 0.1 });
+    assert.equal(hit, null);
+
+    // lineStyle='none' ではアンカーを判定しない (Hydrogen 条件)
+    const noLine = { id: 'a2', ax: 0.1, ay: 0.5, lx: 0.3, ly: 0.5, text: '水晶', fontSize: 34, fontFamily: 'serif', lineStyle: 'none' };
+    ctx.__set('project.annotations = ' + JSON.stringify([noLine]));
+    hit = api.hitTestAnnotationAt({ x: 0.1, y: 0.5 });
+    assert.equal(hit, null, 'lineStyle=none のアンカーはヒットしてはいけない');
+    hit = api.hitTestAnnotationAt({ x: 0.31, y: 0.5 });
+    assert.ok(hit && hit.part === 'label', 'lineStyle=none でもラベル自体は掴めるべき');
+
+    // ハンドル描画: 未選択でも選択ツール時には両端ハンドルが描かれる (arc: 線の丸 + ハンドル2)
+    ctx.__set('project.annotations = ' + JSON.stringify([callout]));
+    let c2d = ctx.__mkCtx();
+    api.drawCallout(c2d, callout, 1000, 1000, false, false);
+    assert.equal(c2d.arcCount, 3, '未選択でもハンドル2つが描かれるべき (線の丸1 + ハンドル2)');
+    // lineStyle='none' ではアンカーハンドルが描かれない (ハンドルはラベルの1つだけ)
+    c2d = ctx.__mkCtx();
+    api.drawCallout(c2d, noLine, 1000, 1000, false, false);
+    assert.equal(c2d.arcCount, 1, 'lineStyle=none ではアンカーハンドルを描いてはいけない');
+    // 書き出し時はハンドルを描かない
+    c2d = ctx.__mkCtx();
+    api.drawCallout(c2d, callout, 1000, 1000, true, true);
+    assert.equal(c2d.arcCount, 1, '書き出し時はハンドルを描いてはいけない (線の丸のみ)');
+});
+
+test('P2.5 §12.5.1: 寸法線の描画・ヒットテスト・後方互換', () => {
+    const html = readFileSync(path.join(repoRoot, 'tools', 'web', 'editor.html'), 'utf8');
+    const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+
+    // 配線確認: ツールボタン、作成フロー、破線トグル、確定後の入力フォーカス
+    for (const frag of ['data-tool="dimension"', "kind: 'dimension'", "finished.kind === 'new_dimension'", 'id="ann-dashed"', 'id="ann-dashed-row"', '位置を直す']) {
+        assert.ok(html.includes(frag) || js.includes(frag), '寸法線の配線に不足: ' + frag);
+    }
+    assert.ok(js.includes("ta.focus()"), '寸法線の確定後に数値入力へフォーカスしていない');
+
+    const fns = [
+        'function fontFamilyCss',
+        'function measureTextBlock',
+        'function getCalloutLabelRect',
+        'function getDimensionTextRect',
+        'function pointSegmentDistance',
+        'function hitTestAnnotationAt',
+        'function drawCrispText',
+        'function drawDimension'
+    ].map(m => extractFunction(js, m)).join('\n');
+    const measureDecl = js.slice(js.indexOf('const textMeasureCtx'), js.indexOf(';', js.indexOf('const textMeasureCtx')) + 1);
+
+    const makeCtx2d = () => ({
+        font: '',
+        measureText(s) {
+            const m = /(\d+(?:\.\d+)?)px/.exec(this.font || '');
+            const fs = m ? Number(m[1]) : 10;
+            return { width: String(s).length * fs * 0.6 };
+        },
+        save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {},
+        stroke() {}, fill() {}, strokeText() {}, fillText() {},
+        arc() { this.arcCount = (this.arcCount || 0) + 1; },
+        setLineDash(d) { (this.dashCalls = this.dashCalls || []).push(d); }
+    });
+    const documentStub = {
+        createElement: () => ({ width: 0, height: 0, getContext: () => makeCtx2d() })
+    };
+    const ctx = vm.createContext({ document: documentStub, Date });
+    vm.runInContext(
+        'let project = { annotations: [] };\n' +
+        'let stageCanvasEl = { width: 1000, height: 1000 };\n' +
+        'let currentTool = "select";\n' +
+        'let flashAnnotationId = null;\n' +
+        'let flashAnnotationUntil = 0;\n' +
+        measureDecl + '\n' + fns +
+        '\nglobalThis.__api = { hitTestAnnotationAt, drawDimension };' +
+        '\nglobalThis.__set = (code) => eval(code);' +
+        '\nglobalThis.__mkCtx = () => document.createElement("canvas").getContext("2d");',
+        ctx
+    );
+    const api = ctx.__api;
+
+    const dim = { id: 'd1', kind: 'dimension', x1: 0.2, y1: 0.2, x2: 0.6, y2: 0.2, lx: 0.4, ly: 0.14, text: '3cm', dashed: false, fontSize: 34, fontFamily: 'serif', color: '#3d352e', haloWidth: 7 };
+    ctx.__set('project.annotations = ' + JSON.stringify([dim]));
+
+    // ヒットテスト: 端点→テキスト→線上の順で掴める
+    let hit = api.hitTestAnnotationAt({ x: 0.2, y: 0.2 });
+    assert.ok(hit && hit.part === 'dim_p1', '始点がヒットするべき: ' + JSON.stringify(hit));
+    hit = api.hitTestAnnotationAt({ x: 0.6, y: 0.2 });
+    assert.ok(hit && hit.part === 'dim_p2', '終点がヒットするべき');
+    hit = api.hitTestAnnotationAt({ x: 0.4, y: 0.14 });
+    assert.ok(hit && hit.part === 'dim_text', '寸法テキストがヒットするべき');
+    hit = api.hitTestAnnotationAt({ x: 0.4, y: 0.2 });
+    assert.ok(hit && hit.part === 'dim_all', '線上がヒットするべき (全体ドラッグ)');
+
+    // 描画: 端点の丸2つ + ハンドル3つ (選択時) が描かれ、破線指定が dash に伝わる
+    let c2d = ctx.__mkCtx();
+    api.drawDimension(c2d, dim, 1000, 1000, true, false);
+    assert.equal(c2d.arcCount, 5, '寸法線の丸 (端点2 + ハンドル3) が描かれるべき');
+    const dimDashed = Object.assign({}, dim, { dashed: true });
+    c2d = ctx.__mkCtx();
+    api.drawDimension(c2d, dimDashed, 1000, 1000, false, false);
+    assert.ok((c2d.dashCalls || []).some(d => Array.isArray(d) && d.length === 2), 'dashed=true で破線が設定されるべき');
+    // 書き出し時はハンドルなし (端点の丸2つのみ)、プレースホルダ文字も出ない
+    const dimEmpty = Object.assign({}, dim, { text: '' });
+    c2d = ctx.__mkCtx();
+    api.drawDimension(c2d, dimEmpty, 1000, 1000, false, true);
+    assert.equal(c2d.arcCount, 2, '書き出し時は端点の丸のみであるべき');
+
+    // 後方互換: kind 無しの旧ラベルは従来ラベルとして判定される (寸法線に誤判定されない)
+    const legacy = { id: 'a9', ax: 0.1, ay: 0.5, lx: 0.3, ly: 0.5, text: '水晶', fontSize: 34, fontFamily: 'serif', lineStyle: 'straight' };
+    ctx.__set('project.annotations = ' + JSON.stringify([legacy]));
+    hit = api.hitTestAnnotationAt({ x: 0.31, y: 0.5 });
+    assert.ok(hit && hit.part === 'label' && hit.ann.id === 'a9', '旧ラベルは従来どおり判定されるべき');
+});
+
+test('P3 §2: 楽観ロック保存 (409 の非サイレント処理) と自動同期の配線', async () => {
+    const html = readFileSync(path.join(repoRoot, 'tools', 'web', 'editor.html'), 'utf8');
+    const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+    const editorCs = readFileSync(path.join(repoRoot, 'tools', 'FurimaServerNative.Editor.cs'), 'utf8');
+    const coreCs = readFileSync(path.join(repoRoot, 'tools', 'FurimaServerNative.Core.cs'), 'utf8');
+
+    // 配線確認 (クライアント)
+    for (const frag of ['/api/editor/workspace-version', 'expectedUpdatedAt', 'function handleSaveConflict', 'function checkWorkspaceVersion', 'function maybeReloadWorkspace', 'saveConflictPending', 'id="workspace-update-badge"', 'id="workspace-syncing"', '新しい写真があります']) {
+        assert.ok(html.includes(frag) || js.includes(frag), 'P3 の配線に不足: ' + frag);
+    }
+    // 切替前保存の失敗で遷移を中断する
+    assert.ok(js.includes('商品の切り替えを中止しました') && js.includes('写真の切り替えを中止しました'), '切替前保存失敗時の中断がない');
+    // 配線確認 (サーバー): 軽量エンドポイントと 409、旧シグネチャの互換ラッパー維持
+    assert.ok(coreCs.includes('"/api/editor/workspace-version"'), 'Core.cs に workspace-version ルートがない');
+    assert.ok(editorCs.includes('HandleGetEditorWorkspaceVersion'), 'Editor.cs に workspace-version ハンドラがない');
+    assert.ok(editorCs.includes('expectedUpdatedAt'), 'Editor.cs に楽観ロック照合がない');
+    assert.ok(editorCs.includes('res.StatusCode = 409'), 'Editor.cs が競合を 409 で返していない');
+    assert.ok(editorCs.includes('out string error, out bool conflict'), 'Editor.cs に競合対応シグネチャがない');
+    assert.ok(editorCs.includes('internal static bool SaveEditorProjectInternal(string key, JObject payload, out long updatedAt, out string error)'), '旧シグネチャの互換ラッパーがない (C# テストが壊れる)');
+
+    const fns = [
+        'function markDirty',
+        'async function saveCurrentProject',
+        'async function handleSaveConflict'
+    ].map(m => extractFunction(js, m)).join('\n');
+
+    const ctx = vm.createContext({ setTimeout, clearTimeout });
+    vm.runInContext(
+        'let project = { projectKey: "item_1_aaaa", annotations: [] };\n' +
+        'let selectedItemId = 1;\n' +
+        'let selectedPhotoMd5 = "aaaa";\n' +
+        'let selectedProjectKey = "item_1_aaaa";\n' +
+        'let isDirty = true;\n' +
+        'let autoSaveTimer = null;\n' +
+        'let saveConflictPending = false;\n' +
+        'let currentProjectServerUpdatedAt = 100;\n' +
+        'let savedProjectKeysSet = new Set();\n' +
+        'let savedProjectsList = [];\n' +
+        'let maskCanvas = { width: 10, height: 10, toDataURL: () => "data:image/png;base64," };\n' +
+        'let fetchQueue = [];\n' +
+        'let fetchPayloads = [];\n' +
+        'let confirmResult = true;\n' +
+        'let openCount = 0;\n' +
+        'let pillLog = [];\n' +
+        'async function apiFetch(url, opts) { fetchPayloads.push(opts && opts.body ? JSON.parse(opts.body) : null); return fetchQueue.shift(); }\n' +
+        'function confirm(msg) { return confirmResult; }\n' +
+        'async function openPhotoInEditor(md5) { openCount++; }\n' +
+        'function updateSavePill(t, c) { pillLog.push(t); }\n' +
+        'function showToast() {}\n' +
+        'function updateExportButtonsState() {}\n' +
+        'function renderItemList() {}\n' +
+        'function renderSelectedItemPhotos() {}\n' +
+        'function invalidateProcessedCache() {}\n' +
+        'function scheduleRender() {}\n' +
+        'function __okRes(u) { return { status: 200, ok: true, json: async () => ({ status: "ok", updatedAt: u }) }; }\n' +
+        'function __conflictRes(u) { return { status: 409, ok: false, json: async () => ({ status: "conflict", serverUpdatedAt: u }) }; }\n' +
+        fns +
+        '\nglobalThis.__api = { saveCurrentProject, markDirty };' +
+        '\nglobalThis.__get = (expr) => eval(expr);' +
+        '\nglobalThis.__set = (code) => eval(code);',
+        ctx
+    );
+    const api = ctx.__api;
+    const get = (expr) => ctx.__get(expr);
+
+    // 1) 通常保存: expectedUpdatedAt が同梱され、成功で照合値が前進する
+    ctx.__set('fetchQueue = [__okRes(500)]');
+    assert.equal(await api.saveCurrentProject(false), true);
+    assert.equal(get('fetchPayloads[0].expectedUpdatedAt'), 100, '開いた時点の updatedAt が同梱されるべき');
+    assert.equal(get('currentProjectServerUpdatedAt'), 500, '保存成功で照合値が前進するべき');
+
+    // 2) 409 + 上書き選択: サーバーの値で再試行し、成功すれば解決する
+    ctx.__set('fetchQueue = [__conflictRes(900), __okRes(950)]; confirmResult = true');
+    assert.equal(await api.saveCurrentProject(false), true, '競合を解決できれば保存は成功扱い');
+    assert.equal(get('fetchPayloads[1].expectedUpdatedAt'), 500);
+    assert.equal(get('fetchPayloads[2].expectedUpdatedAt'), 900, '再試行はサーバーの現行値で照合するべき');
+    assert.equal(get('currentProjectServerUpdatedAt'), 950);
+    assert.equal(get('saveConflictPending'), false, '解決後は自動保存が再開できる状態であるべき');
+
+    // 3) 409 + 読み直し選択: サーバー側を正として開き直し、遷移は続行可
+    ctx.__set('fetchQueue = [__conflictRes(1200)]; confirmResult = false; openCount = 0');
+    assert.equal(await api.saveCurrentProject(false), true);
+    assert.equal(get('openCount'), 1, '読み直しが実行されるべき');
+    assert.equal(get('saveConflictPending'), false);
+
+    // 4) 409 の後に再試行でも競合: サイレント失敗せず、競合状態を維持して false
+    ctx.__set('fetchQueue = [__conflictRes(1300), __conflictRes(1400)]; confirmResult = true');
+    assert.equal(await api.saveCurrentProject(false), false, '未解決の競合は失敗として返るべき');
+    assert.equal(get('saveConflictPending'), true, '未解決の競合では自動保存が止まったままであるべき');
+
+    // 5) 競合未解決の間は markDirty が自動保存タイマーを張らない
+    ctx.__set('autoSaveTimer = null');
+    api.markDirty(true);
+    assert.equal(get('autoSaveTimer'), null, '競合未解決中は自動保存が予約されてはいけない');
+    ctx.__set('saveConflictPending = false; autoSaveTimer = null');
+    api.markDirty(true);
+    assert.ok(get('autoSaveTimer') !== null, '通常時は自動保存が予約されるべき');
+    ctx.__set('clearTimeout(autoSaveTimer); autoSaveTimer = null');
+
+    // 6) サーバーエラー (500): false を返し、呼び出し側 (切替処理) が中断できる
+    ctx.__set('fetchQueue = [{ status: 500, ok: false, json: async () => ({ message: "保存エラー" }) }]');
+    assert.equal(await api.saveCurrentProject(false), false);
 });
 
 test('build-exe.bat / build-check.yml / DashboardHtml.cs / dashboard.html のエディタ配線が揃っている', () => {

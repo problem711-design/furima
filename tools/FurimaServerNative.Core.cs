@@ -699,7 +699,7 @@ internal partial class FurimaServerNative
 
             string rawPath = req.Url != null ? req.Url.AbsolutePath : "/";
 
-            if (rawPath != "/api/server/heartbeat" && rawPath != "/api/claude/revision")
+            if (rawPath != "/api/server/heartbeat" && rawPath != "/api/claude/revision" && rawPath != "/api/editor/workspace-version")
             {
                 Console.WriteLine("[" + DateTime.Now.ToString("HH:mm:ss") + "] 受信リクエスト: " + req.HttpMethod + " " + rawPath);
             }
@@ -710,6 +710,10 @@ internal partial class FurimaServerNative
             else if (rawPath == "/editor")
             {
                 ServeEditorHtml(res);
+            }
+            else if (rawPath == "/api/editor/workspace-version" && req.HttpMethod == "GET")
+            {
+                HandleGetEditorWorkspaceVersion(res);
             }
             else if (rawPath == "/api/editor/projects" && req.HttpMethod == "GET")
             {

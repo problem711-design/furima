@@ -615,7 +615,11 @@
     <aside class="panel left-panel">
       <div class="panel-header">
         <span>商品・写真を選ぶ (<span id="item-count-label">0</span>件)</span>
+        <span id="workspace-syncing" class="hidden" style="font-size:10px;color:#64748b;">更新中…</span>
         <button type="button" class="btn btn-xs" onclick="reloadWorkspaceData()" title="サーバーから最新状態を再読込">再読込</button>
+      </div>
+      <div id="workspace-update-badge" class="hidden" style="padding:6px 8px 0;">
+        <button type="button" class="btn btn-primary btn-xs" style="width:100%;" onclick="maybeReloadWorkspace()">新しい写真があります（クリックで一覧を更新）</button>
       </div>
       <div class="panel-scroll">
         <input type="text" id="item-search-input" class="search-box" placeholder="商品名・ID・石名で絞り込み..." oninput="renderItemList()">
@@ -644,6 +648,7 @@
         <div class="tool-group" id="interaction-tool-group">
           <button type="button" class="tool-btn active" data-tool="select" onclick="setCanvasTool('select')">選択 / 移動</button>
           <button type="button" class="tool-btn" data-tool="callout" onclick="setCanvasTool('callout')">引き出し線</button>
+          <button type="button" class="tool-btn" data-tool="dimension" onclick="setCanvasTool('dimension')">寸法線</button>
           <button type="button" class="tool-btn" data-tool="polygon" onclick="setCanvasTool('polygon')">外周囲み(白化)</button>
           <button type="button" class="tool-btn" data-tool="brush_white" onclick="setCanvasTool('brush_white')">白ブラシ</button>
           <button type="button" class="tool-btn" data-tool="brush_erase" onclick="setCanvasTool('brush_erase')">透過消し</button>
@@ -922,6 +927,13 @@
             <div class="field-row" style="margin-top:6px;">
               <label>白フチ幅</label>
               <input type="range" id="ann-halo" min="0" max="16" value="7" oninput="updateSelectedAnnotation('haloWidth', Number(this.value))">
+            </div>
+            <div class="field-row" id="ann-dashed-row" style="margin-top:6px;display:none;">
+              <label>寸法線を破線にする</label>
+              <input type="checkbox" id="ann-dashed" onchange="updateSelectedAnnotation('dashed', this.checked)">
+            </div>
+            <div style="font-size:10px;color:#475569;margin-top:6px;">
+              ラベルと点はドラッグで動かせます。選択中は方向キーでも微調整できます（Alt+方向キーで石の点、Shift で大きく）。
             </div>
           </div>
         </div>
@@ -1525,6 +1537,18 @@ let currentBaseMd5 = ''; // 実際に読み込み済みの土台画像の md5 (p
 let currentBaseProjectKey = ''; // currentBaseMd5 が属するプロジェクト (取得失敗時の巻き戻し可否の判定用)
 let baseLoadGeneration = 0; // 土台画像ロードの世代トークン (非同期レース防止)
 let snapshotGeneration = 0; // applySnapshot の世代トークン (非同期レース防止)
+let snapshotApplyInFlight = false; // Undo/Redo 実行中フラグ (連打時の競合を直列化で防ぐ)
+let currentProjectServerUpdatedAt = 0; // 開いている下書きのサーバー側 updatedAt (楽観ロック照合用。0 = サーバー未保存)
+let saveConflictPending = false; // 楽観ロック競合が未解決の間は自動保存を止める (P3: 409 をサイレント失敗させない)
+let selectedPhotoMissing = false; // 選択中の写真が他の画面で削除/変更された検出フラグ (書き出しを止める)
+let lastWorkspaceVersion = ''; // /api/editor/workspace-version の最終確認値 (P3 一覧自動同期)
+let lastWorkspaceFetchAt = 0; // ワークスペース最終取得時刻 (focus 復帰時の30秒ガード用)
+let workspaceReloadInFlight = false; // 一覧の自動再読込の二重実行防止
+let flashAnnotationId = null; // 「位置を直す」で点滅表示する注記の id
+let flashAnnotationUntil = 0;
+let nudgeUndoArmed = false; // 方向キー微調整の Undo 集約 (連続入力を1履歴にまとめる)
+let nudgeIdleTimer = null;
+let firstCalloutHintShown = false; // ラベル配置直後の操作ヒントを一度だけ出すためのフラグ
 let museResultDateByMd5 = new Map(); // resultMd5 -> 完了時刻(ms) (表示中インジケータの日付表示用)
 
 let currentTool = 'select';
@@ -1643,37 +1667,54 @@ function markDirty(skipHistory) {
   invalidateProcessedCache();
   scheduleRender();
   if (autoSaveTimer) clearTimeout(autoSaveTimer);
-  autoSaveTimer = setTimeout(() => { saveCurrentProject(false); }, 2500);
+  autoSaveTimer = null;
+  // 楽観ロック競合が未解決の間は自動保存を止める (勝手に上書きも、無言の失敗もしない)
+  if (!saveConflictPending) {
+    autoSaveTimer = setTimeout(() => { saveCurrentProject(false); }, 2500);
+  }
 }
 
-function pushUndoState() {
-  if (!selectedItemId || !selectedPhotoMd5) return;
-  const snap = JSON.stringify({
+function captureSnapshotString() {
+  return JSON.stringify({
     project: project,
     maskUrl: maskCanvas.width > 0 ? maskCanvas.toDataURL('image/png') : ''
   });
+}
+
+function pushSnapshotString(snap) {
   undoStack.push(snap);
   if (undoStack.length > 30) undoStack.shift();
   redoStack = [];
   refreshUndoButtons();
 }
 
-function refreshUndoButtons() {
-  document.getElementById('undo-btn').disabled = undoStack.length === 0;
-  document.getElementById('redo-btn').disabled = redoStack.length === 0;
+function pushUndoState() {
+  if (!selectedItemId || !selectedPhotoMd5) return;
+  pushSnapshotString(captureSnapshotString());
 }
 
+function refreshUndoButtons() {
+  document.getElementById('undo-btn').disabled = snapshotApplyInFlight || undoStack.length === 0;
+  document.getElementById('redo-btn').disabled = snapshotApplyInFlight || redoStack.length === 0;
+}
+
+// スナップショットを適用する。成功時 true。
+// P1 (§6): 土台画像も履歴に追従させる (スナップショットの activeBaseMd5 が表示中と異なる場合は読み直す)。
+// レビュー補強 (2026-12-08): 土台の読込が成功してから project / maskCanvas を差し替える。
+// 読込失敗 (削除済み画像の 404 等) のまま後続処理へ進むと「設定とマスクだけ古く、土台だけ今のまま」の
+// 不整合状態が自動保存される恐れがあるため、失敗時は false を返し、呼び出し側で Undo/Redo 自体を巻き戻す。
 async function applySnapshot(snapStr) {
   const myGen = ++snapshotGeneration;
   const snap = JSON.parse(snapStr);
-  project = snap.project;
-  // P1 (§6): 土台画像も履歴に追従させる。スナップショットの activeBaseMd5 が
-  // 現在表示中の土台と異なる場合は読み直す (従来はここが無く画像だけ戻らなかった)
-  const wantBaseMd5 = String((project && project.activeBaseMd5) || '').toLowerCase();
+  const targetProject = snap.project;
+  const wantBaseMd5 = String((targetProject && targetProject.activeBaseMd5) || '').toLowerCase();
   if (wantBaseMd5 && wantBaseMd5 !== currentBaseMd5) {
-    await loadActiveBaseImage(wantBaseMd5);
-    if (myGen !== snapshotGeneration) return; // より新しいスナップショットが適用済み
+    let ok = false;
+    try { ok = await loadActiveBaseImage(wantBaseMd5); } catch (e) { ok = false; }
+    if (myGen !== snapshotGeneration) return false; // より新しいスナップショットが優先
+    if (!ok) return false; // 土台が読めない履歴へは進まない
   }
+  project = targetProject;
   if (snap.maskUrl && maskCanvas.width > 0) {
     await new Promise(resolve => {
       const im = new Image();
@@ -1689,38 +1730,86 @@ async function applySnapshot(snapStr) {
   } else if (maskCanvas.width > 0) {
     maskCanvas.getContext('2d').clearRect(0, 0, maskCanvas.width, maskCanvas.height);
   }
-  if (myGen !== snapshotGeneration) return; // より新しいスナップショットが適用済み
+  if (myGen !== snapshotGeneration) return false; // より新しいスナップショットが適用済み
   syncControlsFromProject();
+  syncBaseIndicator(); // 土台読込中は旧 project 基準で表示が更新されるため、差し替え後に必ず引き直す
   invalidateProcessedCache();
   markDirty(true);
+  return true;
 }
 
+// applySnapshot が土台読込まで進んで失敗した場合に、表示を現在の project の土台へ戻す
+function resyncBaseToProject() {
+  if (project && project.activeBaseMd5 && String(project.activeBaseMd5).toLowerCase() !== currentBaseMd5) {
+    loadActiveBaseImage(project.activeBaseMd5).catch(() => {});
+  }
+}
+
+// Undo/Redo は実行中フラグで直列化する (連打で「新しい project + 古い maskCanvas」の
+// 組み合わせが redoStack に入る競合を防ぐ)。適用に失敗したらスタックを元に戻す。
 async function undoAction() {
-  if (!undoStack.length) return;
-  const current = JSON.stringify({
-    project: project,
-    maskUrl: maskCanvas.width > 0 ? maskCanvas.toDataURL('image/png') : ''
-  });
+  if (snapshotApplyInFlight || !undoStack.length) return;
+  snapshotApplyInFlight = true;
+  refreshUndoButtons();
+  const current = captureSnapshotString();
   redoStack.push(current);
   const prev = undoStack.pop();
-  await applySnapshot(prev);
+  let ok = false;
+  try { ok = await applySnapshot(prev); } catch (e) { ok = false; }
+  if (!ok) {
+    redoStack.pop();
+    undoStack.push(prev);
+    resyncBaseToProject();
+    showToast('履歴の画像を読み込めなかったため、元に戻す操作を中止しました', true);
+  }
+  snapshotApplyInFlight = false;
   refreshUndoButtons();
 }
 
 async function redoAction() {
-  if (!redoStack.length) return;
-  const current = JSON.stringify({
-    project: project,
-    maskUrl: maskCanvas.width > 0 ? maskCanvas.toDataURL('image/png') : ''
-  });
+  if (snapshotApplyInFlight || !redoStack.length) return;
+  snapshotApplyInFlight = true;
+  refreshUndoButtons();
+  const current = captureSnapshotString();
   undoStack.push(current);
   const next = redoStack.pop();
-  await applySnapshot(next);
+  let ok = false;
+  try { ok = await applySnapshot(next); } catch (e) { ok = false; }
+  if (!ok) {
+    undoStack.pop();
+    redoStack.push(next);
+    resyncBaseToProject();
+    showToast('履歴の画像を読み込めなかったため、やり直し操作を中止しました', true);
+  }
+  snapshotApplyInFlight = false;
   refreshUndoButtons();
 }
 
 // ===== Bootstrap & Data Loading =====
+function setWorkspaceSyncing(on) {
+  const el = document.getElementById('workspace-syncing');
+  if (el) el.classList.toggle('hidden', !on);
+}
+
+function showWorkspaceUpdateBadge(show) {
+  const el = document.getElementById('workspace-update-badge');
+  if (el) el.classList.toggle('hidden', !show);
+}
+
+// P3 (§2): 変化検出用の軽量バージョン取得。失敗時は '' (変化なし扱いにしないための空値)
+async function fetchWorkspaceVersion() {
+  try {
+    const res = await apiFetch('/api/editor/workspace-version');
+    if (!res.ok) return '';
+    const j = await res.json();
+    return String(j.version || '');
+  } catch (e) {
+    return '';
+  }
+}
+
 async function reloadWorkspaceData() {
+  setWorkspaceSyncing(true);
   try {
     const [itemsRes, settingsRes, projRes, assetsRes, jobsRes] = await Promise.all([
       apiFetch('/api/items'),
@@ -1753,6 +1842,52 @@ async function reloadWorkspaceData() {
     }
   } catch (e) {
     showToast('データ読込に失敗しました: ' + e.message, true);
+  }
+  setWorkspaceSyncing(false);
+  // 再読込が済んだ時点のバージョンを自動同期の基準値にする (自分の保存等での変化を誤検出しない)
+  lastWorkspaceFetchAt = Date.now();
+  const v = await fetchWorkspaceVersion();
+  if (v) {
+    lastWorkspaceVersion = v;
+    showWorkspaceUpdateBadge(false);
+  }
+}
+
+// P3 (§2): 一覧の自動同期。対象は一覧のメタデータのみで、表示中の画像実体 (キャンバスのピクセル) と
+// 編集中の下書きは絶対に差し替えない。focus 復帰時は即再読込、定期チェック時はバッジで知らせるだけ。
+async function checkWorkspaceVersion(source) {
+  const v = await fetchWorkspaceVersion();
+  lastWorkspaceFetchAt = Date.now();
+  if (!v) return;
+  if (!lastWorkspaceVersion) { lastWorkspaceVersion = v; return; }
+  if (v === lastWorkspaceVersion) { showWorkspaceUpdateBadge(false); return; }
+  if (source === 'focus') {
+    await maybeReloadWorkspace();
+  } else {
+    showWorkspaceUpdateBadge(true);
+  }
+}
+
+async function maybeReloadWorkspace() {
+  if (workspaceReloadInFlight) return;
+  workspaceReloadInFlight = true;
+  try {
+    const beforeItemId = selectedItemId;
+    const beforeMd5 = selectedPhotoMd5;
+    await reloadWorkspaceData();
+    showWorkspaceUpdateBadge(false);
+    // 選択中の写真が他の画面で削除/変更されていたら、黙って切り替えず知らせて書き出しを止める
+    if (beforeItemId && beforeMd5) {
+      const item = allItems.find(i => Number(i.id) === Number(beforeItemId));
+      const stillThere = !!item && (item.photos || []).some(p => String(p.md5Hash || '').toLowerCase() === beforeMd5);
+      if (!stillThere && !selectedPhotoMissing) {
+        selectedPhotoMissing = true;
+        showToast('選択中の写真は他の画面で変更・削除されました。書き出し前に別の写真を選んでください', true);
+        updateExportButtonsState();
+      }
+    }
+  } finally {
+    workspaceReloadInFlight = false;
   }
 }
 
@@ -1832,7 +1967,12 @@ function renderItemList() {
 
 async function selectItem(itemId, preferredMd5) {
   if (isDirty && selectedItemId && selectedPhotoMd5) {
-    await saveCurrentProject(false);
+    // P3 (Hydrogen 条件): 切替前の保存が失敗したら遷移を中断する (未保存の変更を黙って捨てない)
+    const okSave = await saveCurrentProject(false);
+    if (!okSave) {
+      showToast('保存できなかったため、商品の切り替えを中止しました', true);
+      return;
+    }
   }
   const item = allItems.find(i => Number(i.id) === Number(itemId));
   if (!item) return;
@@ -1853,7 +1993,13 @@ async function selectItem(itemId, preferredMd5) {
   } else {
     selectedPhotoMd5 = '';
     activeBaseImage = null;
+    // レビュー補強 (2026-12-08): 写真0枚の商品では土台表示もリセットし、
+    // 直前の商品の「表示中: Muse加工結果」や有効な差し戻しボタンが残らないようにする
+    currentBaseMd5 = '';
+    currentBaseProjectKey = '';
+    currentProjectServerUpdatedAt = 0;
     document.getElementById('empty-stage-msg').classList.remove('hidden');
+    syncBaseIndicator();
     updateExportButtonsState();
     scheduleRender();
   }
@@ -1888,7 +2034,12 @@ function renderSelectedItemPhotos() {
 
 async function openPhotoInEditor(md5, forceBaseMd5) {
   if (isDirty && selectedItemId && selectedPhotoMd5 && selectedPhotoMd5 !== md5) {
-    await saveCurrentProject(false);
+    // P3 (Hydrogen 条件): 切替前の保存が失敗したら遷移を中断する
+    const okSave = await saveCurrentProject(false);
+    if (!okSave) {
+      showToast('保存できなかったため、写真の切り替えを中止しました', true);
+      return;
+    }
   }
   const item = allItems.find(i => Number(i.id) === Number(selectedItemId));
   if (!item || !md5) return;
@@ -1909,6 +2060,10 @@ async function openPhotoInEditor(md5, forceBaseMd5) {
   }
 
   project = Object.assign(createDefaultProject(item, selectedPhotoMd5), loaded || {});
+  // P3: 楽観ロックの照合値 (サーバー側の下書きの updatedAt。新規は 0) と保護フラグを初期化する
+  currentProjectServerUpdatedAt = loaded ? (Number(loaded.updatedAt) || 0) : 0;
+  saveConflictPending = false;
+  selectedPhotoMissing = false;
   project.projectKey = selectedProjectKey;
   project.itemId = item.id;
   project.itemUuid = item.syncUuid || '';
@@ -2094,7 +2249,8 @@ async function preloadProjectExtraImages() {
 }
 
 function updateExportButtonsState() {
-  const ready = !!(selectedItemId && selectedPhotoMd5 && activeBaseImage);
+  // P3: 選択中の写真が他の画面で削除/変更された検出中は、確認なしに書き出せないよう止める
+  const ready = !!(selectedItemId && selectedPhotoMd5 && activeBaseImage && !selectedPhotoMissing);
   document.getElementById('save-draft-btn').disabled = !ready;
   document.getElementById('delete-draft-btn').disabled = !(ready && savedProjectKeysSet.has(selectedProjectKey));
   document.getElementById('topbar-export-btn').disabled = !ready;
@@ -2104,22 +2260,47 @@ function updateExportButtonsState() {
 }
 
 // ===== Save / Discard / Export =====
-async function saveCurrentProject(explicitToast) {
-  if (!selectedItemId || !selectedPhotoMd5 || !selectedProjectKey) return;
+// 保存する。成功 (または保存不要) で true、失敗で false を返す。
+// P3 (§2 / Hydrogen 条件): 楽観ロック。開いた時点のサーバー updatedAt を expectedUpdatedAt として同梱し、
+// 他の画面が先に保存していたらサーバーが 409 を返す。新規下書きでもサーバー既存なら 409 になる。
+// 409 は絶対にサイレント失敗させない: 自動保存を止め、警告UIでユーザーに選択させる。
+async function saveCurrentProject(explicitToast, isConflictRetry) {
+  if (!selectedItemId || !selectedPhotoMd5 || !selectedProjectKey) return true;
   if (autoSaveTimer) { clearTimeout(autoSaveTimer); autoSaveTimer = null; }
   const payload = JSON.parse(JSON.stringify(project));
   payload.maskDataUrl = maskCanvas.width > 0 ? maskCanvas.toDataURL('image/png') : '';
+  payload.expectedUpdatedAt = currentProjectServerUpdatedAt;
   try {
     const res = await apiFetch('/api/editor/projects/' + encodeURIComponent(selectedProjectKey), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
+    if (res.status === 409) {
+      let serverUpdatedAt = 0;
+      try {
+        const cj = await res.json();
+        serverUpdatedAt = Number(cj.serverUpdatedAt) || 0;
+      } catch (e) { /* 本文が読めなくても競合として扱う */ }
+      if (!isConflictRetry) {
+        return await handleSaveConflict(serverUpdatedAt, explicitToast);
+      }
+      // 上書き再試行でも再度競合した場合は、無言で諦めず競合状態を維持して知らせる
+      saveConflictPending = true;
+      updateSavePill('保存が競合しています', 'dirty');
+      showToast('他の画面で再度保存されました。自動保存を止めています。保存ボタンから解決してください', true);
+      return false;
+    }
     const j = await res.json();
     if (!res.ok) throw new Error(j.message || '保存エラー');
     isDirty = false;
+    saveConflictPending = false;
+    currentProjectServerUpdatedAt = Number(j.updatedAt) || currentProjectServerUpdatedAt;
     savedProjectKeysSet.add(selectedProjectKey);
-    if (!savedProjectsList.some(p => p.projectKey === selectedProjectKey)) {
+    const existingEntry = savedProjectsList.find(p => p.projectKey === selectedProjectKey);
+    if (existingEntry) {
+      existingEntry.updatedAt = currentProjectServerUpdatedAt;
+    } else {
       savedProjectsList.push({ projectKey: selectedProjectKey, itemId: selectedItemId, sourceMd5: selectedPhotoMd5, updatedAt: j.updatedAt });
     }
     updateSavePill('下書き保存済み', 'saved');
@@ -2127,10 +2308,30 @@ async function saveCurrentProject(explicitToast) {
     renderItemList();
     renderSelectedItemPhotos();
     if (explicitToast) showToast('作業プロジェクトを非破壊保存しました');
+    return true;
   } catch (e) {
     updateSavePill('保存失敗', 'dirty');
     if (explicitToast) showToast(e.message, true);
+    return false;
   }
+}
+
+// 楽観ロック競合時の解決UI。ユーザーの選択が完了すれば true (遷移を続けてよい)、未解決なら false。
+async function handleSaveConflict(serverUpdatedAt, explicitToast) {
+  saveConflictPending = true;
+  if (autoSaveTimer) { clearTimeout(autoSaveTimer); autoSaveTimer = null; }
+  updateSavePill('保存が競合しています', 'dirty');
+  const overwrite = confirm('この下書きは他の画面（タブ）で保存されています。\n\n[OK] 自分の内容で上書き保存する\n[キャンセル] 他の画面の保存内容を読み直す（自分の変更は破棄されます）');
+  if (overwrite) {
+    currentProjectServerUpdatedAt = serverUpdatedAt;
+    return await saveCurrentProject(explicitToast, true);
+  }
+  // サーバー側を正として読み直す (自分の変更は破棄されることをダイアログで明示済み)
+  saveConflictPending = false;
+  isDirty = false;
+  await openPhotoInEditor(selectedPhotoMd5);
+  showToast('他の画面で保存された下書きを読み直しました');
+  return true;
 }
 
 async function discardCurrentProject() {
@@ -2380,6 +2581,168 @@ function drawCrispText(ctx, text, x, y, opts) {
   ctx.restore();
 }
 
+function fontFamilyCss(fontFamily) {
+  return fontFamily === 'sans'
+    ? '"Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif'
+    : '"Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "MS PMincho", serif';
+}
+
+const textMeasureCtx = document.createElement('canvas').getContext('2d');
+function measureTextBlock(text, fontSize, fontFamily) {
+  textMeasureCtx.font = fontSize + 'px ' + fontFamilyCss(fontFamily);
+  const lines = String(text || '').split('\n');
+  let w = 0;
+  for (const line of lines) w = Math.max(w, textMeasureCtx.measureText(line).width);
+  return { width: w, height: lines.length * fontSize * 1.24, lines: lines.length };
+}
+
+// P2 (§5): ラベルの実描画矩形 (アートボード px 座標)。ヒットテストは中心点距離ではなく
+// この矩形で統一する (長い文字の端も掴めるように)。drawCallout の配置計算と揃えてある
+function getCalloutLabelRect(ann, artW, artH) {
+  const scaleFactor = artW / 1000;
+  const ax = ann.ax * artW;
+  const lx = ann.lx * artW;
+  const ly = ann.ly * artH;
+  const fontSize = Math.round((ann.fontSize || 34) * scaleFactor);
+  const block = measureTextBlock(ann.text, fontSize, ann.fontFamily || 'serif');
+  let align = ann.align || 'auto';
+  if (align === 'auto') {
+    if (lx > ax + 14 * scaleFactor) align = 'left';
+    else if (lx < ax - 14 * scaleFactor) align = 'right';
+    else align = 'center';
+  }
+  const lineStyle = ann.lineStyle || 'straight';
+  const padX = (lineStyle === 'none' ? 0 : (align === 'left' ? 6 : (align === 'right' ? -6 : 0))) * scaleFactor;
+  const cx = lx + padX;
+  let x0, x1;
+  if (align === 'left') { x0 = cx; x1 = cx + block.width; }
+  else if (align === 'right') { x0 = cx - block.width; x1 = cx; }
+  else { x0 = cx - block.width / 2; x1 = cx + block.width / 2; }
+  const m = 6 * scaleFactor; // 掴みやすさのための余白
+  return { x0: x0 - m, y0: ly - block.height / 2 - m, x1: x1 + m, y1: ly + block.height / 2 + m };
+}
+
+// P2.5 (§12.5.1): 寸法線テキストの実描画矩形 (中央揃え固定)
+function getDimensionTextRect(ann, artW, artH) {
+  const scaleFactor = artW / 1000;
+  const fontSize = Math.round((ann.fontSize || 34) * scaleFactor);
+  const block = measureTextBlock(String(ann.text || '').split('\n')[0], fontSize, ann.fontFamily || 'serif');
+  const cx = ann.lx * artW;
+  const cy = ann.ly * artH;
+  const m = 6 * scaleFactor;
+  return { x0: cx - block.width / 2 - m, y0: cy - block.height / 2 - m, x1: cx + block.width / 2 + m, y1: cy + block.height / 2 + m };
+}
+
+function pointSegmentDistance(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const lenSq = dx * dx + dy * dy;
+  let t = lenSq > 0 ? ((px - x1) * dx + (py - y1) * dy) / lenSq : 0;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+// 注記 (ラベル/寸法線) のヒットテスト。戻り値 { ann, part } または null。
+// P2: 判定は実描画矩形で統一し、アンカー半径は 0.05 に広げる。
+// Hydrogen 条件: lineStyle='none' のラベルはアンカーを描画も判定もしない。
+function hitTestAnnotationAt(pt) {
+  const artW = stageCanvasEl.width, artH = stageCanvasEl.height;
+  const px = pt.x * artW, py = pt.y * artH;
+  const anns = project.annotations || [];
+  for (let i = anns.length - 1; i >= 0; i--) {
+    const a = anns[i];
+    if (a.kind === 'dimension') {
+      const tr = getDimensionTextRect(a, artW, artH);
+      if (px >= tr.x0 && px <= tr.x1 && py >= tr.y0 && py <= tr.y1) return { ann: a, part: 'dim_text' };
+      if (Math.hypot(a.x1 - pt.x, a.y1 - pt.y) < 0.05) return { ann: a, part: 'dim_p1' };
+      if (Math.hypot(a.x2 - pt.x, a.y2 - pt.y) < 0.05) return { ann: a, part: 'dim_p2' };
+      if (pointSegmentDistance(px, py, a.x1 * artW, a.y1 * artH, a.x2 * artW, a.y2 * artH) < Math.max(8, 10 * (artW / 1000))) return { ann: a, part: 'dim_all' };
+      continue;
+    }
+    const rect = getCalloutLabelRect(a, artW, artH);
+    if (px >= rect.x0 && px <= rect.x1 && py >= rect.y0 && py <= rect.y1) return { ann: a, part: 'label' };
+    if ((a.lineStyle || 'straight') !== 'none' && Math.hypot(a.ax - pt.x, a.ay - pt.y) < 0.05) return { ann: a, part: 'anchor' };
+  }
+  return null;
+}
+
+// P2.5 (§12.5.1): 寸法線の描画。2点間の主線 + 両端の止め線 (T字) + 中央の寸法テキスト。
+// 寸法の確定は人間が実測して入力する (写真からの自動計測はしない)。
+function drawDimension(ctx, ann, artW, artH, isSelected, forExport) {
+  const sf = artW / 1000;
+  const x1 = ann.x1 * artW, y1 = ann.y1 * artH;
+  const x2 = ann.x2 * artW, y2 = ann.y2 * artH;
+  const dx = x2 - x1, dy = y2 - y1;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len, ny = dx / len; // 主線に垂直な単位ベクトル
+  const tick = Math.max(6, 0.016 * Math.min(artW, artH)); // 止め線の半長 (アートボード短辺比の固定値)
+  const active = isSelected && !forExport;
+  ctx.save();
+  ctx.strokeStyle = active ? '#0f766e' : '#57534e';
+  ctx.lineWidth = Math.max(1.2, 1.8 * sf);
+  if (ann.dashed) ctx.setLineDash([8 * sf, 6 * sf]);
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(x1 - nx * tick, y1 - ny * tick);
+  ctx.lineTo(x1 + nx * tick, y1 + ny * tick);
+  ctx.moveTo(x2 - nx * tick, y2 - ny * tick);
+  ctx.lineTo(x2 + nx * tick, y2 + ny * tick);
+  ctx.stroke();
+  ctx.fillStyle = active ? '#0f766e' : '#57534e';
+  for (const p of [{ x: x1, y: y1 }, { x: x2, y: y2 }]) {
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, Math.max(2.5, 3.5 * sf), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // テキストは1行固定。線が縦でも横向きのまま線の横に置く (参考画像1の体裁)。
+  // 長い文は線の長さに合わせて縮小する (自動改行はしない)
+  const rawText = String(ann.text || '').split('\n')[0];
+  if (rawText || !forExport) {
+    let fontSize = Math.round((ann.fontSize || 34) * sf);
+    if (rawText) {
+      const block = measureTextBlock(rawText, fontSize, ann.fontFamily || 'serif');
+      const maxW = Math.max(len * 1.8, fontSize * 3);
+      if (block.width > maxW) fontSize = Math.max(10, Math.floor(fontSize * maxW / block.width));
+    }
+    drawCrispText(ctx, rawText || '寸法を入力', ann.lx * artW, ann.ly * artH, {
+      fontSize: fontSize,
+      fontFamily: ann.fontFamily || 'serif',
+      color: rawText ? (ann.color || '#3d352e') : '#94a3b8',
+      haloWidth: Math.round((ann.haloWidth != null ? ann.haloWidth : 7) * sf),
+      align: 'center'
+    });
+  }
+
+  // ハンドル: 選択ツール時は常時うっすら、選択中は濃く (P2 §5 と同じ見た目・判定に統一)
+  if (!forExport && (isSelected || currentTool === 'select')) {
+    ctx.save();
+    for (const pt of [{ x: x1, y: y1 }, { x: x2, y: y2 }, { x: ann.lx * artW, y: ann.ly * artH }]) {
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, (isSelected ? 6 : 4.5) * sf, 0, Math.PI * 2);
+      ctx.fillStyle = isSelected ? '#0f766e' : 'rgba(15,118,110,0.55)';
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  if (!forExport && flashAnnotationId === ann.id && Date.now() < flashAnnotationUntil) {
+    ctx.save();
+    ctx.strokeStyle = '#0f766e';
+    ctx.lineWidth = 2.5 * sf;
+    ctx.beginPath();
+    ctx.arc(ann.lx * artW, ann.ly * artH, 16 * sf, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
 function drawCallout(ctx, ann, artW, artH, isSelected, forExport) {
   const scaleFactor = artW / 1000;
   const ax = ann.ax * artW;
@@ -2425,17 +2788,32 @@ function drawCallout(ctx, ann, artW, artH, isSelected, forExport) {
     align: align
   });
 
-  if (isSelected && !forExport) {
+  // P2 (§5): ハンドルは選択ツール時に常時うっすら表示し、選択中は濃く大きくする。
+  // Hydrogen 条件: lineStyle='none' のときはアンカー (石の点) を描画しない (判定もしない)
+  if (!forExport && (isSelected || currentTool === 'select')) {
     ctx.save();
-    ctx.fillStyle = '#0f766e';
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2;
-    for (const pt of [{ x: ax, y: ay }, { x: lx, y: ly }]) {
+    const handlePts = [];
+    if (lineStyle !== 'none') handlePts.push({ x: ax, y: ay });
+    handlePts.push({ x: lx, y: ly });
+    for (const pt of handlePts) {
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, 6 * scaleFactor, 0, Math.PI * 2);
+      ctx.arc(pt.x, pt.y, (isSelected ? 6 : 4.5) * scaleFactor, 0, Math.PI * 2);
+      ctx.fillStyle = isSelected ? '#0f766e' : 'rgba(15,118,110,0.55)';
       ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
       ctx.stroke();
     }
+    ctx.restore();
+  }
+  // 「位置を直す」ボタンからの点滅リング
+  if (!forExport && flashAnnotationId === ann.id && Date.now() < flashAnnotationUntil) {
+    ctx.save();
+    ctx.strokeStyle = '#0f766e';
+    ctx.lineWidth = 2.5 * scaleFactor;
+    ctx.beginPath();
+    ctx.arc(lx, ly, 16 * scaleFactor, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.restore();
   }
 }
@@ -2625,9 +3003,13 @@ async function composeArtboard(ctx, artW, artH, processedSubjectCanvas, opts) {
     }
   }
 
-  // Vector Callouts
+  // Vector Callouts (kind:'dimension' は寸法線、それ以外は従来の引き出し線ラベル)
   for (const ann of (project.annotations || [])) {
-    drawCallout(ctx, ann, artW, artH, ann.id === selectedAnnotationId, options.forExport);
+    if (ann.kind === 'dimension') {
+      drawDimension(ctx, ann, artW, artH, ann.id === selectedAnnotationId, options.forExport);
+    } else {
+      drawCallout(ctx, ann, artW, artH, ann.id === selectedAnnotationId, options.forExport);
+    }
   }
 
   // Active interactive overlays (polygon draft, callout rubberband)
@@ -2655,6 +3037,9 @@ async function composeArtboard(ctx, artW, artH, processedSubjectCanvas, opts) {
     }
     if (dragState && dragState.kind === 'new_callout') {
       drawCallout(ctx, dragState.previewAnn, artW, artH, true, false);
+    }
+    if (dragState && dragState.kind === 'new_dimension') {
+      drawDimension(ctx, dragState.previewDim, artW, artH, true, false);
     }
   }
 }
@@ -2701,8 +3086,9 @@ function setCanvasTool(tool) {
     b.classList.toggle('active', b.dataset.tool === tool);
   });
   const hints = {
-    select: 'ドラッグでラベル/ロゴ/写真を移動・選択 | ホイールで拡大',
+    select: 'ドラッグでラベル/ロゴ/写真を移動・選択 | ラベルと点はドラッグで動かせます | ホイールで拡大',
     callout: '石の上をクリック→文字位置までドラッグして引き出し線を引きます',
+    dimension: '始点をクリック→終点までドラッグして寸法線を引きます（数値は右パネルで入力）',
     polygon: '残したいブレスレットの外側を順番にクリックし、右側の「囲みを確定」を押してください',
     brush_white: 'ドラッグで周囲の影やゴミを純白(#FFFFFF)に塗ります',
     brush_erase: '切り抜き時に残った不要な背景をドラッグで透明にします',
@@ -2799,6 +3185,35 @@ window.addEventListener('keydown', e => {
       redoAction();
     }
   }
+  // P2 (§5): 選択中ラベル/寸法線の方向キー微調整。連続入力は1つの履歴に集約する (Hydrogen 条件)。
+  // ラベルは文字位置、Alt+方向キーで石の点 (アンカー)、寸法線は全体を動かす。Shift で大きく。
+  if (selectedAnnotationId && e.key.indexOf('Arrow') === 0 && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) {
+    const ann = (project.annotations || []).find(a => a.id === selectedAnnotationId);
+    if (ann) {
+      e.preventDefault();
+      const step = e.shiftKey ? 0.01 : 0.002;
+      let dx = 0, dy = 0;
+      if (e.key === 'ArrowLeft') dx = -step;
+      else if (e.key === 'ArrowRight') dx = step;
+      else if (e.key === 'ArrowUp') dy = -step;
+      else if (e.key === 'ArrowDown') dy = step;
+      if (!nudgeUndoArmed) { pushUndoState(); nudgeUndoArmed = true; }
+      if (nudgeIdleTimer) clearTimeout(nudgeIdleTimer);
+      nudgeIdleTimer = setTimeout(() => { nudgeUndoArmed = false; }, 800);
+      const clampN = v => Math.max(0.01, Math.min(0.99, v));
+      if (ann.kind === 'dimension') {
+        ann.x1 = clampN(ann.x1 + dx); ann.y1 = clampN(ann.y1 + dy);
+        ann.x2 = clampN(ann.x2 + dx); ann.y2 = clampN(ann.y2 + dy);
+        ann.lx = clampN(ann.lx + dx); ann.ly = clampN(ann.ly + dy);
+      } else if (e.altKey) {
+        ann.ax = clampN(ann.ax + dx); ann.ay = clampN(ann.ay + dy);
+      } else {
+        ann.lx = clampN(ann.lx + dx); ann.ly = clampN(ann.ly + dy);
+      }
+      markDirty(true);
+      scheduleRender();
+    }
+  }
   if ((e.key === 'Delete' || e.key === 'Backspace') && selectedAnnotationId && !/INPUT|TEXTAREA/.test((document.activeElement || {}).tagName || '')) {
     e.preventDefault();
     deleteSelectedCallout();
@@ -2860,6 +3275,20 @@ stageCanvasEl.addEventListener('pointerdown', e => {
     return;
   }
 
+  if (currentTool === 'dimension') {
+    dragState = {
+      kind: 'new_dimension',
+      previewDim: {
+        id: 'ann_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        kind: 'dimension',
+        x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y, lx: pt.x, ly: pt.y,
+        text: '', dashed: false, fontSize: 34, fontFamily: 'serif', color: '#3d352e', haloWidth: 7
+      }
+    };
+    scheduleRender();
+    return;
+  }
+
   if (currentTool === 'callout') {
     const text = armedStoneText || document.getElementById('quick-stone-input').value.trim() || '水晶';
     dragState = {
@@ -2874,28 +3303,31 @@ stageCanvasEl.addEventListener('pointerdown', e => {
     return;
   }
 
-  // Select / Move mode: hit-test handles, labels, stamps, then subject
-  const hitR = 0.032;
-  for (let i = (project.annotations || []).length - 1; i >= 0; i--) {
-    const a = project.annotations[i];
-    if (Math.hypot(a.lx - pt.x, a.ly - pt.y) < hitR * 1.6) {
-      pushUndoState();
-      selectedAnnotationId = a.id;
-      selectedStampUid = null;
-      dragState = { kind: 'drag_ann_label', ann: a, offX: a.lx - pt.x, offY: a.ly - pt.y };
-      renderAnnotationControls();
-      scheduleRender();
-      return;
+  // Select / Move mode: hit-test annotations (実描画矩形で統一), stamps, then subject
+  const hit = hitTestAnnotationAt(pt);
+  if (hit) {
+    pushUndoState();
+    selectedAnnotationId = hit.ann.id;
+    selectedStampUid = null;
+    if (hit.part === 'label') {
+      dragState = { kind: 'drag_ann_label', ann: hit.ann, offX: hit.ann.lx - pt.x, offY: hit.ann.ly - pt.y };
+    } else if (hit.part === 'anchor') {
+      dragState = { kind: 'drag_ann_anchor', ann: hit.ann };
+    } else if (hit.part === 'dim_text') {
+      dragState = { kind: 'drag_dim_text', ann: hit.ann, offX: hit.ann.lx - pt.x, offY: hit.ann.ly - pt.y };
+    } else if (hit.part === 'dim_p1') {
+      dragState = { kind: 'drag_dim_p1', ann: hit.ann };
+    } else if (hit.part === 'dim_p2') {
+      dragState = { kind: 'drag_dim_p2', ann: hit.ann };
+    } else {
+      dragState = {
+        kind: 'drag_dim_all', ann: hit.ann, startX: pt.x, startY: pt.y,
+        orig: { x1: hit.ann.x1, y1: hit.ann.y1, x2: hit.ann.x2, y2: hit.ann.y2, lx: hit.ann.lx, ly: hit.ann.ly }
+      };
     }
-    if (Math.hypot(a.ax - pt.x, a.ay - pt.y) < hitR) {
-      pushUndoState();
-      selectedAnnotationId = a.id;
-      selectedStampUid = null;
-      dragState = { kind: 'drag_ann_anchor', ann: a };
-      renderAnnotationControls();
-      scheduleRender();
-      return;
-    }
+    renderAnnotationControls();
+    scheduleRender();
+    return;
   }
 
   for (let i = (project.stamps || []).length - 1; i >= 0; i--) {
@@ -2923,7 +3355,14 @@ stageCanvasEl.addEventListener('pointerdown', e => {
 });
 
 stageCanvasEl.addEventListener('pointermove', e => {
-  if (!dragState) return;
+  if (!dragState) {
+    // P2 (§5): ホバーで掴める場所に移動カーソルを出し、「動かせる」ことに気づけるようにする
+    if (currentTool === 'select' && activeBaseImage) {
+      const pt = canvasClientToArtboard(e.clientX, e.clientY);
+      stageCanvasEl.style.cursor = hitTestAnnotationAt(pt) ? 'move' : 'grab';
+    }
+    return;
+  }
   if (dragState.kind === 'pan') {
     viewPan.x = dragState.origPan.x + (e.clientX - dragState.startX);
     viewPan.y = dragState.origPan.y + (e.clientY - dragState.startY);
@@ -2942,6 +3381,48 @@ stageCanvasEl.addEventListener('pointermove', e => {
   if (dragState.kind === 'new_callout') {
     dragState.previewAnn.lx = pt.x;
     dragState.previewAnn.ly = pt.y;
+    scheduleRender();
+    return;
+  }
+  if (dragState.kind === 'new_dimension') {
+    const d = dragState.previewDim;
+    d.x2 = pt.x;
+    d.y2 = pt.y;
+    // テキストの既定位置は線の中点 + 法線方向オフセット (縦線では横にずれる)
+    const mx = (d.x1 + d.x2) / 2, my = (d.y1 + d.y2) / 2;
+    let ddx = d.x2 - d.x1, ddy = d.y2 - d.y1;
+    const dlen = Math.hypot(ddx, ddy) || 1;
+    ddx /= dlen; ddy /= dlen;
+    d.lx = Math.max(0.02, Math.min(0.98, mx - ddy * 0.045));
+    d.ly = Math.max(0.02, Math.min(0.98, my + ddx * 0.045));
+    scheduleRender();
+    return;
+  }
+  if (dragState.kind === 'drag_dim_text') {
+    dragState.ann.lx = Math.max(0.02, Math.min(0.98, pt.x + dragState.offX));
+    dragState.ann.ly = Math.max(0.02, Math.min(0.98, pt.y + dragState.offY));
+    scheduleRender();
+    return;
+  }
+  if (dragState.kind === 'drag_dim_p1') {
+    dragState.ann.x1 = Math.max(0.01, Math.min(0.99, pt.x));
+    dragState.ann.y1 = Math.max(0.01, Math.min(0.99, pt.y));
+    scheduleRender();
+    return;
+  }
+  if (dragState.kind === 'drag_dim_p2') {
+    dragState.ann.x2 = Math.max(0.01, Math.min(0.99, pt.x));
+    dragState.ann.y2 = Math.max(0.01, Math.min(0.99, pt.y));
+    scheduleRender();
+    return;
+  }
+  if (dragState.kind === 'drag_dim_all') {
+    const dx = pt.x - dragState.startX, dy = pt.y - dragState.startY;
+    const o = dragState.orig;
+    const clampD = v => Math.max(0.01, Math.min(0.99, v));
+    dragState.ann.x1 = clampD(o.x1 + dx); dragState.ann.y1 = clampD(o.y1 + dy);
+    dragState.ann.x2 = clampD(o.x2 + dx); dragState.ann.y2 = clampD(o.y2 + dy);
+    dragState.ann.lx = clampD(o.lx + dx); dragState.ann.ly = clampD(o.ly + dy);
     scheduleRender();
     return;
   }
@@ -2985,7 +3466,26 @@ stageCanvasEl.addEventListener('pointerup', e => {
     selectedAnnotationId = ann.id;
     renderAnnotationControls();
     switchRightTab('annotate');
+    // P2 (§5): 初めてラベルを置いた直後に、動かせることを一言ヒントで知らせる
+    if (!firstCalloutHintShown) {
+      firstCalloutHintShown = true;
+      showToast('ラベルと点はドラッグで動かせます');
+    }
     markDirty(true);
+  } else if (finished.kind === 'new_dimension') {
+    const d = finished.previewDim;
+    // 短すぎるドラッグ (ただのクリック) は寸法線として確定しない
+    if (Math.hypot(d.x2 - d.x1, d.y2 - d.y1) >= 0.02) {
+      pushUndoState();
+      project.annotations.push(d);
+      selectedAnnotationId = d.id;
+      renderAnnotationControls();
+      switchRightTab('annotate');
+      // 確定後は右パネルの数値入力欄へフォーカスを移し、そのまま寸法を入力できるようにする
+      const ta = document.getElementById('ann-text');
+      if (ta) { ta.focus(); ta.select(); }
+      markDirty(true);
+    }
   } else if (finished.kind !== 'pan') {
     markDirty(true);
   }
@@ -3201,20 +3701,52 @@ function renderAnnotationControls() {
   document.getElementById('callout-count').textContent = String(anns.length);
   listEl.innerHTML = anns.map(a => {
     const sel = a.id === selectedAnnotationId;
+    const isDim = a.kind === 'dimension';
+    const labelText = (a.text || '').replace(/\n/g, ' ');
     return `<div class="callout-row ${sel ? 'selected' : ''}" onclick="selectAnnotationById('${escapeHtml(a.id)}')">
-      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml((a.text || '').replace(/\n/g, ' '))}</span>
+      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${isDim ? '寸法: ' : ''}${escapeHtml(labelText || (isDim ? '（寸法線）' : ''))}</span>
       <span style="font-size:10px;color:#64748b;">${a.fontSize || 34}px</span>
+      <button type="button" class="btn btn-xs" onclick="event.stopPropagation(); focusAnnotationOnCanvas('${escapeHtml(a.id)}')" title="キャンバスをこの注記の位置へ寄せて点滅表示します">位置を直す</button>
     </div>`;
   }).join('');
 
   const selAnn = anns.find(a => a.id === selectedAnnotationId);
+  const selIsDim = !!(selAnn && selAnn.kind === 'dimension');
   document.getElementById('del-callout-btn').disabled = !selAnn;
   document.getElementById('ann-text').value = selAnn ? (selAnn.text || '') : '';
   document.getElementById('ann-font').value = selAnn ? (selAnn.fontFamily || 'serif') : 'serif';
   document.getElementById('ann-line-style').value = selAnn ? (selAnn.lineStyle || 'straight') : 'straight';
+  document.getElementById('ann-line-style').disabled = selIsDim;
   document.getElementById('ann-size').value = selAnn ? (selAnn.fontSize || 34) : 34;
   document.getElementById('ann-color').value = selAnn ? (selAnn.color || '#3d352e') : '#3d352e';
   document.getElementById('ann-halo').value = selAnn ? (selAnn.haloWidth != null ? selAnn.haloWidth : 7) : 7;
+  // 寸法線のときだけ破線トグルを出す
+  document.getElementById('ann-dashed-row').style.display = selIsDim ? '' : 'none';
+  document.getElementById('ann-dashed').checked = !!(selAnn && selAnn.dashed);
+}
+
+// P2 (§5): 一覧の「位置を直す」導線。対象を選択し、キャンバス表示をその位置へ寄せて点滅させる
+function focusAnnotationOnCanvas(id) {
+  selectedAnnotationId = id;
+  selectedStampUid = null;
+  renderAnnotationControls();
+  const ann = (project.annotations || []).find(a => a.id === id);
+  if (ann) {
+    const canvas = stageCanvasEl;
+    const vp = stageVpEl;
+    const cr = canvas.getBoundingClientRect();
+    const vr = vp.getBoundingClientRect();
+    const lx = ann.lx != null ? ann.lx : (ann.x1 + ann.x2) / 2;
+    const ly = ann.ly != null ? ann.ly : (ann.y1 + ann.y2) / 2;
+    viewPan.x += (vr.left + vr.width / 2) - (cr.left + lx * cr.width);
+    viewPan.y += (vr.top + vr.height / 2) - (cr.top + ly * cr.height);
+    flashAnnotationId = id;
+    flashAnnotationUntil = Date.now() + 1400;
+    setTimeout(() => scheduleRender(), 500);
+    setTimeout(() => scheduleRender(), 1000);
+    setTimeout(() => { flashAnnotationId = null; scheduleRender(); }, 1500);
+  }
+  scheduleRender();
 }
 
 function selectAnnotationById(id) {
@@ -3502,11 +4034,15 @@ function renderMuseJobsList() {
 }
 
 async function loadMuseResultOntoCanvas(resultMd5) {
-  if (!resultMd5) return;
-  pushUndoState();
+  if (!resultMd5 || snapshotApplyInFlight) return;
+  // レビュー補強 (2026-12-08): Undo 履歴は読込の成功後に積む。読込前に積むと、失敗時に
+  // 「変化なし」の履歴が残って redoStack まで消えてしまうため、変更前の状態を先に控えておく
+  const beforeSnap = captureSnapshotString();
+  const prevMd5 = project.activeBaseMd5;
   project.activeBaseMd5 = resultMd5.toLowerCase();
   const ok = await loadActiveBaseImage(project.activeBaseMd5);
-  if (!ok) return; // 失敗時は loadActiveBaseImage 側で巻き戻しと通知済み
+  if (!ok) { project.activeBaseMd5 = prevMd5; return; } // 失敗時は loadActiveBaseImage 側で巻き戻しと通知済み
+  pushSnapshotString(beforeSnap);
   invalidateProcessedCache();
   markDirty(true);
   showToast('ミューズ加工結果をキャンバスに読み込みました');
@@ -3515,12 +4051,14 @@ async function loadMuseResultOntoCanvas(resultMd5) {
 // P1 (§6): Muse結果から元の写真へ一発で差し戻す。通常の Undo/Redo に乗せるため、
 // 戻した後も「やり直し」で Muse 結果へ再び進める
 async function restoreSourceBase() {
-  if (!project || !project.sourceMd5) return;
+  if (!project || !project.sourceMd5 || snapshotApplyInFlight) return;
   if (String(project.activeBaseMd5 || '').toLowerCase() === String(project.sourceMd5).toLowerCase()) return;
-  pushUndoState();
+  const beforeSnap = captureSnapshotString();
+  const prevMd5 = project.activeBaseMd5;
   project.activeBaseMd5 = project.sourceMd5;
   const ok = await loadActiveBaseImage(project.activeBaseMd5);
-  if (!ok) return; // 失敗時は巻き戻し済み
+  if (!ok) { project.activeBaseMd5 = prevMd5; return; } // 失敗時は巻き戻し済み
+  pushSnapshotString(beforeSnap);
   invalidateProcessedCache();
   markDirty(true);
   showToast('元の写真に戻しました');
@@ -3595,6 +4133,20 @@ function syncControlsFromProject() {
 }
 
 window.addEventListener('resize', () => { if (viewZoom === 0) scheduleRender(); });
+
+// P3 (§2): タブに戻ってきたら (最終取得から30秒以上) 軽量チェック→変化があれば一覧だけ再読込する
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && Date.now() - lastWorkspaceFetchAt >= 30000) {
+    checkWorkspaceVersion('focus');
+  }
+});
+window.addEventListener('focus', () => {
+  if (Date.now() - lastWorkspaceFetchAt >= 30000) {
+    checkWorkspaceVersion('focus');
+  }
+});
+// P3 (§2): 60秒ごとの軽い定期チェック。変化があっても勝手に差し替えず、バッジで知らせるだけ
+setInterval(() => { checkWorkspaceVersion('timer'); }, 60000);
 
 (async function initEditor() {
   renderStonePaletteForItem(null);

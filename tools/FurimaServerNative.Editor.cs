@@ -11,6 +11,9 @@ internal partial class FurimaServerNative
     private static readonly object editorLock = new object();
     private const int MaxEditorJsonBytes = 8 * 1024 * 1024;
     private const int MaxEditorAssetBytes = 15 * 1024 * 1024;
+    // P3: エディタ側ワークスペースの変化検出用カウンタ (保存/削除で進む。dataRevision と組み合わせて使う)
+    private static long editorProjectsRevision = 0;
+    private static long editorProjectsMaxUpdatedAt = 0;
 
     private static void ServeEditorHtml(HttpListenerResponse res)
     {
@@ -199,8 +202,19 @@ internal partial class FurimaServerNative
 
     internal static bool SaveEditorProjectInternal(string key, JObject payload, out long updatedAt, out string error)
     {
+        bool conflict;
+        return SaveEditorProjectInternal(key, payload, out updatedAt, out error, out conflict);
+    }
+
+    // P3: 楽観ロック対応の保存。payload に expectedUpdatedAt (整数) が含まれていれば、
+    // サーバー側の現行 updatedAt (ファイルが無ければ 0) と照合し、不一致なら conflict=true で失敗する。
+    // 新規下書きでもサーバー側に既存ファイルがあれば (updatedAt > 0 != 期待値 0) 競合になる。
+    // 競合時は updatedAt にサーバー側の現行値を入れて返す。expectedUpdatedAt 自体は保存データに残さない。
+    internal static bool SaveEditorProjectInternal(string key, JObject payload, out long updatedAt, out string error, out bool conflict)
+    {
         updatedAt = 0;
         error = "";
+        conflict = false;
         if (!IsValidEditorKey(key))
         {
             error = "プロジェクトキーが不正です";
@@ -223,7 +237,39 @@ internal partial class FurimaServerNative
             Directory.CreateDirectory(dir);
             Directory.CreateDirectory(masksDir);
 
+            JToken expTok = payload["expectedUpdatedAt"];
+            if (expTok != null && expTok.Type == JTokenType.Integer)
+            {
+                long expected = (long)expTok;
+                long existing = 0;
+                string existingPath = Path.Combine(dir, key + ".json");
+                if (File.Exists(existingPath))
+                {
+                    try
+                    {
+                        string existingText = File.ReadAllText(existingPath, Encoding.UTF8);
+                        if (!string.IsNullOrEmpty(existingText))
+                        {
+                            JObject existingObj = JObject.Parse(existingText);
+                            existing = ParseLongSafe(existingObj["updatedAt"], 0);
+                        }
+                    }
+                    catch
+                    {
+                        existing = -1; // 読めない既存ファイルは安全側に倒して競合扱いにする
+                    }
+                }
+                if (existing != expected)
+                {
+                    conflict = true;
+                    updatedAt = existing;
+                    error = "他の画面で保存されています";
+                    return false;
+                }
+            }
+
             JObject copy = (JObject)payload.DeepClone();
+            copy.Remove("expectedUpdatedAt");
             copy["projectKey"] = key;
             updatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             copy["updatedAt"] = updatedAt;
@@ -276,6 +322,8 @@ internal partial class FurimaServerNative
 
             string projectPath = Path.Combine(dir, key + ".json");
             AtomicFileWriter.WriteTextAtomic(projectPath, copy.ToString(Formatting.None), false);
+            editorProjectsRevision++;
+            if (updatedAt > editorProjectsMaxUpdatedAt) editorProjectsMaxUpdatedAt = updatedAt;
             return true;
         }
     }
@@ -305,7 +353,26 @@ internal partial class FurimaServerNative
                     try { File.Delete(maskPath); } catch { }
                 }
             }
+            if (deleted) editorProjectsRevision++;
             return deleted;
+        }
+    }
+
+    // P3 (§2): 変化検出専用の軽量バージョン。商品データ側の dataRevision と
+    // エディタ下書き側のリビジョン/最終更新時刻を合成し、クライアントは文字列の不一致だけで変化を判定する
+    internal static Dictionary<string, object> GetEditorWorkspaceVersionInternal()
+    {
+        lock (editorLock)
+        {
+            long dataRev = GetDataRevision();
+            return new Dictionary<string, object>
+            {
+                { "status", "ok" },
+                { "version", dataRev + ":" + editorProjectsRevision + ":" + editorProjectsMaxUpdatedAt },
+                { "dataRevision", dataRev },
+                { "editorRevision", editorProjectsRevision },
+                { "projectsUpdatedAt", editorProjectsMaxUpdatedAt }
+            };
         }
     }
 
@@ -492,6 +559,11 @@ internal partial class FurimaServerNative
         }
     }
 
+    private static void HandleGetEditorWorkspaceVersion(HttpListenerResponse res)
+    {
+        SendJson(res, GetEditorWorkspaceVersionInternal());
+    }
+
     private static void HandleListEditorProjects(HttpListenerResponse res)
     {
         var projects = ListEditorProjectsInternal();
@@ -563,8 +635,21 @@ internal partial class FurimaServerNative
             JObject payload = JObject.Parse(jsonStr);
             long updatedAt;
             string error;
-            if (!SaveEditorProjectInternal(key, payload, out updatedAt, out error))
+            bool conflict;
+            if (!SaveEditorProjectInternal(key, payload, out updatedAt, out error, out conflict))
             {
+                if (conflict)
+                {
+                    // P3: 楽観ロック競合は 409 で返し、クライアントに警告UI + ユーザー選択をさせる
+                    res.StatusCode = 409;
+                    SendJson(res, new Dictionary<string, object>
+                    {
+                        { "status", "conflict" },
+                        { "message", error },
+                        { "serverUpdatedAt", updatedAt }
+                    });
+                    return;
+                }
                 res.StatusCode = 400;
                 SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", error } });
                 return;
