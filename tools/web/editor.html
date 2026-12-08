@@ -3843,11 +3843,29 @@ function createShowcaseStarter(kind) {
 // --- 統一ジオメトリ操作契約 (案A+) ---
 let currentArtAspect = 1; // 描画時に composeArtboard が更新する (幅/高さ)
 
+// M4 (第4回レビュー): テキストの実描画高さ (正規化座標) を都度算出する。
+// drawShowcaseText と同じ測定条件 (フォントサイズ・書体・太字・maxWidth) で、
+// 基準アートボード (幅1000px, 高さは currentArtAspect から換算) で測る。
+// モデル (obj.h) は読まない・書き換えない: 高さは常にこの測定値が正とする
+function measureShowcaseTextHeight(obj) {
+  const st = (obj && obj.style) || {};
+  const artW = 1000;
+  const artH = artW / (currentArtAspect || 1);
+  const fontSize = Math.round((st.fontSize || 34) * (artW / 1000));
+  const w = ((obj && obj.w) || 0.4) * artW;
+  const block = measureTextBlock((obj && obj.text) || '', fontSize, st.fontFamily || 'serif', { maxWidth: w, bold: !!st.bold });
+  let hPx = block.height;
+  // 帯・リボンは上下パディング分だけ描画が縦に大きい (drawShowcaseText の padY 参照)
+  if (obj && (obj.decor === 'band' || obj.decor === 'ribbon')) hPx += fontSize * 0.6;
+  return Math.max(0.02, hPx / artH);
+}
+
 function getElementRect(type, obj) {
   if (!obj) return null;
   if (type === 'slot') return { x: obj.x, y: obj.y, w: obj.w, h: obj.h };
   if (type === 'text') {
-    const w = obj.w || 0.3, h = obj.h || 0.08;
+    // M4: 高さは obj.h (初期値のまま残りがち) ではなく実描画の測定値を使う
+    const w = obj.w || 0.3, h = measureShowcaseTextHeight(obj);
     return { x: obj.x - w / 2, y: obj.y - h / 2, w, h };
   }
   if (type === 'badge') {
@@ -3866,23 +3884,57 @@ function getElementRect(type, obj) {
   return null;
 }
 
-function applyElementRect(type, obj, rect) {
+// L1 (第4回レビュー): 右下ハンドルのドラッグ量 (正規化座標) からリサイズ後の
+// 矩形を求める純粋関数。回転がある場合はピクセル空間 (y を aspect で等方化) で
+// 逆回転させてから w/h の増減に変換し、ハンドルの移動方向と拡縮方向を一致させる。
+// 左上 (x, y) は常に固定される
+function computeResizedRect(origRect, dx, dy, rotation, aspect) {
+  const a = aspect || 1;
+  if (!rotation) {
+    return { x: origRect.x, y: origRect.y, w: Math.max(0.03, origRect.w + dx), h: Math.max(0.03, origRect.h + dy) };
+  }
+  const rad = -rotation * Math.PI / 180;
+  const px = dx, py = dy / a;
+  const lx = px * Math.cos(rad) - py * Math.sin(rad);
+  const ly = px * Math.sin(rad) + py * Math.cos(rad);
+  return { x: origRect.x, y: origRect.y, w: Math.max(0.03, origRect.w + lx), h: Math.max(0.03, origRect.h + ly * a) };
+}
+
+function applyElementRect(type, obj, rect, opts) {
   if (!obj || !rect) return;
   const w = Math.max(0.03, rect.w), h = Math.max(0.02, rect.h);
   if (type === 'slot') {
     obj.x = rect.x; obj.y = rect.y; obj.w = w; obj.h = h;
   } else if (type === 'text') {
-    obj.x = rect.x + w / 2; obj.y = rect.y + h / 2; obj.w = w; obj.h = h;
+    obj.w = w;
+    // M4: テキストの高さは測定値で決まるため、縦リサイズは obj.h ではなく文字
+    // サイズへ比例反映する (枠だけ伸びて見た目が変わらないズレを防ぐ)。
+    // 通常の移動 (opts.resize でない) では rect.h は測定値と一致するので何もしない
+    if (opts && opts.resize) {
+      const curH = measureShowcaseTextHeight(obj);
+      if (curH > 0.001) {
+        const ratio = h / curH;
+        if (Math.abs(ratio - 1) > 0.01) {
+          if (!obj.style) obj.style = {};
+          obj.style.fontSize = Math.max(8, Math.min(200, Math.round((obj.style.fontSize || 34) * ratio)));
+        }
+      }
+    }
+    const newH = measureShowcaseTextHeight(obj);
+    obj.x = rect.x + w / 2; obj.y = rect.y + newH / 2; obj.h = newH;
   } else if (type === 'badge') {
-    obj.x = rect.x + w / 2; obj.y = rect.y + h / 2;
     // M2: バッジは単一の size で縦横比が固定されるため、w と h の両方から逆算した
     // size の平均を取る (w だけだと縦ドラッグで大きさが変わらず中心だけ動いてしまう)
     const aspectB = currentArtAspect || 1;
     const sizeFromW = obj.shape === 'pill' ? w / 2.2 : w;
     const sizeFromH = (obj.shape === 'pill' ? h / 0.92 : h) / aspectB;
     obj.size = Math.max(0.03, (sizeFromW + sizeFromH) / 2);
+    // L1: 中心は rect の中心ではなく、実効サイズで rect の左上から置く
+    // (縦だけ・横だけのドラッグで反対辺が動かないように)
+    const effW = obj.shape === 'pill' ? obj.size * 2.2 : obj.size;
+    const effH = (obj.shape === 'pill' ? obj.size * 0.92 : obj.size) * aspectB;
+    obj.x = rect.x + effW / 2; obj.y = rect.y + effH / 2;
   } else if (type === 'decor') {
-    obj.x = rect.x + w / 2; obj.y = rect.y + h / 2;
     // M2: 飾りも scale (幅基準) のみで決まるため、h から逆算した scale との平均を取る
     // (w だけだと縦ドラッグで大きさが変わらず中心だけ動いてしまう)
     const aspectD = currentArtAspect || 1;
@@ -3890,6 +3942,10 @@ function applyElementRect(type, obj, rect) {
     const imgAspect = img ? (img.naturalWidth / Math.max(1, img.naturalHeight)) : 1;
     const scaleFromH = h * Math.max(0.05, imgAspect) / aspectD;
     obj.scale = Math.max(0.03, (w + scaleFromH) / 2);
+    // L1: バッジと同様、左上を固定して実効サイズから中心を置く
+    const effW = obj.scale;
+    const effH = obj.scale * aspectD / Math.max(0.05, imgAspect);
+    obj.x = rect.x + effW / 2; obj.y = rect.y + effH / 2;
   }
 }
 
@@ -4996,11 +5052,11 @@ stageCanvasEl.addEventListener('pointermove', e => {
   }
   if (dragState.kind === 'drag_showcase_resize') {
     const o = dragState.origRect;
-    applyElementRect(dragState.type, dragState.obj, {
-      x: o.x, y: o.y,
-      w: Math.max(0.03, o.w + (pt.x - dragState.startX)),
-      h: Math.max(0.03, o.h + (pt.y - dragState.startY))
-    });
+    // L1: 回転した要素 (text / decor) ではポインタ移動量を要素の局所座標へ
+    // 逆回転させてから w/h に適用する (ハンドルの移動方向と拡縮方向を一致させる)
+    const rot = (dragState.type === 'text' || dragState.type === 'decor') ? (dragState.obj.rotation || 0) : 0;
+    const resized = computeResizedRect(o, pt.x - dragState.startX, pt.y - dragState.startY, rot, currentArtAspect || 1);
+    applyElementRect(dragState.type, dragState.obj, resized, { resize: true });
     scheduleRender();
     return;
   }

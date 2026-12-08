@@ -953,6 +953,8 @@ test('P7 §12: showcase 純粋関数 (cover/ジオメトリ/スナップ/自動�
     const iconsCode = js.slice(iconsStart, iconsEnd);
     const aspectDecl = js.slice(js.indexOf('let currentArtAspect'), js.indexOf(';', js.indexOf('let currentArtAspect')) + 1);
 
+    const measureDecl = js.slice(js.indexOf('const textMeasureCtx'), js.indexOf(';', js.indexOf('const textMeasureCtx')) + 1);
+    const prohibitedDecl = js.slice(js.indexOf('const LINE_START_PROHIBITED'), js.indexOf(';', js.indexOf('const LINE_START_PROHIBITED')) + 1);
     const fns = [
         'function getShowcaseIcon',
         'function computeCoverFit',
@@ -962,6 +964,13 @@ test('P7 §12: showcase 純粋関数 (cover/ジオメトリ/スナップ/自動�
         'function makeShowcaseText',
         'function makeShowcaseBadge',
         'function createShowcaseStarter',
+        'function segmentTextForWrap',
+        'function measureLineWidth',
+        'function splitLongToken',
+        'function layoutLines',
+        'function fontFamilyCss',
+        'function measureTextBlock',
+        'function measureShowcaseTextHeight',
         'function getElementRect',
         'function applyElementRect',
         'function computeSnapRect',
@@ -970,9 +979,18 @@ test('P7 §12: showcase 純粋関数 (cover/ジオメトリ/スナップ/自動�
         'function hexToRgbTriplet'
     ].map(m => extractFunction(js, m)).join('\n');
 
-    const ctx = vm.createContext({ Map });
+    const makeCtx2d = () => ({
+        font: '',
+        measureText(s) {
+            const m = /(\d+(?:\.\d+)?)px/.exec(this.font || '');
+            const fs = m ? Number(m[1]) : 10;
+            return { width: String(s).length * fs * 0.6 };
+        }
+    });
+    const documentStub = { createElement: () => ({ width: 0, height: 0, getContext: () => makeCtx2d() }) };
+    const ctx = vm.createContext({ Map, document: documentStub });
     vm.runInContext(
-        iconsCode + '\n' + aspectDecl + '\nlet stampImageCache = new Map();\nlet showcaseUidCounter = 0;\n' + fns +
+        iconsCode + '\n' + aspectDecl + '\n' + measureDecl + '\n' + prohibitedDecl + '\nlet stampImageCache = new Map();\nlet showcaseUidCounter = 0;\n' + fns +
         '\nglobalThis.__icons = SHOWCASE_ICONS;' +
         '\nglobalThis.__cover = computeCoverFit;' +
         '\nglobalThis.__starter = createShowcaseStarter;' +
@@ -1013,7 +1031,7 @@ test('P7 §12: showcase 純粋関数 (cover/ジオメトリ/スナップ/自動�
     const slot2 = {};
     ctx.__applyRect('slot', slot2, sr);
     assert.deepEqual(slot2, { x: 0.1, y: 0.2, w: 0.3, h: 0.4 });
-    const text = { x: 0.5, y: 0.5, w: 0.4, h: 0.1 };
+    const text = { x: 0.5, y: 0.5, w: 0.4, h: 0.1, text: 'テスト', style: { fontSize: 34, fontFamily: 'serif', bold: false } };
     const tr = ctx.__getRect('text', text);
     const text2 = {};
     ctx.__applyRect('text', text2, tr);
@@ -1155,7 +1173,16 @@ test('第3回レビュー M2: showcase のリサイズ (w/h 両方向) と回転
     assert.ok(!/[^A-Za-z]t\.h\s*=/.test(drawTextBody), 'drawShowcaseText が t.h を上書きしている (M2 再発)');
 
     const aspectDecl = js.slice(js.indexOf('let currentArtAspect'), js.indexOf(';', js.indexOf('let currentArtAspect')) + 1);
+    const measureDecl = js.slice(js.indexOf('const textMeasureCtx'), js.indexOf(';', js.indexOf('const textMeasureCtx')) + 1);
+    const prohibitedDecl = js.slice(js.indexOf('const LINE_START_PROHIBITED'), js.indexOf(';', js.indexOf('const LINE_START_PROHIBITED')) + 1);
     const fns = [
+        'function segmentTextForWrap',
+        'function measureLineWidth',
+        'function splitLongToken',
+        'function layoutLines',
+        'function fontFamilyCss',
+        'function measureTextBlock',
+        'function measureShowcaseTextHeight',
         'function getElementRect',
         'function applyElementRect',
         'function pointInElementRect',
@@ -1163,9 +1190,18 @@ test('第3回レビュー M2: showcase のリサイズ (w/h 両方向) と回転
         'function hitTestShowcaseAt'
     ].map(mk => extractFunction(js, mk)).join('\n');
 
-    const ctx = vm.createContext({ Map });
+    const makeCtx2d = () => ({
+        font: '',
+        measureText(s) {
+            const m = /(\d+(?:\.\d+)?)px/.exec(this.font || '');
+            const fs = m ? Number(m[1]) : 10;
+            return { width: String(s).length * fs * 0.6 };
+        }
+    });
+    const documentStub = { createElement: () => ({ width: 0, height: 0, getContext: () => makeCtx2d() }) };
+    const ctx = vm.createContext({ Map, document: documentStub });
     vm.runInContext(
-        aspectDecl + '\nlet stampImageCache = new Map();\n' +
+        aspectDecl + '\n' + measureDecl + '\n' + prohibitedDecl + '\nlet stampImageCache = new Map();\n' +
         'let project = { templateType: "showcase", templateData: { showcase: { slots: [], texts: [], badges: [], decors: [] } } };\n' +
         'function ensureShowcase() { return project.templateData.showcase; }\n' +
         fns +
@@ -1192,18 +1228,20 @@ test('第3回レビュー M2: showcase のリサイズ (w/h 両方向) と回転
     assert.ok(Math.abs(decor2.scale - 0.3) < 1e-9, '飾りの縦リサイズで scale が変わらない: ' + decor2.scale);
 
     // 回転したテキスト: 90度回すと縦方向が長辺になる
-    const text = { x: 0.5, y: 0.5, w: 0.4, h: 0.1, rotation: 90 };
+    // (M4 以降、テキストの高さは h プロパティではなく実描画の測定値で決まる:
+    //  'テスト' 1行・34px → 34*1.24/1000 = 0.04216)
+    const text = { x: 0.5, y: 0.5, w: 0.4, h: 0.1, text: 'テスト', style: { fontSize: 34, fontFamily: 'serif', bold: false }, rotation: 90 };
     assert.equal(ctx.__pointIn({ x: 0.5, y: 0.65 }, 'text', text), true, '回転後の長辺方向がヒットしない');
     assert.equal(ctx.__pointIn({ x: 0.65, y: 0.5 }, 'text', text), false, '回転後の短辺方向がヒットしてしまう');
-    const textFlat = { x: 0.5, y: 0.5, w: 0.4, h: 0.1, rotation: 0 };
+    const textFlat = { x: 0.5, y: 0.5, w: 0.4, h: 0.1, text: 'テスト', style: { fontSize: 34, fontFamily: 'serif', bold: false }, rotation: 0 };
     assert.equal(ctx.__pointIn({ x: 0.65, y: 0.5 }, 'text', textFlat), true, '無回転の通常判定が壊れている');
     assert.equal(ctx.__pointIn({ x: 0.5, y: 0.65 }, 'text', textFlat), false, '無回転の通常判定が壊れている');
 
-    // ハンドル位置: 90度回転時は右下隅が回転して左下側へ移る
+    // ハンドル位置: 90度回転時は右下隅が回転して左下側へ移る (高さは測定値 0.04216)
     const hp = ctx.__handle('text', text);
-    assert.ok(Math.abs(hp.x - 0.45) < 1e-9 && Math.abs(hp.y - 0.7) < 1e-9, '回転後のハンドル位置が不正: ' + JSON.stringify(hp));
+    assert.ok(Math.abs(hp.x - 0.47892) < 1e-9 && Math.abs(hp.y - 0.7) < 1e-9, '回転後のハンドル位置が不正: ' + JSON.stringify(hp));
     const hpFlat = ctx.__handle('text', textFlat);
-    assert.ok(Math.abs(hpFlat.x - 0.7) < 1e-9 && Math.abs(hpFlat.y - 0.55) < 1e-9, '無回転のハンドル位置が不正');
+    assert.ok(Math.abs(hpFlat.x - 0.7) < 1e-9 && Math.abs(hpFlat.y - 0.52108) < 1e-9, '無回転のハンドル位置が不正');
 
     // hitTestShowcaseAt 経由でも回転が効く
     ctx.__setShowcase({ slots: [], texts: [Object.assign({ id: 't1' }, text)], badges: [], decors: [] });
@@ -1234,4 +1272,131 @@ test('第3回レビュー M3: ユーザーテンプレート保存・削除が R
     // 参照シンボルの実在確認 (前回 EditorWorkspaceLock 誤りの教訓)
     assert.ok(editorCs.includes('private static readonly object editorLock'), 'editorLock の定義がない');
     assert.ok(editorCs.includes('private static string GetUserTemplatesPath()'), 'GetUserTemplatesPath の定義がない');
+});
+
+test('第4回レビュー M4/L1: テキスト高さの測定ベース化とリサイズ挙動 (左上固定・回転対応)', () => {
+    const html = readFileSync(path.join(repoRoot, 'tools', 'web', 'editor.html'), 'utf8');
+    const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+
+    // 配線: リサイズドラッグが computeResizedRect と resize フラグ経由になっている
+    const resizeIdx = js.indexOf("dragState.kind === 'drag_showcase_resize'");
+    assert.ok(resizeIdx >= 0, 'リサイズドラッグの処理が見つからない');
+    const ptrBody = js.slice(resizeIdx, resizeIdx + 700);
+    assert.ok(ptrBody.includes('computeResizedRect('), 'リサイズドラッグが computeResizedRect を使っていない');
+    assert.ok(ptrBody.includes('{ resize: true }'), 'リサイズドラッグが resize フラグを渡していない');
+
+    const aspectDecl = js.slice(js.indexOf('let currentArtAspect'), js.indexOf(';', js.indexOf('let currentArtAspect')) + 1);
+    const measureDecl = js.slice(js.indexOf('const textMeasureCtx'), js.indexOf(';', js.indexOf('const textMeasureCtx')) + 1);
+    const prohibitedDecl = js.slice(js.indexOf('const LINE_START_PROHIBITED'), js.indexOf(';', js.indexOf('const LINE_START_PROHIBITED')) + 1);
+    const fns = [
+        'function segmentTextForWrap',
+        'function measureLineWidth',
+        'function splitLongToken',
+        'function layoutLines',
+        'function fontFamilyCss',
+        'function measureTextBlock',
+        'function measureShowcaseTextHeight',
+        'function getElementRect',
+        'function applyElementRect',
+        'function computeResizedRect'
+    ].map(mk => extractFunction(js, mk)).join('\n');
+
+    const makeCtx2d = () => ({
+        font: '',
+        measureText(s) {
+            const m = /(\d+(?:\.\d+)?)px/.exec(this.font || '');
+            const fs = m ? Number(m[1]) : 10;
+            return { width: String(s).length * fs * 0.6 };
+        }
+    });
+    const documentStub = { createElement: () => ({ width: 0, height: 0, getContext: () => makeCtx2d() }) };
+    const ctx = vm.createContext({ Map, document: documentStub });
+    vm.runInContext(
+        aspectDecl + '\n' + measureDecl + '\n' + prohibitedDecl + '\nlet stampImageCache = new Map();\n' + fns +
+        '\nglobalThis.__getRect = getElementRect;' +
+        '\nglobalThis.__applyRect = applyElementRect;' +
+        '\nglobalThis.__measureH = measureShowcaseTextHeight;' +
+        '\nglobalThis.__resized = computeResizedRect;', ctx);
+
+    const style = { fontSize: 34, fontFamily: 'serif', bold: false };
+    // M4: 単一行テキストの高さは測定値 (34px * 1.24 / 1000) になり、obj.h の初期値に引きずられない
+    const one = { x: 0.5, y: 0.5, w: 0.4, h: 0.1, text: 'テスト', style };
+    const r1 = ctx.__getRect('text', one);
+    assert.ok(Math.abs(r1.h - 0.04216) < 1e-9, '単一行の高さが測定値でない: ' + r1.h);
+    assert.ok(Math.abs(r1.y - (0.5 - 0.04216 / 2)) < 1e-9, '単一行の矩形位置が中心基準でない');
+
+    // M4: 複数行 (手動改行) では高さが行数分に増える
+    const multi = { x: 0.5, y: 0.5, w: 0.4, h: 0.1, text: 'あ\nい\nう', style };
+    const rMulti = ctx.__getRect('text', multi);
+    assert.ok(Math.abs(rMulti.h - 0.04216 * 3) < 1e-9, '複数行の高さが測定値でない: ' + rMulti.h);
+    assert.ok(rMulti.h > r1.h, '複数行で当たり判定の高さが増えていない');
+
+    // M4: 長文の折り返しでも高さが増える (幅 0.1 = 100px、1行あたり約4文字で 12文字は3行)
+    const wrapped = { x: 0.5, y: 0.5, w: 0.1, h: 0.1, text: 'ああああああああああああ', style };
+    const rWrap = ctx.__getRect('text', wrapped);
+    assert.ok(rWrap.h >= 0.04216 * 3 - 1e-9, '折り返しの高さが測定値でない: ' + rWrap.h);
+
+    // M4: 大きい文字サイズでは高さも比例して増える
+    const big = { x: 0.5, y: 0.5, w: 0.4, h: 0.1, text: 'テスト', style: { fontSize: 68, fontFamily: 'serif', bold: false } };
+    assert.ok(Math.abs(ctx.__getRect('text', big).h - 0.04216 * 2) < 1e-9, '大きい文字で高さが増えていない');
+
+    // M4: getElementRect はモデルを書き換えない
+    const probe = { x: 0.5, y: 0.5, w: 0.4, h: 0.1, text: 'あ\nい', style };
+    ctx.__getRect('text', probe);
+    assert.equal(probe.h, 0.1, 'getElementRect がモデル (obj.h) を書き換えている');
+
+    // M4: 縦リサイズは文字サイズへ比例反映され、枠 (測定高さ) と見た目が一致する
+    const rs = { x: 0.5, y: 0.5, w: 0.4, h: 0.1, text: 'テスト', style: { fontSize: 34, fontFamily: 'serif', bold: false } };
+    const rsRect = ctx.__getRect('text', rs);
+    ctx.__applyRect('text', rs, { x: rsRect.x, y: rsRect.y, w: rsRect.w, h: rsRect.h * 2 }, { resize: true });
+    assert.equal(rs.style.fontSize, 68, '縦リサイズで文字サイズが比例していない: ' + rs.style.fontSize);
+    assert.ok(Math.abs(ctx.__getRect('text', rs).h - rsRect.h * 2) < 1e-9, 'リサイズ後の枠と見た目がズレている');
+    assert.ok(Math.abs(rs.y - (rsRect.y + rsRect.h)) < 1e-9, 'リサイズで上端が動いている');
+
+    // M4: 通常の移動 (resize でない) では文字サイズは変わらない
+    const mv = { x: 0.5, y: 0.5, w: 0.4, h: 0.1, text: 'テスト', style: { fontSize: 34, fontFamily: 'serif', bold: false } };
+    const mvRect = ctx.__getRect('text', mv);
+    ctx.__applyRect('text', mv, { x: 0.2, y: 0.2, w: mvRect.w, h: mvRect.h });
+    assert.equal(mv.style.fontSize, 34, '移動で文字サイズが変わってしまった');
+    assert.ok(Math.abs(mv.x - 0.4) < 1e-9 && Math.abs(mv.y - (0.2 + 0.04216 / 2)) < 1e-9, '移動後の中心がずれている');
+
+    // L1: バッジを横だけドラッグ → 左端・上端が動かず、右端だけ伸びる
+    const badge = { x: 0.5, y: 0.5, size: 0.16, shape: 'circle' };
+    const br = ctx.__getRect('badge', badge);
+    ctx.__applyRect('badge', badge, ctx.__resized(br, 0.08, 0, 0, 1));
+    const br2 = ctx.__getRect('badge', badge);
+    assert.ok(Math.abs(br2.x - br.x) < 1e-9 && Math.abs(br2.y - br.y) < 1e-9, 'バッジの左上辺が動いてしまった: ' + JSON.stringify(br2));
+    assert.ok(br2.w > br.w, 'バッジが横ドラッグで大きくなっていない');
+
+    // L1: バッジを縦だけドラッグ → 左端・上端が動かない
+    const badgeV = { x: 0.5, y: 0.5, size: 0.16, shape: 'circle' };
+    const bv = ctx.__getRect('badge', badgeV);
+    ctx.__applyRect('badge', badgeV, ctx.__resized(bv, 0, 0.08, 0, 1));
+    const bv2 = ctx.__getRect('badge', badgeV);
+    assert.ok(Math.abs(bv2.x - bv.x) < 1e-9 && Math.abs(bv2.y - bv.y) < 1e-9, 'バッジの左上辺が縦ドラッグで動いてしまった');
+    assert.ok(badgeV.size > 0.16, 'バッジが縦ドラッグで大きくなっていない');
+
+    // L1: 飾りも同様に左上が固定される (素材未読込時はアスペクト1扱い)
+    const decor = { x: 0.5, y: 0.5, scale: 0.2, assetId: '', rotation: 0 };
+    const dr = ctx.__getRect('decor', decor);
+    ctx.__applyRect('decor', decor, ctx.__resized(dr, 0, 0.1, 0, 1));
+    const dr2 = ctx.__getRect('decor', decor);
+    assert.ok(Math.abs(dr2.x - dr.x) < 1e-9 && Math.abs(dr2.y - dr.y) < 1e-9, '飾りの左上辺が動いてしまった');
+    assert.ok(decor.scale > 0.2, '飾りが縦ドラッグで大きくなっていない');
+
+    // L1: 無回転のリサイズは従来どおり (右下へそのまま拡大)
+    const plain = ctx.__resized({ x: 0.1, y: 0.1, w: 0.2, h: 0.2 }, 0.05, 0.03, 0, 1);
+    assert.ok(Math.abs(plain.w - 0.25) < 1e-9 && Math.abs(plain.h - 0.23) < 1e-9 && plain.x === 0.1 && plain.y === 0.1);
+
+    // L1: 90度回転した要素では「下へドラッグ」が幅の増加になる (ハンドルは回転後に下側へ移っている)
+    const rot90 = ctx.__resized({ x: 0.4, y: 0.4, w: 0.2, h: 0.1 }, 0, 0.1, 90, 1);
+    assert.ok(Math.abs(rot90.w - 0.3) < 1e-9, '90度回転で下ドラッグが幅に効いていない: ' + rot90.w);
+    assert.ok(Math.abs(rot90.h - 0.1) < 1e-9, '90度回転で高さが変わってしまった: ' + rot90.h);
+    // 90度回転で「右へドラッグ」は高さの減少になる (局所座標の -y 方向)
+    const rot90r = ctx.__resized({ x: 0.4, y: 0.4, w: 0.2, h: 0.2 }, 0.1, 0, 90, 1);
+    assert.ok(Math.abs(rot90r.h - 0.1) < 1e-9, '90度回転で右ドラッグが高さに効いていない: ' + rot90r.h);
+    assert.ok(Math.abs(rot90r.w - 0.2) < 1e-9, '90度回転で幅が変わってしまった: ' + rot90r.w);
+    // 180度回転では下ドラッグで高さが減る (ハンドルは左上側へ移っている)
+    const rot180 = ctx.__resized({ x: 0.4, y: 0.4, w: 0.2, h: 0.2 }, 0, 0.1, 180, 1);
+    assert.ok(Math.abs(rot180.h - 0.1) < 1e-9, '180度回転で拡縮方向が反転していない: ' + rot180.h);
 });
