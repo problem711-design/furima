@@ -593,10 +593,10 @@
     <div class="topbar-center">
       <label style="font-size:11px;color:#cbd5e1;">出力解像度:</label>
       <select id="artboard-size-select" class="btn btn-dark btn-sm" onchange="changeArtboardPreset(this.value)">
+        <option value="native">元の写真と同じ（おすすめ）</option>
         <option value="1200x1200">1200×1200 (正方形)</option>
         <option value="1000x1000">1000×1000 (標準)</option>
         <option value="1080x1350">1080×1350 (縦4:5)</option>
-        <option value="native">元画像サイズそのまま</option>
       </select>
       <button type="button" class="btn btn-dark btn-sm" onclick="undoAction()" id="undo-btn" disabled title="元に戻す (Ctrl+Z)">戻す</button>
       <button type="button" class="btn btn-dark btn-sm" onclick="redoAction()" id="redo-btn" disabled title="やり直す (Ctrl+Y)">やり直し</button>
@@ -649,6 +649,11 @@
           <button type="button" class="tool-btn" data-tool="brush_erase" onclick="setCanvasTool('brush_erase')">透過消し</button>
           <button type="button" class="tool-btn" data-tool="brush_restore" onclick="setCanvasTool('brush_restore')">元画素復元</button>
           <button type="button" class="tool-btn" data-tool="flood_seed" onclick="setCanvasTool('flood_seed')">背景抜きクリック</button>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span id="base-indicator" class="badge" title="今キャンバスの土台になっている画像">表示中: -</span>
+          <button type="button" class="btn btn-xs" id="restore-source-btn" onclick="restoreSourceBase()" disabled title="Muse加工結果をやめて、元の写真を土台に戻します（やり直しで結果へ進めます）">元の写真に戻す</button>
         </div>
 
         <div style="display:flex;align-items:center;gap:6px;">
@@ -1019,6 +1024,10 @@
             <div class="section-title">
               <span>関連ジョブ状況</span>
               <button type="button" class="btn btn-xs" onclick="refreshMuseJobs()">更新</button>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
+              <span id="base-indicator-muse" class="badge">表示中: -</span>
+              <button type="button" class="btn btn-xs" id="restore-source-btn-muse" onclick="restoreSourceBase()" disabled>元の写真に戻す</button>
             </div>
             <div id="muse-jobs-list" style="font-size:11px;color:#475569;">商品を選択するとこの商品のミューズ履歴・加工結果が表示されます。</div>
           </div>
@@ -1511,6 +1520,12 @@ let cachedProcessedPreview = null; // offscreen canvas of processed subject at p
 let cachedProcessedKey = '';
 let stampImageCache = new Map(); // id -> HTMLImageElement
 let itemPhotoImageCache = new Map(); // md5 -> HTMLImageElement
+let baseImageCache = new Map(); // md5 -> HTMLImageElement (土台画像のメモリキャッシュ: 差し戻し・Undo の即時切替用)
+let currentBaseMd5 = ''; // 実際に読み込み済みの土台画像の md5 (project.activeBaseMd5 と食い違う場合はこちらが表示実態)
+let currentBaseProjectKey = ''; // currentBaseMd5 が属するプロジェクト (取得失敗時の巻き戻し可否の判定用)
+let baseLoadGeneration = 0; // 土台画像ロードの世代トークン (非同期レース防止)
+let snapshotGeneration = 0; // applySnapshot の世代トークン (非同期レース防止)
+let museResultDateByMd5 = new Map(); // resultMd5 -> 完了時刻(ms) (表示中インジケータの日付表示用)
 
 let currentTool = 'select';
 let viewZoom = 0; // 0 = fit viewport
@@ -1538,10 +1553,10 @@ function createDefaultProject(item, sourceMd5) {
     itemUuid: item && item.syncUuid ? item.syncUuid : '',
     sourceMd5: sourceMd5 || '',
     activeBaseMd5: sourceMd5 || '',
-    artboardPreset: '1200x1200',
+    artboardPreset: 'native',
     mode: 'whitebg',
     templateType: 'bracelet',
-    subjectTransform: { cx: 0.5, cy: 0.5, scale: 0.88 },
+    subjectTransform: { cx: 0.5, cy: 0.5, scale: 1.0 },
     bgConfig: {
       estimator: 'auto',
       refAssetId: '',
@@ -1649,8 +1664,16 @@ function refreshUndoButtons() {
 }
 
 async function applySnapshot(snapStr) {
+  const myGen = ++snapshotGeneration;
   const snap = JSON.parse(snapStr);
   project = snap.project;
+  // P1 (§6): 土台画像も履歴に追従させる。スナップショットの activeBaseMd5 が
+  // 現在表示中の土台と異なる場合は読み直す (従来はここが無く画像だけ戻らなかった)
+  const wantBaseMd5 = String((project && project.activeBaseMd5) || '').toLowerCase();
+  if (wantBaseMd5 && wantBaseMd5 !== currentBaseMd5) {
+    await loadActiveBaseImage(wantBaseMd5);
+    if (myGen !== snapshotGeneration) return; // より新しいスナップショットが適用済み
+  }
   if (snap.maskUrl && maskCanvas.width > 0) {
     await new Promise(resolve => {
       const im = new Image();
@@ -1666,6 +1689,7 @@ async function applySnapshot(snapStr) {
   } else if (maskCanvas.width > 0) {
     maskCanvas.getContext('2d').clearRect(0, 0, maskCanvas.width, maskCanvas.height);
   }
+  if (myGen !== snapshotGeneration) return; // より新しいスナップショットが適用済み
   syncControlsFromProject();
   invalidateProcessedCache();
   markDirty(true);
@@ -1944,8 +1968,72 @@ function loadImageUrl(url) {
   });
 }
 
+function baseResultDateText(md5) {
+  const ts = museResultDateByMd5.get(String(md5 || '').toLowerCase());
+  if (!ts) return '';
+  const d = new Date(ts);
+  return '（' + (d.getMonth() + 1) + '月' + d.getDate() + '日）';
+}
+
+// P1 (§6): 今どちらの画像が土台か (元写真 / Muse加工結果) を常時表示し、差し戻しボタンの有効状態を同期する
+function syncBaseIndicator() {
+  const hasPhoto = !!(selectedItemId && selectedPhotoMd5);
+  const src = project ? String(project.sourceMd5 || '').toLowerCase() : '';
+  const act = project ? String(project.activeBaseMd5 || '').toLowerCase() : '';
+  const isResult = !!(hasPhoto && act && src && act !== src);
+  const text = !hasPhoto ? '表示中: -' : (isResult ? '表示中: Muse加工結果' + baseResultDateText(act) : '表示中: 元の写真');
+  const indIds = ['base-indicator', 'base-indicator-muse'];
+  for (const id of indIds) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  }
+  const btnIds = ['restore-source-btn', 'restore-source-btn-muse'];
+  for (const id of btnIds) {
+    const el = document.getElementById(id);
+    if (el) el.disabled = !isResult;
+  }
+}
+
+// P1 (§6): ブラシマスクの寸法をプレビュー土台に追従させる (内容は拡縮して引き継ぐ)
+function resizeMaskCanvasToPreview() {
+  const w = Math.max(1, previewBaseCanvas.width);
+  const h = Math.max(1, previewBaseCanvas.height);
+  if (maskCanvas.width === w && maskCanvas.height === h) return;
+  const old = document.createElement('canvas');
+  old.width = maskCanvas.width;
+  old.height = maskCanvas.height;
+  old.getContext('2d').drawImage(maskCanvas, 0, 0);
+  maskCanvas.width = w;
+  maskCanvas.height = h;
+  const ctx = maskCanvas.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+  if (old.width > 0 && old.height > 0) ctx.drawImage(old, 0, 0, w, h);
+}
+
+// 土台画像を読み込む。成功時 true。同一プロジェクト内での切替に失敗した場合は
+// project.activeBaseMd5 を表示中の土台へ巻き戻して false を返す (P1 §6 / Hydrogen 条件4)。
+// プロジェクト自体が切り替わる文脈 (写真を開く等) での失敗は従来どおり例外を投げる。
 async function loadActiveBaseImage(md5) {
-  const img = await loadImageUrl('/api/photos/' + encodeURIComponent(md5));
+  const key = String(md5 || '').toLowerCase();
+  const myGen = ++baseLoadGeneration;
+  let img = baseImageCache.get(key) || null;
+  if (!img) {
+    try {
+      img = await loadImageUrl('/api/photos/' + encodeURIComponent(key));
+    } catch (e) {
+      if (myGen !== baseLoadGeneration) return false; // 後発のロードが優先
+      const sameProject = !!(project && currentBaseProjectKey && project.projectKey === currentBaseProjectKey);
+      if (sameProject && currentBaseMd5 && key !== currentBaseMd5) {
+        project.activeBaseMd5 = currentBaseMd5;
+        syncBaseIndicator();
+        showToast('画像の読み込みに失敗したため、表示中の画像を維持します', true);
+        return false;
+      }
+      throw e;
+    }
+    if (myGen !== baseLoadGeneration) return false; // 後発のロードが優先
+    baseImageCache.set(key, img);
+  }
   activeBaseImage = img;
   const maxSide = 900;
   const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
@@ -1957,6 +2045,11 @@ async function loadActiveBaseImage(md5) {
   pctx.clearRect(0, 0, pw, ph);
   pctx.drawImage(img, 0, 0, pw, ph);
   autoRefCanvas = null;
+  currentBaseMd5 = key;
+  currentBaseProjectKey = project ? project.projectKey : '';
+  resizeMaskCanvasToPreview();
+  syncBaseIndicator();
+  return true;
 }
 
 async function ensureRefAssetImage(assetId) {
@@ -2057,12 +2150,20 @@ async function discardCurrentProject() {
   }
 }
 
+// P1 (§3): 長辺基準の同率縮小キャップ (アスペクト比を厳密に維持する)
+function capArtboardDims(w, h, maxSide) {
+  const longest = Math.max(w, h);
+  if (!longest || longest <= maxSide) return { w: w, h: h };
+  const s = maxSide / longest;
+  return { w: Math.max(1, Math.round(w * s)), h: Math.max(1, Math.round(h * s)) };
+}
+
 function getTargetArtboardSize() {
   const preset = project.artboardPreset || '1200x1200';
   if (preset === '1000x1000') return { w: 1000, h: 1000 };
   if (preset === '1080x1350') return { w: 1080, h: 1350 };
   if (preset === 'native' && activeBaseImage) {
-    return { w: activeBaseImage.naturalWidth || 1200, h: activeBaseImage.naturalHeight || 1200 };
+    return capArtboardDims(activeBaseImage.naturalWidth || 1200, activeBaseImage.naturalHeight || 1200, 2560);
   }
   return { w: 1200, h: 1200 };
 }
@@ -2102,15 +2203,22 @@ async function exportToItem() {
     if (!addRes.ok) throw new Error(addJson.message || '商品への写真登録に失敗しました');
 
     const trashOrig = document.getElementById('export-trash-orig-cb').checked;
+    let deletedOrig = false;
     if (trashOrig && selectedPhotoMd5 && addJson.hash && addJson.hash.toLowerCase() !== selectedPhotoMd5.toLowerCase()) {
-      await apiFetch('/api/items/' + selectedItemId + '/photos/delete', {
+      const delRes = await apiFetch('/api/items/' + selectedItemId + '/photos/delete', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ md5Hash: selectedPhotoMd5 })
       });
+      deletedOrig = !!(delRes && delRes.ok);
     }
     showToast('完成画像を商品に登録しました (同期待機中)');
     await reloadWorkspaceData();
+    if (deletedOrig && addJson.hash) {
+      // P1 (Hydrogen 条件4): 元写真を削除した場合は選択を登録した新しい写真へ移し、
+      // 削除済みの写真を選択し続けて表示と実態が食い違う状態を残さない
+      await openPhotoInEditor(String(addJson.hash).toLowerCase());
+    }
   } catch (e) {
     showToast(e.message, true);
   } finally {
@@ -3042,7 +3150,8 @@ function updateSubjectScale(v) {
 
 function resetSubjectTransform() {
   pushUndoState();
-  project.subjectTransform = { cx: 0.5, cy: 0.5, scale: 0.88 };
+  // P1 (§3): native のときの初期 scale は 1.0 (余白なし)。正方形前提の 0.88 は固定サイズ用
+  project.subjectTransform = { cx: 0.5, cy: 0.5, scale: project.artboardPreset === 'native' ? 1.0 : 0.88 };
   syncControlsFromProject();
   markDirty(true);
 }
@@ -3137,6 +3246,10 @@ function onTemplateTypeChange(tpl) {
   project.templateType = tpl;
   syncControlsFromProject();
   markDirty(true);
+  // P1 (§3): テンプレートは性質上キャンバスの形が要るため、推奨サイズを一言案内する (勝手には変えない)
+  if ((tpl === 'charm_grid' || tpl === 'info_sheet') && project.artboardPreset === 'native') {
+    showToast('このテンプレートは正方形など固定サイズでの書き出しが見栄えします。出力解像度は上部メニューで変更できます（自動では変更していません）');
+  }
 }
 
 function updateTemplateField(field, val) {
@@ -3344,6 +3457,16 @@ async function refreshMuseJobs() {
 }
 
 function renderMuseJobsList() {
+  // 表示中インジケータの日付表示用に、結果MD5 -> 完了時刻を控える
+  museResultDateByMd5 = new Map();
+  for (const j of (museJobs || [])) {
+    const ts = j.completedAt || j.createdAt || 0;
+    if (!ts) continue;
+    for (const r of (j.results || [])) {
+      if (r.resultMd5) museResultDateByMd5.set(String(r.resultMd5).toLowerCase(), ts);
+    }
+  }
+  syncBaseIndicator();
   const el = document.getElementById('muse-jobs-list');
   const item = allItems.find(i => Number(i.id) === Number(selectedItemId));
   if (!item) {
@@ -3382,10 +3505,25 @@ async function loadMuseResultOntoCanvas(resultMd5) {
   if (!resultMd5) return;
   pushUndoState();
   project.activeBaseMd5 = resultMd5.toLowerCase();
-  await loadActiveBaseImage(project.activeBaseMd5);
+  const ok = await loadActiveBaseImage(project.activeBaseMd5);
+  if (!ok) return; // 失敗時は loadActiveBaseImage 側で巻き戻しと通知済み
   invalidateProcessedCache();
   markDirty(true);
   showToast('ミューズ加工結果をキャンバスに読み込みました');
+}
+
+// P1 (§6): Muse結果から元の写真へ一発で差し戻す。通常の Undo/Redo に乗せるため、
+// 戻した後も「やり直し」で Muse 結果へ再び進める
+async function restoreSourceBase() {
+  if (!project || !project.sourceMd5) return;
+  if (String(project.activeBaseMd5 || '').toLowerCase() === String(project.sourceMd5).toLowerCase()) return;
+  pushUndoState();
+  project.activeBaseMd5 = project.sourceMd5;
+  const ok = await loadActiveBaseImage(project.activeBaseMd5);
+  if (!ok) return; // 失敗時は巻き戻し済み
+  invalidateProcessedCache();
+  markDirty(true);
+  showToast('元の写真に戻しました');
 }
 
 function syncControlsFromProject() {
@@ -3453,6 +3591,7 @@ function syncControlsFromProject() {
   renderCharmSlotsEditor();
   renderAnnotationControls();
   renderStampControls();
+  syncBaseIndicator();
 }
 
 window.addEventListener('resize', () => { if (viewZoom === 0) scheduleRender(); });
