@@ -4250,12 +4250,27 @@ function drawShowcaseBadge(ctx, b, artW, artH, sf) {
   ctx.restore();
 }
 
+// 実機不具合修正: 揃えに応じたテキストブロックの左端と描画アンカー (px) を返す純粋関数。
+// drawCrispText の x は textAlign のアンカー (left=左端 / center=中心 / right=右端)
+// が契約 (drawCallout・バッジ・見出しは全てその前提で x を渡している)。
+// drawShowcaseText が揃えによらず常に要素中心 cx を渡していたため、左揃えでは
+// 文字が中心から右へ流れ、要素矩形と帯の右端をはみ出してキャンバス端で見切れて
+// いた (右揃えは左右逆)。帯もブロック実位置に合わせて敷く必要があるため、
+// ブロック左端もここで一元的に決める
+function showcaseTextAnchor(align, cx, w, blockWidth) {
+  if (align === 'left') { const left = cx - w / 2; return { anchorX: left, blockLeft: left }; }
+  if (align === 'right') { const right = cx + w / 2; return { anchorX: right, blockLeft: right - blockWidth }; }
+  return { anchorX: cx, blockLeft: cx - blockWidth / 2 };
+}
+
 function drawShowcaseText(ctx, t, artW, artH, sf) {
   const st = t.style || {};
   const fontSize = Math.round((st.fontSize || 34) * sf);
   const w = (t.w || 0.4) * artW;
   const block = measureTextBlock(t.text || '', fontSize, st.fontFamily || 'serif', { maxWidth: w, bold: !!st.bold });
   const cx = t.x * artW, cy = t.y * artH;
+  const align = st.align || 'center';
+  const anch = showcaseTextAnchor(align, cx, w, block.width);
   // M2: 描画中にモデル (t.h) は書き換えない (実測高さでヒット矩形が副作用で変わらないように)
   ctx.save();
   if (t.rotation) {
@@ -4266,29 +4281,30 @@ function drawShowcaseText(ctx, t, artW, artH, sf) {
   if (t.decor === 'band' || t.decor === 'ribbon') {
     const padX = fontSize * 0.5, padY = fontSize * 0.3;
     const bw = block.width + padX * 2, bh = block.height + padY * 2;
+    const bandLeft = anch.blockLeft - padX;
     const alpha = t.bandOpacity != null ? t.bandOpacity : 0.75;
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.fillStyle = t.bandColor || '#ffffff';
-    ctx.fillRect(cx - bw / 2, cy - bh / 2, bw, bh);
+    ctx.fillRect(bandLeft, cy - bh / 2, bw, bh);
     if (t.decor === 'ribbon') {
       ctx.globalAlpha = alpha * 0.72;
       ctx.beginPath();
-      ctx.moveTo(cx - bw / 2, cy - bh / 2);
-      ctx.lineTo(cx - bw / 2 - fontSize * 0.38, cy);
-      ctx.lineTo(cx - bw / 2, cy + bh / 2);
+      ctx.moveTo(bandLeft, cy - bh / 2);
+      ctx.lineTo(bandLeft - fontSize * 0.38, cy);
+      ctx.lineTo(bandLeft, cy + bh / 2);
       ctx.closePath(); ctx.fill();
       ctx.beginPath();
-      ctx.moveTo(cx + bw / 2, cy - bh / 2);
-      ctx.lineTo(cx + bw / 2 + fontSize * 0.38, cy);
-      ctx.lineTo(cx + bw / 2, cy + bh / 2);
+      ctx.moveTo(bandLeft + bw, cy - bh / 2);
+      ctx.lineTo(bandLeft + bw + fontSize * 0.38, cy);
+      ctx.lineTo(bandLeft + bw, cy + bh / 2);
       ctx.closePath(); ctx.fill();
     }
     ctx.restore();
   }
-  drawCrispText(ctx, t.text || '', cx, cy, {
+  drawCrispText(ctx, t.text || '', anch.anchorX, cy, {
     fontSize, fontFamily: st.fontFamily || 'serif', color: st.color || '#3d352e',
-    bold: !!st.bold, align: st.align || 'center', haloWidth: Math.round(4 * sf), maxWidth: w
+    bold: !!st.bold, align: align, haloWidth: Math.round(4 * sf), maxWidth: w
   });
   ctx.restore();
 }

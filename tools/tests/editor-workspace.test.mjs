@@ -1459,3 +1459,133 @@ test('第4回レビュー補足: 回転要素のリサイズで対角コーナ�
     const anch0 = ctx.__anchor({ x: 0.1, y: 0.1, w: 0.2, h: 0.2 }, 0.3, 0.3, 0, 1);
     assert.ok(anch0.x === 0.1 && anch0.y === 0.1, '0度のアンカー補正が左上固定と一致しない');
 });
+
+test('実機不具合: showcase 装飾テキストの揃えアンカー (左/右揃えで文字が矩形と帯からはみ出さない)', () => {
+    const html = readFileSync(path.join(repoRoot, 'tools', 'web', 'editor.html'), 'utf8');
+    const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+
+    // 配線: drawShowcaseText が揃えアンカーを経由し、中心 cx をそのまま描画アンカーに渡していない
+    const drawTextBody = extractFunction(js, 'function drawShowcaseText');
+    assert.ok(drawTextBody.includes('showcaseTextAnchor('), 'drawShowcaseText が showcaseTextAnchor を使っていない');
+    assert.ok(drawTextBody.includes('anch.anchorX'), 'drawCrispText へ揃えアンカーを渡していない');
+    assert.ok(!/drawCrispText\(ctx, t\.text \|\| '', cx,/.test(drawTextBody), 'drawCrispText へ中心 cx をそのまま渡している (はみ出し再発)');
+    assert.ok(drawTextBody.includes('bandLeft'), '帯がブロック左端 (bandLeft) 基準で描かれていない');
+
+    const aspectDecl = js.slice(js.indexOf('let currentArtAspect'), js.indexOf(';', js.indexOf('let currentArtAspect')) + 1);
+    const measureDecl = js.slice(js.indexOf('const textMeasureCtx'), js.indexOf(';', js.indexOf('const textMeasureCtx')) + 1);
+    const prohibitedDecl = js.slice(js.indexOf('const LINE_START_PROHIBITED'), js.indexOf(';', js.indexOf('const LINE_START_PROHIBITED')) + 1);
+    const fns = [
+        'function segmentTextForWrap',
+        'function measureLineWidth',
+        'function splitLongToken',
+        'function layoutLines',
+        'function fontFamilyCss',
+        'function measureTextBlock',
+        'function drawCrispText',
+        'function showcaseTextAnchor',
+        'function drawShowcaseText',
+        'function measureShowcaseTextHeight',
+        'function getElementRect'
+    ].map(mk => extractFunction(js, mk)).join('\n');
+
+    const makeMeasureCtx = () => ({
+        font: '',
+        measureText(s) {
+            const m = /(\d+(?:\.\d+)?)px/.exec(this.font || '');
+            const fs = m ? Number(m[1]) : 10;
+            return { width: String(s).length * fs * 0.6 };
+        }
+    });
+    const documentStub = { createElement: () => ({ width: 0, height: 0, getContext: () => makeMeasureCtx() }) };
+    const ctx = vm.createContext({ Map, document: documentStub });
+    vm.runInContext(
+        aspectDecl + '\n' + measureDecl + '\n' + prohibitedDecl + '\nlet stampImageCache = new Map();\n' + fns +
+        '\nglobalThis.__draw = drawShowcaseText;' +
+        '\nglobalThis.__getRect = getElementRect;' +
+        '\nglobalThis.__anchor = showcaseTextAnchor;' +
+        '\nglobalThis.__setAspect = (a) => { currentArtAspect = a; };', ctx);
+
+    const near = (a, b) => Math.abs(a - b) < 1e-9;
+
+    // 純粋関数: 揃えごとのアンカーとブロック左端
+    const aL = ctx.__anchor('left', 500, 620, 433);
+    assert.ok(near(aL.anchorX, 190) && near(aL.blockLeft, 190), '左揃えのアンカーが要素左端でない: ' + JSON.stringify(aL));
+    const aR = ctx.__anchor('right', 500, 620, 433);
+    assert.ok(near(aR.anchorX, 810) && near(aR.blockLeft, 810 - 433), '右揃えのアンカーが要素右端でない: ' + JSON.stringify(aR));
+    const aC = ctx.__anchor('center', 500, 620, 433);
+    assert.ok(near(aC.anchorX, 500) && near(aC.blockLeft, 500 - 433 / 2), '中央揃えのアンカーが従来と違う: ' + JSON.stringify(aC));
+    // 不変条件: ブロック幅が要素幅以下なら、ブロックは常に要素矩形の中に収まる
+    for (const al of ['left', 'right', 'center']) {
+        const a = ctx.__anchor(al, 500, 620, 620);
+        assert.ok(a.blockLeft >= 190 - 1e-9 && a.blockLeft + 620 <= 810 + 1e-9, al + ' でブロックが要素矩形からはみ出す');
+    }
+
+    // 描画の記録用 ctx (測定は vm 側スタブと同一式: 1文字 = fontSize * 0.6)
+    const makeRecordingCtx = (record) => ({
+        font: '', textAlign: 'left', textBaseline: 'alphabetic', fillStyle: '', strokeStyle: '',
+        globalAlpha: 1, lineWidth: 1, lineJoin: '',
+        measureText(s) {
+            const m = /(\d+(?:\.\d+)?)px/.exec(this.font || '');
+            const fs = m ? Number(m[1]) : 10;
+            return { width: String(s).length * fs * 0.6 };
+        },
+        save() {}, restore() {}, translate() {}, rotate() {},
+        beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, fill() {},
+        fillRect(x, y, w, h) { record.push({ op: 'fillRect', x, y, w, h }); },
+        fillText(s, x, y) { record.push({ op: 'fillText', s: String(s), x, align: this.textAlign, width: this.measureText(String(s)).width }); },
+        strokeText() {}
+    });
+
+    const artW = 1000, artH = 2300, sf = 1;
+    ctx.__setAspect(artW / artH);
+    const fiveLines = '「愛」のロードナイト・インカローズ\n「情熱」のカーネリアン\n「安定」と「魔除け」のスモーキークォーツ\n「浄化」の水晶\n\nひとつひとつ、心を込めて作りました';
+    const extentOf = (r) => r.align === 'left' ? [r.x, r.x + r.width]
+        : r.align === 'right' ? [r.x - r.width, r.x]
+        : [r.x - r.width / 2, r.x + r.width / 2];
+
+    // tol: 要素矩形・キャンバス端に対する許容はみ出し量。折り返し時は P5 の行頭禁則
+    // (幅を超えても前の行へ結合する) により最大1文字分ほど行が幅を超えるのが仕様
+    // のため、その分だけ許容する。帯は同じレイアウト結果から寸法を取るので厳密に判定
+    const runCase = (align, wNorm, tol) => {
+        const rectTol = tol || 0.6;
+        const t = {
+            id: 'textX', x: 0.5, y: 0.8, w: wNorm, h: 0.1, text: fiveLines, decor: 'ribbon',
+            bandColor: '#f6cdd3', bandOpacity: 0.75, rotation: 0,
+            style: { fontFamily: 'hand', fontSize: 38, color: '#a5713d', bold: false, align }
+        };
+        const before = JSON.stringify({ x: t.x, w: t.w, h: t.h, fontSize: t.style.fontSize });
+        const record = [];
+        ctx.__draw(makeRecordingCtx(record), t, artW, artH, sf);
+        const rect = ctx.__getRect('text', t);
+        const rectL = rect.x * artW, rectR = (rect.x + rect.w) * artW;
+        const texts = record.filter(r => r.op === 'fillText');
+        const bands = record.filter(r => r.op === 'fillRect');
+        assert.ok(texts.length >= 5, align + ': 描画行が不足している');
+        assert.equal(bands.length, 1, align + ': 帯の fillRect が1つでない');
+        const band = bands[0];
+        for (const r of texts) {
+            const [l, rr] = extentOf(r);
+            assert.ok(l >= rectL - rectTol && rr <= rectR + rectTol,
+                align + ' w=' + wNorm + ': 文字が要素矩形からはみ出す [' + l.toFixed(1) + ',' + rr.toFixed(1) + '] vs [' + rectL.toFixed(1) + ',' + rectR.toFixed(1) + ']');
+            assert.ok(l >= band.x - 0.6 && rr <= band.x + band.w + 0.6,
+                align + ' w=' + wNorm + ': 文字が帯からはみ出す [' + l.toFixed(1) + ',' + rr.toFixed(1) + '] vs band [' + band.x.toFixed(1) + ',' + (band.x + band.w).toFixed(1) + ']');
+            assert.ok(l >= -rectTol && rr <= artW + rectTol,
+                align + ' w=' + wNorm + ': 文字がキャンバス端からはみ出す [' + l.toFixed(1) + ',' + rr.toFixed(1) + ']');
+        }
+        // 描画中にモデルを書き換えない
+        assert.equal(JSON.stringify({ x: t.x, w: t.w, h: t.h, fontSize: t.style.fontSize }), before, align + ': 描画がモデルを書き換えた');
+        return { texts, rectL, rectR };
+    };
+
+    // 陛下の実機ケース: 左揃え・リボン・複数行 (折り返しなし)
+    const caseA = runCase('left', 0.62);
+    for (const r of caseA.texts) assert.ok(near(r.x, caseA.rectL), '左揃えの行頭が要素左端に揃っていない: ' + r.x + ' vs ' + caseA.rectL);
+    // 左揃え・狭い要素 (折り返しあり) でも収まる (行頭禁則の結合分は1文字分まで許容)
+    runCase('left', 0.4, 38);
+    // 右揃え: 行末が要素右端に揃い、左へはみ出さない
+    const caseC = runCase('right', 0.62);
+    for (const r of caseC.texts) assert.ok(near(r.x, caseC.rectR), '右揃えの行末が要素右端に揃っていない: ' + r.x + ' vs ' + caseC.rectR);
+    // 中央揃えは従来どおり中心アンカー (回帰なし)
+    const caseD = runCase('center', 0.62);
+    for (const r of caseD.texts) assert.ok(near(r.x, 500), '中央揃えのアンカーが中心でない: ' + r.x);
+});
