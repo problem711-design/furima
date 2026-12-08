@@ -473,6 +473,10 @@ test('P2 §5: ハンドル常時表示・実描画矩形ヒットテスト・lin
     const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 
     const fns = [
+        'function segmentTextForWrap',
+        'function measureLineWidth',
+        'function splitLongToken',
+        'function layoutLines',
         'function fontFamilyCss',
         'function measureTextBlock',
         'function getCalloutLabelRect',
@@ -483,6 +487,7 @@ test('P2 §5: ハンドル常時表示・実描画矩形ヒットテスト・lin
         'function drawCallout'
     ].map(m => extractFunction(js, m)).join('\n');
     const measureDecl = js.slice(js.indexOf('const textMeasureCtx'), js.indexOf(';', js.indexOf('const textMeasureCtx')) + 1);
+    const prohibitedDecl = js.slice(js.indexOf('const LINE_START_PROHIBITED'), js.indexOf(';', js.indexOf('const LINE_START_PROHIBITED')) + 1);
 
     const makeCtx2d = () => ({
         font: '',
@@ -506,7 +511,7 @@ test('P2 §5: ハンドル常時表示・実描画矩形ヒットテスト・lin
         'let currentTool = "select";\n' +
         'let flashAnnotationId = null;\n' +
         'let flashAnnotationUntil = 0;\n' +
-        measureDecl + '\n' + fns +
+        measureDecl + '\n' + prohibitedDecl + '\n' + fns +
         '\nglobalThis.__api = { hitTestAnnotationAt, getCalloutLabelRect, drawCallout, measureTextBlock };' +
         '\nglobalThis.__set = (code) => eval(code);' +
         '\nglobalThis.__mkCtx = () => { const c = document.createElement("canvas").getContext("2d"); return c; };',
@@ -565,6 +570,10 @@ test('P2.5 §12.5.1: 寸法線の描画・ヒットテスト・後方互換', ()
     assert.ok(js.includes("ta.focus()"), '寸法線の確定後に数値入力へフォーカスしていない');
 
     const fns = [
+        'function segmentTextForWrap',
+        'function measureLineWidth',
+        'function splitLongToken',
+        'function layoutLines',
         'function fontFamilyCss',
         'function measureTextBlock',
         'function getCalloutLabelRect',
@@ -575,6 +584,7 @@ test('P2.5 §12.5.1: 寸法線の描画・ヒットテスト・後方互換', ()
         'function drawDimension'
     ].map(m => extractFunction(js, m)).join('\n');
     const measureDecl = js.slice(js.indexOf('const textMeasureCtx'), js.indexOf(';', js.indexOf('const textMeasureCtx')) + 1);
+    const prohibitedDecl = js.slice(js.indexOf('const LINE_START_PROHIBITED'), js.indexOf(';', js.indexOf('const LINE_START_PROHIBITED')) + 1);
 
     const makeCtx2d = () => ({
         font: '',
@@ -598,7 +608,7 @@ test('P2.5 §12.5.1: 寸法線の描画・ヒットテスト・後方互換', ()
         'let currentTool = "select";\n' +
         'let flashAnnotationId = null;\n' +
         'let flashAnnotationUntil = 0;\n' +
-        measureDecl + '\n' + fns +
+        measureDecl + '\n' + prohibitedDecl + '\n' + fns +
         '\nglobalThis.__api = { hitTestAnnotationAt, drawDimension };' +
         '\nglobalThis.__set = (code) => eval(code);' +
         '\nglobalThis.__mkCtx = () => document.createElement("canvas").getContext("2d");',
@@ -675,6 +685,7 @@ test('P3 §2: 楽観ロック保存 (409 の非サイレント処理) と自動�
         'let isDirty = true;\n' +
         'let autoSaveTimer = null;\n' +
         'let saveConflictPending = false;\n' +
+        'let saveConflictReloaded = false;\n' +
         'let currentProjectServerUpdatedAt = 100;\n' +
         'let savedProjectKeysSet = new Set();\n' +
         'let savedProjectsList = [];\n' +
@@ -719,11 +730,13 @@ test('P3 §2: 楽観ロック保存 (409 の非サイレント処理) と自動�
     assert.equal(get('currentProjectServerUpdatedAt'), 950);
     assert.equal(get('saveConflictPending'), false, '解決後は自動保存が再開できる状態であるべき');
 
-    // 3) 409 + 読み直し選択: サーバー側を正として開き直し、遷移は続行可
+    // 3) 409 + 読み直し選択: サーバー側を正として開き直し、遷移は止めてその場に留まる (第2回レビュー補強)
     ctx.__set('fetchQueue = [__conflictRes(1200)]; confirmResult = false; openCount = 0');
-    assert.equal(await api.saveCurrentProject(false), true);
+    assert.equal(await api.saveCurrentProject(false), false, '読み直し選択時は遷移を止めるため false を返すべき');
     assert.equal(get('openCount'), 1, '読み直しが実行されるべき');
     assert.equal(get('saveConflictPending'), false);
+    assert.equal(get('saveConflictReloaded'), true, '読み直し解決のフラグが立つべき');
+    assert.equal(get('savedProjectKeysSet.has("item_1_aaaa")'), true, '読み直し前にプロジェクトキーが登録され、サーバー取得がスキップされないべき');
 
     // 4) 409 の後に再試行でも競合: サイレント失敗せず、競合状態を維持して false
     ctx.__set('fetchQueue = [__conflictRes(1300), __conflictRes(1400)]; confirmResult = true');
@@ -772,5 +785,295 @@ test('tools 配下の全 C# ファイルが C# 5 禁止構文を使っていな�
         assert.ok(!/\$"/.test(stripped), `${path.basename(fp)}: C# 6 文字列補間 $"..." は禁止`);
         assert.ok(!/\bout\s+var\b/.test(stripped), `${path.basename(fp)}: C# 7 out var は禁止`);
         assert.ok(!/\bnameof\s*\(/.test(stripped), `${path.basename(fp)}: C# 6 nameof() は禁止`);
+    }
+});
+
+test('A (第2回レビュー指摘): 競合読み直し・書き出しガード・Undoリセット・寸法プレースホルダの配線', () => {
+    const html = readFileSync(path.join(repoRoot, 'tools', 'web', 'editor.html'), 'utf8');
+    const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+
+    const conflict = extractFunction(js, 'async function handleSaveConflict');
+    assert.ok(conflict.includes('savedProjectKeysSet.add(selectedProjectKey)'), '読み直し分岐でプロジェクトキーを登録していない');
+    assert.ok(conflict.includes('saveConflictReloaded'), '読み直し時は遷移を止めるフラグがない');
+
+    const exp = extractFunction(js, 'async function exportToItem');
+    assert.ok(exp.includes('if (!(await saveCurrentProject(false)))'), 'exportToItem が保存失敗時に中断していない');
+
+    assert.ok(js.split('nudgeUndoArmed = false').length - 1 >= 4, 'nudgeUndoArmed のリセット箇所が不足');
+    assert.ok(extractFunction(js, 'function pushUndoState').includes('nudgeUndoArmed = false'));
+    assert.ok(extractFunction(js, 'function undoAction').includes('nudgeUndoArmed = false'));
+    assert.ok(extractFunction(js, 'function redoAction').includes('nudgeUndoArmed = false'));
+
+    const dimRect = extractFunction(js, 'function getDimensionTextRect');
+    assert.ok(dimRect.includes("'寸法を入力'"), '寸法線の空文字時にプレースホルダ幅で測っていない');
+
+    const editorCs = readFileSync(path.join(repoRoot, 'tools', 'FurimaServerNative.Editor.cs'), 'utf8');
+    const coreCs = readFileSync(path.join(repoRoot, 'tools', 'FurimaServerNative.Core.cs'), 'utf8');
+    assert.ok(editorCs.includes('editor_settings.json'), 'Editor.cs に設定ファイルがない');
+    assert.ok(editorCs.includes('user_templates.json'), 'Editor.cs にユーザーテンプレートファイルがない');
+    assert.ok(editorCs.includes('HandleSaveUserTemplate') && editorCs.includes('HandleDeleteUserTemplate'), 'Editor.cs にテンプレート保存/削除ハンドラがない');
+    assert.ok(coreCs.includes('"/api/editor/settings"'), 'Core.cs に settings ルートがない');
+    assert.ok(coreCs.includes('"/api/editor/user-templates"'), 'Core.cs に user-templates ルートがない');
+    assert.ok(js.includes('/api/editor/settings'), 'editor.html が settings API を呼んでいない');
+    assert.ok(js.includes('/api/editor/user-templates'), 'editor.html が user-templates API を呼んでいない');
+});
+
+test('P4 §1: 加算方式の純粋関数 (パーセンタイル・ホワイトポイント・影検出・加算補正)', () => {
+    const html = readFileSync(path.join(repoRoot, 'tools', 'web', 'editor.html'), 'utf8');
+    const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+    const fns = [
+        'function clampByte',
+        'function percentileOfSorted',
+        'function computeWhitePointGains',
+        'function dilateMaskByDistance',
+        'function gaussianBlurFloatChannel',
+        'function buildBackgroundCandidateMask',
+        'function buildBlockBackgroundMap',
+        'function detectDarkShadowCore',
+        'function applyAdditiveCorrection',
+        'function pointInPolygon',
+        'function distanceToSegmentSq',
+        'function distanceToPolygonEdge'
+    ].map(m => extractFunction(js, m)).join('\n');
+
+    const ctx = vm.createContext({ Uint8ClampedArray, Float32Array, Uint8Array, Int32Array });
+    vm.runInContext(fns +
+        '\nglobalThis.__pct = percentileOfSorted;' +
+        '\nglobalThis.__gains = computeWhitePointGains;' +
+        '\nglobalThis.__detect = detectDarkShadowCore;' +
+        '\nglobalThis.__additive = applyAdditiveCorrection;', ctx);
+
+    assert.equal(ctx.__pct([0, 10, 20, 30, 40], 50), 20);
+    assert.equal(ctx.__pct([], 50), 0);
+
+    // 外周が暖色 (240,220,190) の画像: 青チャンネルのゲインが最大になる
+    const W = 40, H = 40;
+    const warm = new Uint8ClampedArray(W * H * 4);
+    for (let i = 0; i < W * H; i++) { warm[i * 4] = 240; warm[i * 4 + 1] = 220; warm[i * 4 + 2] = 190; warm[i * 4 + 3] = 255; }
+    const gains = ctx.__gains(warm, W, H, 252);
+    assert.ok(gains[2] > gains[1] && gains[1] > gains[0] && gains[0] > 1, 'ホワイトポイントゲインの順序が不正: ' + gains);
+
+    // 影検出: 端に接する大きな暗部 (撮影者の影) がある白背景 → true
+    const W2 = 60, H2 = 60;
+    const shadowed = new Uint8ClampedArray(W2 * H2 * 4);
+    for (let y = 0; y < H2; y++) for (let x = 0; x < W2; x++) {
+        const i = (y * W2 + x) * 4;
+        const v = x < 10 ? 110 : 240;
+        shadowed[i] = v; shadowed[i + 1] = v; shadowed[i + 2] = v; shadowed[i + 3] = 255;
+    }
+    assert.equal(ctx.__detect(shadowed, W2, H2), true, '端に接する濃い影を検出できない');
+    // 均一な白背景 → false
+    const clean = new Uint8ClampedArray(W2 * H2 * 4);
+    for (let i = 0; i < W2 * H2; i++) { clean[i * 4] = 240; clean[i * 4 + 1] = 240; clean[i * 4 + 2] = 240; clean[i * 4 + 3] = 255; }
+    assert.equal(ctx.__detect(clean, W2, H2), false, '均一な白背景で誤検出している');
+    // 中央の暗い商品 (端に接しない) → false
+    const product = new Uint8ClampedArray(W2 * H2 * 4);
+    for (let y = 0; y < H2; y++) for (let x = 0; x < W2; x++) {
+        const i = (y * W2 + x) * 4;
+        const v = (x >= 20 && x < 40 && y >= 20 && y < 40) ? 90 : 240;
+        product[i] = v; product[i + 1] = v; product[i + 2] = v; product[i + 3] = 255;
+    }
+    assert.equal(ctx.__detect(product, W2, H2), false, '中央の商品を影と誤検出している');
+
+    // 加算補正: 均一グレー 200 の背景は target 252 付近まで持ち上がる
+    const W3 = 30, H3 = 30;
+    const gray = new Uint8ClampedArray(W3 * H3 * 4);
+    for (let i = 0; i < W3 * H3; i++) { gray[i * 4] = 200; gray[i * 4 + 1] = 200; gray[i * 4 + 2] = 200; gray[i * 4 + 3] = 255; }
+    const out = ctx.__additive(gray, null, W3, H3, { additiveTarget: 252, additiveStrength: 100 });
+    const center = (15 * W3 + 15) * 4;
+    assert.ok(out[center] >= 245, '加算補正で背景が持ち上がっていない: ' + out[center]);
+    // target の上限ガード: 999 を渡しても 252 に clamp される (255 を超えない)
+    const out2 = ctx.__additive(gray, null, W3, H3, { additiveTarget: 999, additiveStrength: 100 });
+    assert.ok(out2[center] <= 255 && out2[center] >= 245);
+});
+
+test('P5 §4/§7: layoutLines の自動改行 (禁則・長単語分割・手動改行優先) と書式UIの配線', () => {
+    const html = readFileSync(path.join(repoRoot, 'tools', 'web', 'editor.html'), 'utf8');
+    const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+    const prohibitedDecl = js.slice(js.indexOf('const LINE_START_PROHIBITED'), js.indexOf(';', js.indexOf('const LINE_START_PROHIBITED')) + 1);
+    const fns = [
+        'function fontFamilyCss',
+        'function segmentTextForWrap',
+        'function measureLineWidth',
+        'function splitLongToken',
+        'function layoutLines'
+    ].map(m => extractFunction(js, m)).join('\n');
+
+    const measureCtx = {
+        font: '',
+        measureText(t) {
+            const m = /([\d.]+)px/.exec(this.font);
+            const fs = m ? Number(m[1]) : 10;
+            return { width: String(t).length * fs * 0.6 };
+        }
+    };
+    const ctx = vm.createContext({ Intl, textMeasureCtx: measureCtx });
+    vm.runInContext(prohibitedDecl + '\n' + fns + '\nglobalThis.__layout = layoutLines;', ctx);
+    const layout = ctx.__layout;
+
+    // 幅指定なし (0) は手動改行のみ
+    assert.deepEqual(Array.from(layout('ab\ncd', 0, 10, 'serif', false)), ['ab', 'cd']);
+    // 長文は幅内に折り返される (fontSize 10 → 1字 6px、幅 60px = 10字)
+    const lines = Array.from(layout('あ'.repeat(30), 60, 10, 'serif', false));
+    assert.ok(lines.length >= 3, '折り返し行数が不足: ' + lines.length);
+    for (const ln of lines) assert.ok(ln.length <= 10, '幅を超えた行がある: ' + ln);
+    // 手動改行は幅内でも優先される
+    const manual = Array.from(layout('ああ\nああ', 600, 10, 'serif', false));
+    assert.deepEqual(manual, ['ああ', 'ああ']);
+    // 行頭禁則: '、' が行頭に来ない (幅 30px = 5字)
+    const kin = Array.from(layout('あああああ、あああああ', 30, 10, 'serif', false));
+    for (const ln of kin) assert.ok(!ln.startsWith('、'), '行頭禁則が効いていない: ' + JSON.stringify(kin));
+    assert.ok(kin[0].endsWith('、'), '禁則文字が前の行に結合していない: ' + JSON.stringify(kin));
+    // 書体4種がフォールバック列を持つ
+    assert.ok(js.includes("case 'round':") && js.includes("case 'hand':"), '書体 round/hand がない');
+
+    // 書式UIの配線
+    for (const frag of ['id="ann-bold"', 'id="ann-color-free"', 'id="ann-halo-color"', 'id="ann-align"', 'id="ann-width-preset"', 'id="ann-band"', 'applyStyleToAllLabels()', 'saveFavoriteStyle()', 'applyFavoriteStyle()']) {
+        assert.ok(html.includes(frag), 'P5 書式UIに不足: ' + frag);
+    }
+});
+
+test('P6 §8: 手順モード・最終確認・履歴パネル・ラベル一式コピーの配線', () => {
+    const html = readFileSync(path.join(repoRoot, 'tools', 'web', 'editor.html'), 'utf8');
+    const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+    for (const frag of ['id="guide-steps"', 'guide-step-btn', 'data-step="1"', 'data-step="4"', 'id="guide-mode-toggle"', 'id="guide-advanced-cb"', 'id="final-confirm-overlay"', 'id="final-confirm-img"', 'id="final-confirm-trash"', 'id="history-panel"', 'id="history-list"', 'id="compare-before-btn"', 'id="shadow-suggest-chip"', 'id="wb-correction-select"']) {
+        assert.ok(html.includes(frag), 'P6/P4 UIに不足: ' + frag);
+    }
+    for (const frag of ['function goGuideStep', 'function applyGuideMode', 'function toggleGuideMode', 'function openFinalConfirm', 'function confirmAndExport', 'function copyLabelSet', 'function pasteLabelSet', 'editor.copiedLabels', 'function jumpToHistory', 'function applyQuickAdjustStep', "editorSettings.guideMode", 'function maybeSuggestAdditive', "correction: 'division'"]) {
+        assert.ok(js.includes(frag), 'P6/P4 ロジックに不足: ' + frag);
+    }
+});
+
+test('P7 §12: showcase 純粋関数 (cover/ジオメトリ/スナップ/自動割り当て/テンプレート抽出/アイコン)', () => {
+    const html = readFileSync(path.join(repoRoot, 'tools', 'web', 'editor.html'), 'utf8');
+    const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+
+    const iconsStart = js.indexOf('const SHOWCASE_ICONS =');
+    const iconsEnd = js.indexOf('];', iconsStart) + 2;
+    const iconsCode = js.slice(iconsStart, iconsEnd);
+    const aspectDecl = js.slice(js.indexOf('let currentArtAspect'), js.indexOf(';', js.indexOf('let currentArtAspect')) + 1);
+
+    const fns = [
+        'function getShowcaseIcon',
+        'function computeCoverFit',
+        'function showcaseUid',
+        'function createDefaultShowcase',
+        'function makeShowcaseSlot',
+        'function makeShowcaseText',
+        'function makeShowcaseBadge',
+        'function createShowcaseStarter',
+        'function getElementRect',
+        'function applyElementRect',
+        'function computeSnapRect',
+        'function autoAssignShowcasePhotos',
+        'function buildUserTemplateFromProject',
+        'function hexToRgbTriplet'
+    ].map(m => extractFunction(js, m)).join('\n');
+
+    const ctx = vm.createContext({ Map });
+    vm.runInContext(
+        iconsCode + '\n' + aspectDecl + '\nlet stampImageCache = new Map();\nlet showcaseUidCounter = 0;\n' + fns +
+        '\nglobalThis.__icons = SHOWCASE_ICONS;' +
+        '\nglobalThis.__cover = computeCoverFit;' +
+        '\nglobalThis.__starter = createShowcaseStarter;' +
+        '\nglobalThis.__getRect = getElementRect;' +
+        '\nglobalThis.__applyRect = applyElementRect;' +
+        '\nglobalThis.__snap = computeSnapRect;' +
+        '\nglobalThis.__assign = autoAssignShowcasePhotos;' +
+        '\nglobalThis.__buildTpl = buildUserTemplateFromProject;', ctx);
+
+    // アイコンレジストリ: id 一意・全アイコンにラベルとパスがある
+    const icons = ctx.__icons;
+    assert.ok(icons.length >= 10, 'アイコン数が不足: ' + icons.length);
+    assert.equal(new Set(icons.map(i => i.id)).size, icons.length, 'アイコン id が重複');
+    for (const ic of icons) {
+        assert.ok(ic.label && Array.isArray(ic.paths) && ic.paths.length > 0, 'アイコン定義が不完全: ' + ic.id);
+        for (const d of ic.paths) assert.ok(typeof d === 'string' && d.length > 3);
+    }
+
+    // cover フィット: 枠を必ず埋め、切り出しが元画像をはみ出さない
+    const fit = ctx.__cover(400, 300, 200, 200, 0, 0, 1);
+    assert.ok(fit.dw >= 200 && fit.dh >= 200, 'cover で枠を埋めていない');
+    assert.ok(fit.sx >= -0.001 && fit.sy >= -0.001 && fit.sx + fit.sw <= 400.001 && fit.sy + fit.sh <= 300.001, '切り出しが元画像をはみ出す');
+
+    // スターター型: ヒーロー型は円形スロット+バッジ+文字、多カット型は5枠
+    const hero = ctx.__starter('hero');
+    assert.equal(hero.slots.length, 1);
+    assert.equal(hero.slots[0].shape, 'circle');
+    assert.ok(hero.badges.length >= 1 && hero.texts.length >= 2);
+    assert.equal(hero.background.washSide, 'left');
+    const multi = ctx.__starter('multi');
+    assert.equal(multi.slots.length, 5);
+    assert.equal(multi.background.type, 'solid');
+
+    // 統一ジオメトリ契約: slot / text / badge の往復一致
+    const slot = { x: 0.1, y: 0.2, w: 0.3, h: 0.4 };
+    const sr = ctx.__getRect('slot', slot);
+    assert.deepEqual({ x: sr.x, y: sr.y, w: sr.w, h: sr.h }, { x: 0.1, y: 0.2, w: 0.3, h: 0.4 });
+    const slot2 = {};
+    ctx.__applyRect('slot', slot2, sr);
+    assert.deepEqual(slot2, { x: 0.1, y: 0.2, w: 0.3, h: 0.4 });
+    const text = { x: 0.5, y: 0.5, w: 0.4, h: 0.1 };
+    const tr = ctx.__getRect('text', text);
+    const text2 = {};
+    ctx.__applyRect('text', text2, tr);
+    assert.ok(Math.abs(text2.x - 0.5) < 1e-9 && Math.abs(text2.y - 0.5) < 1e-9 && Math.abs(text2.w - 0.4) < 1e-9);
+    const badge = { x: 0.3, y: 0.3, size: 0.16, shape: 'circle' };
+    const br = ctx.__getRect('badge', badge);
+    const badge2 = { shape: 'circle' };
+    ctx.__applyRect('badge', badge2, br);
+    assert.ok(Math.abs(badge2.size - 0.16) < 1e-9 && Math.abs(badge2.x - 0.3) < 1e-9);
+
+    // スナップ: 左端 0.49 は中央ガイド 0.5 へ吸着する
+    const snapped = ctx.__snap({ x: 0.49, y: 0.1, w: 0.2, h: 0.2 }, [], 0.012);
+    assert.equal(snapped.rect.x, 0.5);
+    assert.ok(snapped.vGuides.includes(0.5));
+    // 遠い場合は吸着しない
+    const free = ctx.__snap({ x: 0.3, y: 0.1, w: 0.2, h: 0.2 }, [], 0.012);
+    assert.equal(free.rect.x, 0.3);
+
+    // §12.11 自動割り当て: 手動枠は上書きされず、自動枠だけ再割り当てされる
+    const sc = {
+        slots: [
+            { photoMd5: 'A', assetId: '', assignedBy: 'manual' },
+            { photoMd5: '', assetId: '', assignedBy: '' },
+            { photoMd5: 'B', assetId: '', assignedBy: 'auto' }
+        ]
+    };
+    const assigned = ctx.__assign(sc, ['A', 'B', 'C']);
+    assert.equal(sc.slots[0].photoMd5, 'A', '手動枠が上書きされた');
+    assert.equal(sc.slots[1].photoMd5, 'B');
+    assert.equal(sc.slots[2].photoMd5, 'C', '自動枠が再割り当てされていない');
+    assert.equal(assigned, 2);
+
+    // §12.9-5 テンプレート抽出: photoMd5 のみ空、文言は既定値として保持
+    const proj = {
+        artboardPreset: 'square',
+        templateData: {
+            showcase: {
+                background: { type: 'solid', color: '#fff' },
+                slots: [{ photoMd5: 'xyz', assetId: 'logo1', assignedBy: 'auto' }],
+                texts: [{ text: '固定文言' }],
+                badges: [], decors: []
+            }
+        }
+    };
+    const tpl = ctx.__buildTpl(proj, 'テスト型', false);
+    assert.equal(tpl.showcase.slots[0].photoMd5, '');
+    assert.equal(tpl.showcase.slots[0].assetId, 'logo1', '共通 assetId が保持されていない');
+    assert.equal(tpl.showcase.texts[0].text, '固定文言', '文言が既定値として保持されていない');
+    assert.equal(tpl.artboardPreset, 'square');
+    const tplCleared = ctx.__buildTpl(proj, 'テスト型', true);
+    assert.equal(tplCleared.showcase.texts[0].text, '', '文言を空にする指定が効いていない');
+});
+
+test('P7 §12: showcase の描画・操作・ウィザード配線', () => {
+    const html = readFileSync(path.join(repoRoot, 'tools', 'web', 'editor.html'), 'utf8');
+    const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+    for (const frag of ['<option value="showcase"', 'id="tpl-showcase-box"', 'id="sc-inspector"', 'id="sc-bulk-form"', 'id="user-tpl-name"', 'id="user-tpl-clear-texts"', 'id="user-tpl-list"', '自動で写真を割り当てる']) {
+        assert.ok(html.includes(frag), 'P7 UIに不足: ' + frag);
+    }
+    for (const frag of ["tpl === 'showcase'", 'function drawShowcase', 'function drawShowcaseSlot', 'function drawShowcaseBadge', 'function drawShowcaseText', 'function renderShowcaseInspector', 'function renderShowcaseBulkForm', 'function applyUserTemplate', 'function saveUserTemplate', 'function deleteUserTemplate', 'function autoAssignShowcasePhotosUi', 'drag_showcase', 'drag_slot_pan', 'drag_showcase_resize', 'showcase-inline-editor', 'function openShowcaseInlineEditor', '1. テンプレート', '2. 写真をはめる']) {
+        assert.ok(js.includes(frag), 'P7 ロジックに不足: ' + frag);
     }
 });

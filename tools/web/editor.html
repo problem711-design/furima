@@ -574,6 +574,7 @@
   @media (max-width: 1120px) {
     .workspace { grid-template-columns: 250px minmax(0, 1fr) 310px; }
   }
+.guide-step-btn.active { background:#b98a2f; color:#fff; border-color:#b98a2f; }
 </style>
 </head>
 <body>
@@ -608,6 +609,22 @@
       <button type="button" class="btn btn-primary btn-sm" onclick="exportToItem()" id="topbar-export-btn" disabled>完成画像を商品に登録</button>
     </div>
   </header>
+
+  <!-- P6 (§8): 手順モードのステップ表示 (スポットライト式・移動は完全自由) -->
+  <div id="guide-steps" style="display:flex;align-items:center;gap:6px;padding:6px 12px;background:#fff7e8;border-bottom:1px solid #e7dcc3;flex-wrap:wrap;">
+    <button type="button" class="btn btn-xs guide-step-btn" data-step="1" onclick="goGuideStep(1)">1. 写真を選ぶ</button>
+    <span style="color:#a08c5a;">→</span>
+    <button type="button" class="btn btn-xs guide-step-btn" data-step="2" onclick="goGuideStep(2)">2. 背景を白く</button>
+    <span style="color:#a08c5a;">→</span>
+    <button type="button" class="btn btn-xs guide-step-btn" data-step="3" onclick="goGuideStep(3)">3. 石名ラベル</button>
+    <span style="color:#a08c5a;">→</span>
+    <button type="button" class="btn btn-xs guide-step-btn" data-step="4" onclick="goGuideStep(4)">4. 仕上げ・登録</button>
+    <span style="flex:1;"></span>
+    <label style="font-size:11px;display:flex;align-items:center;gap:4px;">
+      <input type="checkbox" id="guide-advanced-cb" onchange="toggleGuideAdvanced(this.checked)"> 上級者向け：すべての設定
+    </label>
+    <button type="button" class="btn btn-xs" id="guide-mode-toggle" onclick="toggleGuideMode()">全表示に切り替え</button>
+  </div>
 
   <!-- Main 3-Column Studio -->
   <div class="workspace">
@@ -657,6 +674,8 @@
         </div>
 
         <div style="display:flex;align-items:center;gap:6px;">
+          <button type="button" class="btn btn-xs" id="compare-before-btn" title="押している間だけ、加工前の元の写真を表示します">元の写真と比べる</button>
+          <button type="button" class="btn btn-xs" id="history-toggle-btn" onclick="toggleHistoryPanel()" title="操作の履歴を見て、任意の時点へ戻ります">履歴</button>
           <span id="base-indicator" class="badge" title="今キャンバスの土台になっている画像">表示中: -</span>
           <button type="button" class="btn btn-xs" id="restore-source-btn" onclick="restoreSourceBase()" disabled title="Muse加工結果をやめて、元の写真を土台に戻します（やり直しで結果へ進めます）">元の写真に戻す</button>
         </div>
@@ -681,6 +700,18 @@
           <div style="font-size:12px;">写真を選ぶとここにキャンバスが開き、白背景均一化・石名引き出し線・テンプレート配置を行えます。</div>
         </div>
         <div class="stage-hint" id="stage-hint">ドラッグで移動 / ホイールで拡大縮小（スペース+ドラッグで画面移動）</div>
+        <div id="history-panel" class="hidden" style="position:absolute;top:8px;right:8px;z-index:7;width:230px;max-height:70%;overflow:auto;background:#ffffff;border:1px solid #cbd5e1;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,0.18);padding:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <strong style="font-size:12px;">操作の履歴</strong>
+            <button type="button" class="btn btn-xs" onclick="toggleHistoryPanel()">閉じる</button>
+          </div>
+          <div id="history-list" style="display:flex;flex-direction:column;gap:3px;"></div>
+        </div>
+        <div id="shadow-suggest-chip" class="hidden" style="position:absolute;left:50%;transform:translateX(-50%);bottom:36px;z-index:6;background:#fef9c3;border:1px solid #eab308;color:#713f12;border-radius:8px;padding:6px 8px;font-size:11px;display:flex;gap:6px;align-items:center;box-shadow:0 2px 8px rgba(0,0,0,0.15);">
+          <span>濃い影があります</span>
+          <button type="button" class="btn btn-primary btn-xs" onclick="applyAdditiveSuggestion()">加算方式（暗い影を消す）を試す</button>
+          <button type="button" class="btn btn-xs" onclick="dismissShadowSuggestion()">閉じる</button>
+        </div>
       </div>
     </main>
 
@@ -714,8 +745,31 @@
           <div id="whitebg-controls">
             <div class="section-box">
               <div class="section-title">
-                <span>1. ムラ・撮影者影の除去（除算補正）</span>
+                <span>1. ムラ・撮影者の影を消す</span>
               </div>
+              <div class="field-row">
+                <label>補正のしかた</label>
+                <select id="wb-correction-select" class="select-ctrl" onchange="updateBgCorrection(this.value)">
+                  <option value="division">背景を白く飛ばす（標準）</option>
+                  <option value="additive">暗い影を消す（加算）</option>
+                </select>
+              </div>
+              <div id="wb-additive-params" class="hidden">
+                <p style="margin:0 0 6px 0;font-size:11px;color:#475569;line-height:1.45;">
+                  写真自身の明るさの分布から照明ムラを推定し、暗い影の芯を持ち上げます。基準空背景は使いません。
+                </p>
+                <div class="field-row">
+                  <label>補正の強さ</label>
+                  <input type="range" id="wb-add-strength" min="0" max="100" value="100" oninput="updateBgSlider('additiveStrength', this.value, 'wb-add-strength-val')">
+                  <span class="val-pill" id="wb-add-strength-val">100%</span>
+                </div>
+                <div class="field-row">
+                  <label>目標の白さ</label>
+                  <input type="range" id="wb-add-target" min="235" max="252" value="252" oninput="updateBgSlider('additiveTarget', this.value, 'wb-add-target-val', '')">
+                  <span class="val-pill" id="wb-add-target-val">252</span>
+                </div>
+              </div>
+              <div id="wb-division-params">
               <div class="field-row">
                 <label>基準方式</label>
                 <select id="wb-source-select" class="select-ctrl" onchange="updateBgConfig('estimator', this.value)">
@@ -731,29 +785,30 @@
                 <button type="button" class="btn btn-sm" style="flex:1;" onclick="registerCurrentPhotoAsBgRef()" title="今表示している空の台紙写真を基準背景として保存">今の画像を基準空背景に登録</button>
               </div>
               <div class="field-row">
-                <label>除算強さ</label>
+                <label>白さの強さ</label>
                 <input type="range" id="wb-strength" min="0" max="100" value="88" oninput="updateBgSlider('divideStrength', this.value, 'wb-strength-val')">
                 <span class="val-pill" id="wb-strength-val">88%</span>
               </div>
               <div class="field-row">
-                <label>色カブリ補正</label>
+                <label>色かぶりを直す</label>
                 <input type="range" id="wb-balance" min="0" max="100" value="70" oninput="updateBgSlider('wbStrength', this.value, 'wb-balance-val')">
                 <span class="val-pill" id="wb-balance-val">70%</span>
               </div>
               <div class="field-row">
-                <label>白飛ばし閾値</label>
+                <label>白くする範囲</label>
                 <input type="range" id="wb-clip" min="185" max="254" value="230" oninput="updateBgSlider('whiteClip', this.value, 'wb-clip-val', '')">
                 <span class="val-pill" id="wb-clip-val">230</span>
               </div>
               <div class="field-row">
-                <label>接地影を残す</label>
+                <label>影の残し具合</label>
                 <input type="range" id="wb-shadow-keep" min="0" max="100" value="72" oninput="updateBgSlider('shadowKeep', this.value, 'wb-shadow-keep-val')">
                 <span class="val-pill" id="wb-shadow-keep-val">72%</span>
               </div>
               <div class="field-row">
-                <label>被写体コントラスト</label>
+                <label>色の濃さ</label>
                 <input type="range" id="wb-contrast" min="80" max="140" value="104" oninput="updateBgSlider('contrast', this.value, 'wb-contrast-val')">
                 <span class="val-pill" id="wb-contrast-val">104%</span>
+              </div>
               </div>
             </div>
 
@@ -806,9 +861,9 @@
             </div>
 
             <div class="section-box">
-              <div class="section-title"><span>2. 擬似接地影 (影をクリーンに生成)</span></div>
+              <div class="section-title"><span>2. 自然な影を作る</span></div>
               <div class="field-row">
-                <label>擬似影をつける</label>
+                <label>自然な影をつける</label>
                 <input type="checkbox" id="cut-shadow-enabled" checked onchange="updateCutoutFlag('shadowEnabled', this.checked)">
               </div>
               <div class="field-row">
@@ -828,6 +883,19 @@
                   <input type="number" id="cut-shadow-oy" class="input-ctrl" value="12" min="-60" max="60" onchange="updateCutoutNumber('shadowOffsetY', this.value)">
                 </div>
               </div>
+            </div>
+          </div>
+
+          <!-- Quick Adjust (P6) -->
+          <div class="section-box">
+            <div class="section-title"><span>かんたん補正（明るさ・色味）</span></div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
+              <button type="button" class="btn btn-sm" onclick="applyQuickAdjustStep('bright', 1)">明るく</button>
+              <button type="button" class="btn btn-sm" onclick="applyQuickAdjustStep('bright', -1)">暗く</button>
+              <span class="val-pill" id="qa-bright-val">±0</span>
+              <button type="button" class="btn btn-sm" onclick="applyQuickAdjustStep('vivid', 1)">色を鮮やかに</button>
+              <button type="button" class="btn btn-sm" onclick="applyQuickAdjustStep('vivid', -1)">色をおとなしく</button>
+              <span class="val-pill" id="qa-vivid-val">±0</span>
             </div>
           </div>
 
@@ -897,7 +965,9 @@
                 <label style="font-size:10px;font-weight:700;">書体</label>
                 <select id="ann-font" class="select-ctrl" onchange="updateSelectedAnnotation('fontFamily', this.value)">
                   <option value="serif">明朝体 (上品)</option>
-                  <option value="sans">ゴシック体</option>
+                  <option value="sans">ゴシック体 (はっきり)</option>
+                  <option value="round">丸ゴシック (やさしい)</option>
+                  <option value="hand">手書き風 (あたたかい)</option>
                 </select>
               </div>
               <div>
@@ -921,6 +991,10 @@
                   <option value="#1e293b">ダークスレート (#1e293b)</option>
                   <option value="#8c6d32">上品ゴールド (#8c6d32)</option>
                   <option value="#111827">黒 (#111827)</option>
+                  <option value="#c0392b">赤 (#c0392b)</option>
+                  <option value="#1f6fb2">青 (#1f6fb2)</option>
+                  <option value="#2e7d4f">緑 (#2e7d4f)</option>
+                  <option value="#7d3c98">紫 (#7d3c98)</option>
                 </select>
               </div>
             </div>
@@ -928,12 +1002,77 @@
               <label>白フチ幅</label>
               <input type="range" id="ann-halo" min="0" max="16" value="7" oninput="updateSelectedAnnotation('haloWidth', Number(this.value))">
             </div>
+            <div class="field-row" id="ann-bold-row" style="margin-top:6px;">
+              <label>太字</label>
+              <input type="checkbox" id="ann-bold" onchange="updateSelectedAnnotation('bold', this.checked)">
+            </div>
+            <div class="field-row" style="margin-top:6px;">
+              <label>文字の色（自由）</label>
+              <input type="color" id="ann-color-free" value="#3d352e" onchange="updateSelectedAnnotation('color', this.value)">
+            </div>
+            <div class="field-row" style="margin-top:2px;">
+              <label>最近使った色</label>
+              <span id="ann-recent-colors" style="display:inline-flex;gap:4px;"></span>
+            </div>
+            <div class="field-row" style="margin-top:6px;">
+              <label>縁取りの色</label>
+              <input type="color" id="ann-halo-color" value="#ffffff" onchange="updateSelectedAnnotation('haloColor', this.value)">
+            </div>
+            <div class="field-row" id="ann-align-row" style="margin-top:6px;">
+              <label>文字の揃え</label>
+              <select id="ann-align" class="select-ctrl" style="width:auto;" onchange="updateSelectedAnnotation('align', this.value)">
+                <option value="auto">自動（線の向きで決まる）</option>
+                <option value="left">左揃え</option>
+                <option value="center">中央揃え</option>
+                <option value="right">右揃え</option>
+              </select>
+            </div>
+            <div class="field-row" id="ann-width-row" style="margin-top:6px;">
+              <label>折り返しの幅</label>
+              <select id="ann-width-preset" class="select-ctrl" style="width:auto;" onchange="onAnnWidthPresetChange(this.value)">
+                <option value="0">折り返さない</option>
+                <option value="0.22">せまい</option>
+                <option value="0.34">ふつう</option>
+                <option value="0.5">ひろい</option>
+              </select>
+            </div>
+            <div class="field-row" id="ann-width-range-row">
+              <label>幅の微調整</label>
+              <input type="range" id="ann-width-range" min="0" max="80" value="0" oninput="updateSelectedAnnotation('maxWidthRatio', Number(this.value) / 100)">
+            </div>
+            <div class="field-row" id="ann-band-row" style="margin-top:6px;">
+              <label>文字の後ろに帯</label>
+              <input type="checkbox" id="ann-band" onchange="updateSelectedAnnotation('bgBand', this.checked)">
+            </div>
+            <div class="field-row" id="ann-band-color-row">
+              <label>帯の色</label>
+              <input type="color" id="ann-band-color" value="#ffffff" onchange="updateSelectedAnnotation('bandColor', this.value)">
+            </div>
+            <div class="field-row" id="ann-band-opacity-row">
+              <label>帯の濃さ</label>
+              <input type="range" id="ann-band-opacity" min="10" max="90" value="55" oninput="updateSelectedAnnotation('bandOpacity', Number(this.value) / 100)">
+            </div>
+            <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;">
+              <button class="btn btn-xs" onclick="applyStyleToAllLabels()">この書式を他のラベルにも</button>
+              <button class="btn btn-xs" onclick="saveFavoriteStyle()">お気に入り書式として保存</button>
+              <button class="btn btn-xs" onclick="applyFavoriteStyle()">お気に入り書式を適用</button>
+            </div>
             <div class="field-row" id="ann-dashed-row" style="margin-top:6px;display:none;">
               <label>寸法線を破線にする</label>
               <input type="checkbox" id="ann-dashed" onchange="updateSelectedAnnotation('dashed', this.checked)">
             </div>
             <div style="font-size:10px;color:#475569;margin-top:6px;">
               ラベルと点はドラッグで動かせます。選択中は方向キーでも微調整できます（Alt+方向キーで石の点、Shift で大きく）。
+            </div>
+          </div>
+        </div>
+
+          <div class="section-box">
+            <div class="section-title"><span>ラベル一式コピー</span></div>
+            <div style="font-size:11px;color:#475569;margin-bottom:6px;">今の写真のラベル・寸法線をまとめてコピーして、別の写真にそのまま貼れます（石名ラベルの流用に）。</div>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="btn btn-xs" onclick="copyLabelSet()">ラベル一式をコピー</button>
+              <button type="button" class="btn btn-xs" onclick="pasteLabelSet()">コピーしたラベルを貼り付け</button>
             </div>
           </div>
         </div>
@@ -946,6 +1085,7 @@
               <option value="bracelet">1枚全面（ブレスレット図解＋上下見出し）</option>
               <option value="charm_grid">2×3 チャーム一覧表</option>
               <option value="info_sheet">付属品・ご案内シート（左写真＋右箇条書き）</option>
+              <option value="showcase">商品紹介シート（自由レイアウト）</option>
             </select>
           </div>
 
@@ -989,6 +1129,88 @@
             <textarea id="tpl-info-footer" class="textarea-ctrl" style="min-height:70px;" oninput="updateTemplateField('infoFooter', this.value)">ALOHAの精神がそのまま届くよう、
 ショップカードにローズクォーツのチップ、
 ハワイの香りとともに梱包、お手元にお届けします。</textarea>
+          </div>
+
+
+          <div id="tpl-showcase-box" class="section-box hidden">
+            <div class="section-title"><span>商品紹介シート</span></div>
+            <div style="font-size:11px;color:#475569;margin-bottom:6px;">型を選んでから、写真をはめて文字を入れます。部品はキャンバス上でドラッグ移動、右下の角で大きさ変更できます。写真枠の中をドラッグすると写真の位置が動きます（Alt+ドラッグで枠ごと移動）。</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+              <button type="button" class="btn btn-xs" onclick="applyShowcaseStarter('hero')">ヒーロー型</button>
+              <button type="button" class="btn btn-xs" onclick="applyShowcaseStarter('multi')">多カット比較型</button>
+              <button type="button" class="btn btn-xs" onclick="applyShowcaseStarter('blank')">空から作る</button>
+            </div>
+            <div class="section-title"><span>背景</span></div>
+            <div class="grid-2" style="margin-bottom:6px;">
+              <div>
+                <label style="font-size:10px;font-weight:700;">背景の種類</label>
+                <select id="sc-bg-type" class="select-ctrl" onchange="updateShowcaseBackground('type', this.value)">
+                  <option value="active_photo">編集中の写真を全面に</option>
+                  <option value="solid">単色</option>
+                  <option value="gradient">グラデーション</option>
+                </select>
+              </div>
+              <div>
+                <label style="font-size:10px;font-weight:700;">色 / 上の色</label>
+                <input type="color" id="sc-bg-color" value="#ffffff" onchange="updateShowcaseBackground('color', this.value)">
+              </div>
+            </div>
+            <div class="grid-2" style="margin-bottom:6px;">
+              <div>
+                <label style="font-size:10px;font-weight:700;">下の色（グラデーション）</label>
+                <input type="color" id="sc-bg-color2" value="#f3e9d2" onchange="updateShowcaseBackground('color2', this.value)">
+              </div>
+              <div>
+                <label style="font-size:10px;font-weight:700;">白ぼかし（文字を読みやすく）</label>
+                <select id="sc-wash-side" class="select-ctrl" onchange="updateShowcaseBackground('washSide', this.value)">
+                  <option value="none">なし</option>
+                  <option value="left">左側</option>
+                  <option value="right">右側</option>
+                  <option value="top">上側</option>
+                  <option value="bottom">下側</option>
+                </select>
+              </div>
+            </div>
+            <div class="field-row">
+              <label>ぼかしの色</label>
+              <input type="color" id="sc-wash-color" value="#ffffff" onchange="updateShowcaseBackground('washColor', this.value)">
+            </div>
+            <div class="field-row">
+              <label>ぼかしの濃さ</label>
+              <input type="range" id="sc-wash-opacity" min="0" max="90" value="55" oninput="updateShowcaseBackground('washOpacity', Number(this.value) / 100)">
+            </div>
+            <div class="section-title" style="margin-top:10px;"><span>部品を追加</span></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+              <button type="button" class="btn btn-xs" onclick="addShowcaseSlot()">写真枠を追加</button>
+              <button type="button" class="btn btn-xs" onclick="addShowcaseText()">文字を追加</button>
+              <button type="button" class="btn btn-xs" onclick="addShowcaseBadge()">バッジを追加</button>
+              <button type="button" class="btn btn-xs" onclick="addShowcaseDecor()">飾りを追加</button>
+            </div>
+            <button type="button" class="btn btn-xs" onclick="autoAssignShowcasePhotosUi()">自動で写真を割り当てる</button>
+            <div style="font-size:10px;color:#475569;margin:4px 0 8px;">空いている枠へ写真順に割り当てます。手で設定した枠は上書きしません。やり直しは Undo で戻せます。</div>
+            <div class="section-title"><span>選択中の部品</span></div>
+            <div id="sc-inspector"></div>
+            <div class="section-title" style="margin-top:10px;"><span>整列</span></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+              <button type="button" class="btn btn-xs" onclick="alignShowcaseEl('left')">左揃え</button>
+              <button type="button" class="btn btn-xs" onclick="alignShowcaseEl('center')">横中央</button>
+              <button type="button" class="btn btn-xs" onclick="alignShowcaseEl('right')">右揃え</button>
+              <button type="button" class="btn btn-xs" onclick="alignShowcaseEl('top')">上揃え</button>
+              <button type="button" class="btn btn-xs" onclick="alignShowcaseEl('middle')">縦中央</button>
+              <button type="button" class="btn btn-xs" onclick="alignShowcaseEl('bottom')">下揃え</button>
+              <button type="button" class="btn btn-xs" onclick="distributeShowcaseSlots('v')">枠を縦に等間隔</button>
+              <button type="button" class="btn btn-xs" onclick="distributeShowcaseSlots('h')">枠を横に等間隔</button>
+            </div>
+            <div class="section-title" style="margin-top:10px;"><span>まとめて穴埋め</span></div>
+            <div id="sc-bulk-form"></div>
+            <div class="section-title" style="margin-top:10px;"><span>自分のテンプレート</span></div>
+            <label style="font-size:11px;font-weight:700;">テンプレート名</label>
+            <input type="text" id="user-tpl-name" class="input-ctrl" style="margin-bottom:6px;" placeholder="例: サンキャッチャー紹介">
+            <label style="font-size:11px;display:flex;gap:6px;align-items:center;margin-bottom:6px;">
+              <input type="checkbox" id="user-tpl-clear-texts"> 文言を空にして保存する（通常は文言も既定値として残ります）
+            </label>
+            <button type="button" class="btn btn-xs" onclick="saveUserTemplate()">今のレイアウトをテンプレート保存（同名は上書き）</button>
+            <div id="user-tpl-list" style="margin-top:8px;"></div>
           </div>
 
           <!-- Common Logo / Stamp Library -->
@@ -1068,6 +1290,23 @@
 </div>
 
 <div id="toast" class="toast"></div>
+
+<!-- P6 (§8): 書き出し前の最終確認 (暗背景で大きく表示) -->
+<div id="final-confirm-overlay" style="display:none;position:fixed;inset:0;background:rgba(10,12,18,0.88);z-index:200;display:flex;align-items:center;justify-content:center;">
+  <div style="background:#1f2430;color:#f1f5f9;border-radius:12px;padding:18px;max-width:780px;width:92%;max-height:92vh;overflow:auto;">
+    <div style="font-size:15px;font-weight:700;margin-bottom:10px;">この内容で商品に登録しますか</div>
+    <div style="background:#11151d;padding:12px;border-radius:8px;text-align:center;">
+      <img id="final-confirm-img" style="max-width:100%;max-height:55vh;" alt="完成画像プレビュー">
+    </div>
+    <label style="font-size:12px;display:flex;gap:6px;align-items:center;margin-top:12px;">
+      <input type="checkbox" id="final-confirm-trash"> 登録後に元写真をゴミ箱へ移動する
+    </label>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;">
+      <button type="button" class="btn" onclick="closeFinalConfirm()">戻って直す</button>
+      <button type="button" class="btn btn-primary" onclick="confirmAndExport()">この内容で登録する</button>
+    </div>
+  </div>
+</div>
 
 <script>
 const AUTH_TOKEN = '__AUTH_TOKEN__';
@@ -1277,6 +1516,393 @@ function buildAutoBackgroundField(srcData, w, h) {
       out[oi + 1] = clampByte(gridG[i00] * w00 + gridG[i10] * w10 + gridG[i01] * w01 + gridG[i11] * w11);
       out[oi + 2] = clampByte(gridB[i00] * w00 + gridB[i10] * w10 + gridB[i01] * w01 + gridB[i11] * w11);
       out[oi + 3] = 255;
+    }
+  }
+  return out;
+}
+
+
+// ===== P4 (§1): 加算方式 (実証済み uniformize.py の JS 移植) =====
+// 除算が拾えない「濃い影の芯」を、写真自身のブロック統計から作った照明マップで
+// 加算補正する第2エンジン。手順は uniformize.py と同じ:
+//   (1) ホワイトポイント正規化 → (2) 背景候補マスク (明るく低彩度 + 暗い境界グラデーションの
+//       連結成分再分類、商品マスクは膨張して除外) → (3) ブロック統計マップ
+//       (背景画素の70パーセンタイル、欠損ブロックは最近傍補完、平滑化+バイリニア拡大)
+//   → (4) out = a + (目標白 - map) * w (w は商品マスク反転のぼかし)
+// 接影の深さは加算のため保存される。ブロックサイズは画像サイズ比で正規化する
+// (Hydrogen 条件: プレビュー900pxと書き出し最大2560pxで相対サイズを揃える)。
+
+function percentileOfSorted(sorted, pct) {
+  if (!sorted.length) return 0;
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.floor((pct / 100) * sorted.length)));
+  return sorted[idx];
+}
+
+function computeWhitePointGains(srcData, w, h, target) {
+  const band = Math.max(4, Math.floor(Math.min(w, h) * 0.04));
+  const borderLums = [];
+  const borderPx = [];
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (!(x < band || x >= w - band || y < band || y >= h - band)) continue;
+      const i = (y * w + x) * 4;
+      const r = srcData[i], g = srcData[i + 1], b = srcData[i + 2];
+      borderPx.push(r, g, b);
+      borderLums.push((r + g + b) / 3);
+    }
+  }
+  if (!borderLums.length) return [1, 1, 1];
+  const sortedLums = borderLums.slice().sort((a, b) => a - b);
+  const thresh = percentileOfSorted(sortedLums, 60);
+  const selR = [], selG = [], selB = [];
+  for (let k = 0; k < borderLums.length; k++) {
+    if (borderLums[k] >= thresh) {
+      selR.push(borderPx[k * 3]);
+      selG.push(borderPx[k * 3 + 1]);
+      selB.push(borderPx[k * 3 + 2]);
+    }
+  }
+  const med = arr => {
+    if (!arr.length) return target;
+    const sorted = arr.slice().sort((a, b) => a - b);
+    return sorted[Math.floor(sorted.length / 2)];
+  };
+  return [
+    target / Math.max(1, med(selR)),
+    target / Math.max(1, med(selG)),
+    target / Math.max(1, med(selB))
+  ];
+}
+
+// 2パス chamfer 距離変換で product マスクを radius 分だけ膨張させる
+function dilateMaskByDistance(mask, w, h, radius) {
+  const INF = 1e9;
+  const dist = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) dist[i] = mask[i] ? 0 : INF;
+  const D1 = 1, D2 = 1.41421356;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      let d = dist[i];
+      if (x > 0) d = Math.min(d, dist[i - 1] + D1);
+      if (y > 0) d = Math.min(d, dist[i - w] + D1);
+      if (x > 0 && y > 0) d = Math.min(d, dist[i - w - 1] + D2);
+      if (x + 1 < w && y > 0) d = Math.min(d, dist[i - w + 1] + D2);
+      dist[i] = d;
+    }
+  }
+  for (let y = h - 1; y >= 0; y--) {
+    for (let x = w - 1; x >= 0; x--) {
+      const i = y * w + x;
+      let d = dist[i];
+      if (x + 1 < w) d = Math.min(d, dist[i + 1] + D1);
+      if (y + 1 < h) d = Math.min(d, dist[i + w] + D1);
+      if (x + 1 < w && y + 1 < h) d = Math.min(d, dist[i + w + 1] + D2);
+      if (x > 0 && y + 1 < h) d = Math.min(d, dist[i + w - 1] + D2);
+      dist[i] = d;
+    }
+  }
+  const out = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) out[i] = dist[i] <= radius ? 1 : 0;
+  return out;
+}
+
+function gaussianBlurFloatChannel(data, w, h, sigma) {
+  if (!(sigma > 0.01)) return data;
+  const radius = Math.max(1, Math.ceil(sigma * 2.5));
+  const kernel = new Float32Array(radius * 2 + 1);
+  let ksum = 0;
+  for (let k = -radius; k <= radius; k++) {
+    const v = Math.exp(-(k * k) / (2 * sigma * sigma));
+    kernel[k + radius] = v;
+    ksum += v;
+  }
+  for (let k = 0; k < kernel.length; k++) kernel[k] /= ksum;
+  const tmp = new Float32Array(data.length);
+  const out = new Float32Array(data.length);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let acc = 0;
+      for (let k = -radius; k <= radius; k++) {
+        const nx = Math.max(0, Math.min(w - 1, x + k));
+        acc += data[y * w + nx] * kernel[k + radius];
+      }
+      tmp[y * w + x] = acc;
+    }
+  }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let acc = 0;
+      for (let k = -radius; k <= radius; k++) {
+        const ny = Math.max(0, Math.min(h - 1, y + k));
+        acc += tmp[ny * w + x] * kernel[k + radius];
+      }
+      out[y * w + x] = acc;
+    }
+  }
+  return out;
+}
+
+// 背景候補マスクと、膨張済み商品マスクを返す (uniformize.py の background_mask 移植)
+// cand: 照明マップの材料にしてよい画素 / productDilated: 商品+接影ハロー側の画素
+function buildBackgroundCandidateMask(srcData, w, h) {
+  const total = w * h;
+  const lumArr = new Float32Array(total);
+  const satArr = new Float32Array(total);
+  const prod = new Uint8Array(total);
+  for (let i = 0; i < total; i++) {
+    const r = srcData[i * 4], g = srcData[i * 4 + 1], b = srcData[i * 4 + 2];
+    const mx = Math.max(r, g, b);
+    const mn = Math.min(r, g, b);
+    const lum = (r + g + b) / 3;
+    const sat = (mx - mn) / Math.max(mx, 1);
+    lumArr[i] = lum;
+    satArr[i] = sat;
+    prod[i] = (lum > 175 && sat < 0.18) ? 0 : 1;
+  }
+  // 商品側の連結成分 (8近傍) を調べ、画像端に接する「暗い境界グラデーション」は背景へ再分類する
+  // (撮影者の影のように背景に落ちた大きな暗い成分を、商品と誤認しないため)
+  const labels = new Int32Array(total).fill(-1);
+  const stack = new Int32Array(total);
+  let labelCount = 0;
+  for (let start = 0; start < total; start++) {
+    if (!prod[start] || labels[start] >= 0) continue;
+    const myLabel = labelCount++;
+    let sp = 0;
+    stack[sp++] = start;
+    labels[start] = myLabel;
+    const members = [];
+    let touchesBorder = false;
+    while (sp > 0) {
+      const p = stack[--sp];
+      members.push(p);
+      const px = p % w;
+      const py = (p - px) / w;
+      if (px === 0 || py === 0 || px === w - 1 || py === h - 1) touchesBorder = true;
+      for (let dy = -1; dy <= 1; dy++) {
+        const ny = py + dy;
+        if (ny < 0 || ny >= h) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          const nx = px + dx;
+          if (nx < 0 || nx >= w) continue;
+          const n = ny * w + nx;
+          if (prod[n] && labels[n] < 0) {
+            labels[n] = myLabel;
+            stack[sp++] = n;
+          }
+        }
+      }
+    }
+    if (touchesBorder && members.length >= 200) {
+      const lums = [];
+      const sats = [];
+      let satHigh = 0;
+      for (const p of members) {
+        lums.push(lumArr[p]);
+        sats.push(satArr[p]);
+        if (satArr[p] > 0.30) satHigh++;
+      }
+      lums.sort((a, b) => a - b);
+      sats.sort((a, b) => a - b);
+      const medLum = lums[Math.floor(lums.length / 2)];
+      const medSat = sats[Math.floor(sats.length / 2)];
+      const fracSat = satHigh / members.length;
+      if (medLum < 175 && medSat < 0.18 && fracSat < 0.005) {
+        for (const p of members) prod[p] = 0; // 背景として再分類
+      }
+    }
+  }
+  const dilRadius = Math.max(1, Math.round(Math.min(w, h) * 0.03));
+  const productDilated = dilateMaskByDistance(prod, w, h, dilRadius);
+  const cand = new Uint8Array(total);
+  for (let i = 0; i < total; i++) cand[i] = (!prod[i] && !productDilated[i]) ? 1 : 0;
+  return { cand: cand, product: prod, productDilated: productDilated };
+}
+
+// ブロック統計の照明マップ (背景画素の70パーセンタイル → 最近傍補完 → 平滑化 → バイリニア拡大)
+// normData はホワイトポイント正規化済みの Float32Array (RGB 密詰め)。戻り値も同じ形式
+function buildBlockBackgroundMap(normData, w, h, cand) {
+  const blockSize = Math.max(16, Math.round(48 * Math.max(w, h) / 900));
+  const bw = Math.max(1, Math.ceil(w / blockSize));
+  const bh = Math.max(1, Math.ceil(h / blockSize));
+  const grid = new Float32Array(bw * bh * 3);
+  const valid = new Uint8Array(bw * bh);
+  for (let by = 0; by < bh; by++) {
+    for (let bx = 0; bx < bw; bx++) {
+      const x0 = bx * blockSize, y0 = by * blockSize;
+      const x1 = Math.min(w, x0 + blockSize), y1 = Math.min(h, y0 + blockSize);
+      const valsR = [], valsG = [], valsB = [];
+      for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1; x++) {
+          const pi = y * w + x;
+          if (!cand[pi]) continue;
+          valsR.push(normData[pi * 3]);
+          valsG.push(normData[pi * 3 + 1]);
+          valsB.push(normData[pi * 3 + 2]);
+        }
+      }
+      if (valsR.length >= 20) {
+        valsR.sort((a, b) => a - b);
+        valsG.sort((a, b) => a - b);
+        valsB.sort((a, b) => a - b);
+        const gi = (by * bw + bx) * 3;
+        grid[gi] = percentileOfSorted(valsR, 70);
+        grid[gi + 1] = percentileOfSorted(valsG, 70);
+        grid[gi + 2] = percentileOfSorted(valsB, 70);
+        valid[by * bw + bx] = 1;
+      }
+    }
+  }
+  // 欠損ブロックを最も近い有効ブロックで埋める (多源 BFS)
+  const filled = new Float32Array(grid);
+  const queue = [];
+  for (let i = 0; i < bw * bh; i++) if (valid[i]) queue.push(i);
+  if (queue.length === 0) {
+    // 背景候補が全くない場合は全面を目標白として扱う (補正は実質かからない)
+    return new Float32Array(w * h * 3).fill(255);
+  }
+  const seen = new Uint8Array(valid);
+  let qh = 0;
+  while (qh < queue.length) {
+    const cur = queue[qh++];
+    const cx = cur % bw, cy = (cur - cx) / bw;
+    const nb = [[cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]];
+    for (const [nx, ny] of nb) {
+      if (nx < 0 || ny < 0 || nx >= bw || ny >= bh) continue;
+      const ni = ny * bw + nx;
+      if (seen[ni]) continue;
+      seen[ni] = 1;
+      filled[ni * 3] = filled[cur * 3];
+      filled[ni * 3 + 1] = filled[cur * 3 + 1];
+      filled[ni * 3 + 2] = filled[cur * 3 + 2];
+      queue.push(ni);
+    }
+  }
+  // ブロック段差 (マッハバンド) を防ぐ平滑化 (ブロック単位 sigma 1.2)
+  const smoothed = new Float32Array(bw * bh * 3);
+  for (let c = 0; c < 3; c++) {
+    const plane = new Float32Array(bw * bh);
+    for (let i = 0; i < bw * bh; i++) plane[i] = filled[i * 3 + c];
+    const blurred = gaussianBlurFloatChannel(plane, bw, bh, 1.2);
+    for (let i = 0; i < bw * bh; i++) smoothed[i * 3 + c] = blurred[i];
+  }
+  // バイリニア拡大してフル解像度マップにする
+  const out = new Float32Array(w * h * 3);
+  for (let y = 0; y < h; y++) {
+    const fy = ((y + 0.5) * bh) / h - 0.5;
+    const y0 = Math.max(0, Math.min(bh - 1, Math.floor(fy)));
+    const y1 = Math.min(bh - 1, y0 + 1);
+    const ty = Math.max(0, Math.min(1, fy - y0));
+    for (let x = 0; x < w; x++) {
+      const fx = ((x + 0.5) * bw) / w - 0.5;
+      const x0 = Math.max(0, Math.min(bw - 1, Math.floor(fx)));
+      const x1 = Math.min(bw - 1, x0 + 1);
+      const tx = Math.max(0, Math.min(1, fx - x0));
+      const oi = (y * w + x) * 3;
+      for (let c = 0; c < 3; c++) {
+        const v00 = smoothed[(y0 * bw + x0) * 3 + c], v10 = smoothed[(y0 * bw + x1) * 3 + c];
+        const v01 = smoothed[(y1 * bw + x0) * 3 + c], v11 = smoothed[(y1 * bw + x1) * 3 + c];
+        out[oi + c] = v00 * (1 - tx) * (1 - ty) + v10 * tx * (1 - ty) + v01 * (1 - tx) * ty + v11 * tx * ty;
+      }
+    }
+  }
+  return out;
+}
+
+// 濃い影の芯の検出 (チップ提案用)。定量基準: 背景候補 (商品マスク除外後) の輝度で
+// 「全体は白い背景 (中央値 >= 200) なのに、下位10%が 165 未満まで落ち込み、中央値との差が 25 以上」。
+// 白に近い商品 (水晶・パール等) は商品マスク側に入るため背景候補を汚さず、誤検出しにくい
+function detectDarkShadowCore(srcData, w, h) {
+  const masks = buildBackgroundCandidateMask(srcData, w, h);
+  const lums = [];
+  for (let i = 0; i < w * h; i++) {
+    if (!masks.cand[i]) continue;
+    lums.push((srcData[i * 4] + srcData[i * 4 + 1] + srcData[i * 4 + 2]) / 3);
+  }
+  if (lums.length < Math.max(200, w * h * 0.02)) return false;
+  lums.sort((a, b) => a - b);
+  const p10 = percentileOfSorted(lums, 10);
+  const median = percentileOfSorted(lums, 50);
+  if (median < 200) return false; // 背景自体が白くない写真では提案しない
+  return p10 < 165 && (median - p10) > 25;
+}
+
+// 加算方式の本体。除算方式と後段 (外周囲み白化・マスク) は共通の考え方で適用する
+function applyAdditiveCorrection(srcData, maskData, w, h, cfg) {
+  const out = new Uint8ClampedArray(srcData.length);
+  let target = cfg.additiveTarget != null ? Number(cfg.additiveTarget) : 252;
+  if (!(target > 0)) target = 252;
+  target = Math.min(252, Math.max(150, target)); // 目標白の上限ガード (Hydrogen 条件)
+  const strength = Math.max(0, Math.min(1, (cfg.additiveStrength != null ? Number(cfg.additiveStrength) : 100) / 100));
+
+  // (1) ホワイトポイント正規化
+  const gains = computeWhitePointGains(srcData, w, h, target);
+  const total = w * h;
+  const norm = new Float32Array(total * 3);
+  const normU8 = new Uint8ClampedArray(total * 4);
+  for (let i = 0; i < total; i++) {
+    const r = Math.min(255, srcData[i * 4] * gains[0]);
+    const g = Math.min(255, srcData[i * 4 + 1] * gains[1]);
+    const b = Math.min(255, srcData[i * 4 + 2] * gains[2]);
+    norm[i * 3] = r; norm[i * 3 + 1] = g; norm[i * 3 + 2] = b;
+    normU8[i * 4] = r; normU8[i * 4 + 1] = g; normU8[i * 4 + 2] = b; normU8[i * 4 + 3] = 255;
+  }
+  // (2) 背景候補マスク → ブロック統計マップ、重みマップ (商品側は補正を弱める)
+  const masks = buildBackgroundCandidateMask(normU8, w, h);
+  const map = buildBlockBackgroundMap(norm, w, h, masks.cand);
+  const prodFloat = new Float32Array(total);
+  for (let i = 0; i < total; i++) prodFloat[i] = masks.productDilated[i] ? 1 : 0;
+  const blurSigma = Math.max(2, 6 * Math.max(w, h) / 900);
+  const prodBlurred = gaussianBlurFloatChannel(prodFloat, w, h, blurSigma);
+
+  const poly = (cfg.keepPolygon && cfg.keepPolygon.length >= 3) ? cfg.keepPolygon : null;
+  const featherPx = Math.max(1, (cfg.polygonFeather != null ? cfg.polygonFeather : 18) * (w / 900));
+  const polyPx = poly ? poly.map(p => ({ x: p.x * w, y: p.y * h })) : null;
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const pi = y * w + x;
+      const i = pi * 4;
+      const origR = srcData[i], origG = srcData[i + 1], origB = srcData[i + 2];
+      const weight = (1 - prodBlurred[pi]) * strength;
+      let r = norm[pi * 3] + (target - map[pi * 3]) * weight;
+      let g = norm[pi * 3 + 1] + (target - map[pi * 3 + 1]) * weight;
+      let b = norm[pi * 3 + 2] + (target - map[pi * 3 + 2]) * weight;
+      r = Math.max(0, Math.min(255, r));
+      g = Math.max(0, Math.min(255, g));
+      b = Math.max(0, Math.min(255, b));
+
+      // Outer polygon garbage matte -> pure white (除算方式と共通)
+      if (polyPx) {
+        const inside = pointInPolygon(x, y, polyPx);
+        if (!inside) {
+          const dist = distanceToPolygonEdge(x, y, polyPx);
+          const wipe = smoothstep01(0, featherPx, dist);
+          r = r + (255 - r) * wipe;
+          g = g + (255 - g) * wipe;
+          b = b + (255 - b) * wipe;
+        }
+      }
+      // Manual brush mask (除算方式と共通)
+      if (maskData) {
+        const wipeAmt = maskData[i] / 255;
+        const restoreAmt = maskData[i + 1] / 255;
+        if (wipeAmt > 0.003) {
+          r = r + (255 - r) * wipeAmt;
+          g = g + (255 - g) * wipeAmt;
+          b = b + (255 - b) * wipeAmt;
+        }
+        if (restoreAmt > 0.003) {
+          r = r + (origR - r) * restoreAmt;
+          g = g + (origG - g) * restoreAmt;
+          b = b + (origB - b) * restoreAmt;
+        }
+      }
+      out[i] = clampByte(r);
+      out[i + 1] = clampByte(g);
+      out[i + 2] = clampByte(b);
+      out[i + 3] = 255;
     }
   }
   return out;
@@ -1540,6 +2166,7 @@ let snapshotGeneration = 0; // applySnapshot の世代トークン (非同期レ
 let snapshotApplyInFlight = false; // Undo/Redo 実行中フラグ (連打時の競合を直列化で防ぐ)
 let currentProjectServerUpdatedAt = 0; // 開いている下書きのサーバー側 updatedAt (楽観ロック照合用。0 = サーバー未保存)
 let saveConflictPending = false; // 楽観ロック競合が未解決の間は自動保存を止める (P3: 409 をサイレント失敗させない)
+let saveConflictReloaded = false; // 競合解決で「読み直す」を選んだ直後か (切替側でエラートーストを抑える)
 let selectedPhotoMissing = false; // 選択中の写真が他の画面で削除/変更された検出フラグ (書き出しを止める)
 let lastWorkspaceVersion = ''; // /api/editor/workspace-version の最終確認値 (P3 一覧自動同期)
 let lastWorkspaceFetchAt = 0; // ワークスペース最終取得時刻 (focus 復帰時の30秒ガード用)
@@ -1548,7 +2175,8 @@ let flashAnnotationId = null; // 「位置を直す」で点滅表示する注�
 let flashAnnotationUntil = 0;
 let nudgeUndoArmed = false; // 方向キー微調整の Undo 集約 (連続入力を1履歴にまとめる)
 let nudgeIdleTimer = null;
-let firstCalloutHintShown = false; // ラベル配置直後の操作ヒントを一度だけ出すためのフラグ
+let firstCalloutHintShown = false;
+let showOriginalPreview = false; // 「元の写真と比べる」を押している間だけ true (P6) // ラベル配置直後の操作ヒントを一度だけ出すためのフラグ
 let museResultDateByMd5 = new Map(); // resultMd5 -> 完了時刻(ms) (表示中インジケータの日付表示用)
 
 let currentTool = 'select';
@@ -1583,6 +2211,9 @@ function createDefaultProject(item, sourceMd5) {
     subjectTransform: { cx: 0.5, cy: 0.5, scale: 1.0 },
     bgConfig: {
       estimator: 'auto',
+      correction: 'division',
+      additiveStrength: 100,
+      additiveTarget: 252,
       refAssetId: '',
       divideStrength: 88,
       wbStrength: 70,
@@ -1604,6 +2235,7 @@ function createDefaultProject(item, sourceMd5) {
       shadowOffsetY: 12
     },
     annotations: [],
+    quickAdjust: { bright: 0, vivid: 0 },
     templateData: {
       topHeadline: '',
       bottomHeadline: '',
@@ -1689,6 +2321,10 @@ function pushSnapshotString(snap) {
 }
 
 function pushUndoState() {
+  // 第2回レビュー補強: 微調整の Undo 集約フラグは他の履歴操作で必ず解除する
+  // (解除し忘れると Ctrl+Z 直後の矢印キー移動が履歴に積まれなくなる)
+  nudgeUndoArmed = false;
+  if (nudgeIdleTimer) { clearTimeout(nudgeIdleTimer); nudgeIdleTimer = null; }
   if (!selectedItemId || !selectedPhotoMd5) return;
   pushSnapshotString(captureSnapshotString());
 }
@@ -1696,6 +2332,57 @@ function pushUndoState() {
 function refreshUndoButtons() {
   document.getElementById('undo-btn').disabled = snapshotApplyInFlight || undoStack.length === 0;
   document.getElementById('redo-btn').disabled = snapshotApplyInFlight || redoStack.length === 0;
+  const hp = document.getElementById('history-panel');
+  if (hp && hp.classList && !hp.classList.contains('hidden')) renderHistoryPanel();
+}
+
+// P6 (§8 提案C-2): 履歴パネル。スナップショットの中身から短い説明を作り、任意の時点へ戻れるようにする
+function describeSnapshot(snapStr) {
+  try {
+    const pr = JSON.parse(snapStr).project || {};
+    const parts = [];
+    parts.push(pr.mode === 'whitebg' ? '白背景' : (pr.mode === 'cutout' ? '切り抜き' : 'そのまま'));
+    if (pr.templateType && pr.templateType !== 'bracelet') parts.push(pr.templateType === 'showcase' ? '紹介シート' : pr.templateType);
+    const n = (pr.annotations || []).length;
+    if (n) parts.push('ラベル' + n + '件');
+    if (pr.bgConfig && pr.bgConfig.correction === 'additive') parts.push('加算方式');
+    return parts.join('・');
+  } catch (e) {
+    return '編集状態';
+  }
+}
+
+function renderHistoryPanel() {
+  const list = document.getElementById('history-list');
+  if (!list) return;
+  const states = [];
+  undoStack.forEach((sn, i) => states.push({ label: describeSnapshot(sn), pos: i, current: false }));
+  states.push({ label: '現在の状態', pos: undoStack.length, current: true });
+  redoStack.slice().reverse().forEach((sn, i) => states.push({ label: describeSnapshot(sn), pos: undoStack.length + 1 + i, current: false }));
+  list.innerHTML = states.map(st =>
+    `<button type="button" class="btn btn-xs" style="text-align:left;${st.current ? 'background:#0f766e;color:#fff;' : ''}" ${st.current ? 'disabled' : ''} onclick="jumpToHistory(${st.pos})">${st.pos + 1}. ${escapeHtml(st.label)}</button>`
+  ).join('');
+}
+
+async function jumpToHistory(pos) {
+  let guard = 0;
+  while (undoStack.length > pos && guard++ < 40) {
+    const before = undoStack.length;
+    await undoAction();
+    if (undoStack.length === before) break;
+  }
+  while (undoStack.length < pos && redoStack.length && guard++ < 40) {
+    const before = undoStack.length;
+    await redoAction();
+    if (undoStack.length === before) break;
+  }
+  renderHistoryPanel();
+}
+
+function toggleHistoryPanel() {
+  const p = document.getElementById('history-panel');
+  p.classList.toggle('hidden');
+  if (!p.classList.contains('hidden')) renderHistoryPanel();
 }
 
 // スナップショットを適用する。成功時 true。
@@ -1748,6 +2435,7 @@ function resyncBaseToProject() {
 // Undo/Redo は実行中フラグで直列化する (連打で「新しい project + 古い maskCanvas」の
 // 組み合わせが redoStack に入る競合を防ぐ)。適用に失敗したらスタックを元に戻す。
 async function undoAction() {
+  nudgeUndoArmed = false;
   if (snapshotApplyInFlight || !undoStack.length) return;
   snapshotApplyInFlight = true;
   refreshUndoButtons();
@@ -1767,6 +2455,7 @@ async function undoAction() {
 }
 
 async function redoAction() {
+  nudgeUndoArmed = false;
   if (snapshotApplyInFlight || !redoStack.length) return;
   snapshotApplyInFlight = true;
   refreshUndoButtons();
@@ -1970,7 +2659,8 @@ async function selectItem(itemId, preferredMd5) {
     // P3 (Hydrogen 条件): 切替前の保存が失敗したら遷移を中断する (未保存の変更を黙って捨てない)
     const okSave = await saveCurrentProject(false);
     if (!okSave) {
-      showToast('保存できなかったため、商品の切り替えを中止しました', true);
+      if (!saveConflictReloaded) showToast('保存できなかったため、商品の切り替えを中止しました', true);
+      saveConflictReloaded = false;
       return;
     }
   }
@@ -1998,6 +2688,11 @@ async function selectItem(itemId, preferredMd5) {
     currentBaseMd5 = '';
     currentBaseProjectKey = '';
     currentProjectServerUpdatedAt = 0;
+    // 第2回レビュー補強: 前の商品の Undo 履歴が残らないようスタックもクリアする
+    undoStack = [];
+    redoStack = [];
+    nudgeUndoArmed = false;
+    refreshUndoButtons();
     document.getElementById('empty-stage-msg').classList.remove('hidden');
     syncBaseIndicator();
     updateExportButtonsState();
@@ -2037,7 +2732,8 @@ async function openPhotoInEditor(md5, forceBaseMd5) {
     // P3 (Hydrogen 条件): 切替前の保存が失敗したら遷移を中断する
     const okSave = await saveCurrentProject(false);
     if (!okSave) {
-      showToast('保存できなかったため、写真の切り替えを中止しました', true);
+      if (!saveConflictReloaded) showToast('保存できなかったため、写真の切り替えを中止しました', true);
+      saveConflictReloaded = false;
       return;
     }
   }
@@ -2076,6 +2772,7 @@ async function openPhotoInEditor(md5, forceBaseMd5) {
 
   undoStack = [];
   redoStack = [];
+  nudgeUndoArmed = false;
   refreshUndoButtons();
   selectedAnnotationId = null;
   selectedStampUid = null;
@@ -2204,6 +2901,7 @@ async function loadActiveBaseImage(md5) {
   currentBaseProjectKey = project ? project.projectKey : '';
   resizeMaskCanvasToPreview();
   syncBaseIndicator();
+  if (typeof maybeSuggestAdditive === 'function') maybeSuggestAdditive();
   return true;
 }
 
@@ -2246,6 +2944,27 @@ async function preloadProjectExtraImages() {
       } catch {}
     }
   }
+  const scData = (project.templateData && project.templateData.showcase) || null;
+  if (scData) {
+    const scImgs = [];
+    for (const sl of scData.slots || []) { scImgs.push({ photoMd5: sl.photoMd5, assetId: sl.assetId }); }
+    for (const d of scData.decors || []) { scImgs.push({ assetId: d.assetId }); }
+    for (const b of scData.badges || []) { scImgs.push({ assetId: b.iconAssetId }); }
+    for (const ent of scImgs) {
+      if (ent.photoMd5 && !itemPhotoImageCache.has(ent.photoMd5)) {
+        try {
+          const im = await loadImageUrl('/api/photos/' + encodeURIComponent(ent.photoMd5));
+          itemPhotoImageCache.set(ent.photoMd5, im);
+        } catch {}
+      }
+      if (ent.assetId && !stampImageCache.has(ent.assetId)) {
+        try {
+          const im = await loadImageUrl('/api/editor/assets/stamps/' + encodeURIComponent(ent.assetId));
+          stampImageCache.set(ent.assetId, im);
+        } catch {}
+      }
+    }
+  }
 }
 
 function updateExportButtonsState() {
@@ -2266,6 +2985,7 @@ function updateExportButtonsState() {
 // 409 は絶対にサイレント失敗させない: 自動保存を止め、警告UIでユーザーに選択させる。
 async function saveCurrentProject(explicitToast, isConflictRetry) {
   if (!selectedItemId || !selectedPhotoMd5 || !selectedProjectKey) return true;
+  if (!isConflictRetry) saveConflictReloaded = false;
   if (autoSaveTimer) { clearTimeout(autoSaveTimer); autoSaveTimer = null; }
   const payload = JSON.parse(JSON.stringify(project));
   payload.maskDataUrl = maskCanvas.width > 0 ? maskCanvas.toDataURL('image/png') : '';
@@ -2303,7 +3023,7 @@ async function saveCurrentProject(explicitToast, isConflictRetry) {
     } else {
       savedProjectsList.push({ projectKey: selectedProjectKey, itemId: selectedItemId, sourceMd5: selectedPhotoMd5, updatedAt: j.updatedAt });
     }
-    updateSavePill('下書き保存済み', 'saved');
+    updateSavePill('自動保存しました ' + new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }), 'saved');
     updateExportButtonsState();
     renderItemList();
     renderSelectedItemPhotos();
@@ -2329,9 +3049,16 @@ async function handleSaveConflict(serverUpdatedAt, explicitToast) {
   // サーバー側を正として読み直す (自分の変更は破棄されることをダイアログで明示済み)
   saveConflictPending = false;
   isDirty = false;
+  // 第2回レビュー補強 (2026-12-08): このタブが未保存の新規下書きだった場合、savedProjectKeysSet に
+  // 未登録だと openPhotoInEditor がサーバー取得をスキップし、他の画面の保存内容が読み込まれず
+  // 白紙に戻ってしまう。読み直し前に登録し、必ずサーバーから取得させる
+  savedProjectKeysSet.add(selectedProjectKey);
   await openPhotoInEditor(selectedPhotoMd5);
   showToast('他の画面で保存された下書きを読み直しました');
-  return true;
+  // 読み直した場合は呼び出し側の遷移 (商品/写真の切り替え) を止めて、その場に留まる。
+  // true を返すと切替処理がそのまま進み、読み直した下書きを確認できないため
+  saveConflictReloaded = true;
+  return false;
 }
 
 async function discardCurrentProject() {
@@ -2392,7 +3119,11 @@ async function exportToItem() {
   const btnFoot = document.getElementById('footer-export-btn');
   btnTop.disabled = true; btnFoot.disabled = true;
   try {
-    await saveCurrentProject(false);
+    // 第2回レビュー補強 (2026-12-08): 保存失敗・未解決の 409 競合を無視して商品登録 (と元写真削除) へ進まない
+    if (!(await saveCurrentProject(false))) {
+      showToast('下書きを保存できなかったため、商品への登録を中止しました', true);
+      return;
+    }
     const mime = document.getElementById('export-format-select').value || 'image/jpeg';
     const blob = await renderFinalExportBlob(mime);
     const addRes = await apiFetch('/api/items/' + selectedItemId + '/photos/add', {
@@ -2452,6 +3183,18 @@ function invalidateProcessedCache() {
   cachedProcessedKey = '';
 }
 
+// P4 (Hydrogen 条件): 処理済みキャンバスのキャッシュキー。補正方式とパラメータを必ず含める
+// (方式切替後に古い方式の結果が残る事故を防ぐ)
+let maskVersion = 0; // ブラシマスクの変更世代 (キャッシュキー用)
+function computeProcessedCacheKey() {
+  return JSON.stringify([
+    currentBaseMd5, project.mode, project.bgConfig, project.cutoutConfig,
+    project.quickAdjust || null, maskVersion,
+    previewBaseCanvas.width, previewBaseCanvas.height,
+    loadedRefAssetId || ''
+  ]);
+}
+
 function buildProcessedSubjectCanvas(fullRes) {
   if (!activeBaseImage) return null;
   const srcCanvas = fullRes ? (() => {
@@ -2464,9 +3207,12 @@ function buildProcessedSubjectCanvas(fullRes) {
 
   const w = srcCanvas.width;
   const h = srcCanvas.height;
-  if (project.mode === 'original') return srcCanvas;
+  const qa = project.quickAdjust || { bright: 0, vivid: 0 };
+  const qaActive = (qa.bright || 0) !== 0 || (qa.vivid || 0) !== 0;
+  if (project.mode === 'original' && !qaActive) return srcCanvas;
 
-  if (!fullRes && cachedProcessedPreview) return cachedProcessedPreview;
+  const cacheKey = fullRes ? '' : computeProcessedCacheKey();
+  if (!fullRes && cachedProcessedPreview && cachedProcessedKey === cacheKey) return cachedProcessedPreview;
 
   const sctx = srcCanvas.getContext('2d', { willReadFrequently: true });
   const srcImgData = sctx.getImageData(0, 0, w, h);
@@ -2485,7 +3231,13 @@ function buildProcessedSubjectCanvas(fullRes) {
   }
 
   let outPixels;
-  if (project.mode === 'whitebg') {
+  if (project.mode === 'original') {
+    // かんたん補正だけが有効な場合は元画像のピクセルへ直接適用する
+    outPixels = applyQuickAdjustPixels(srcImgData.data, w, h, qa);
+  } else if (project.mode === 'whitebg' && (project.bgConfig.correction || 'division') === 'additive') {
+    // P4 (§1): 加算方式。照明マップは写真自身のブロック統計から作る (基準空背景は使わない)
+    outPixels = applyAdditiveCorrection(srcImgData.data, maskData, w, h, project.bgConfig);
+  } else if (project.mode === 'whitebg') {
     let refData = null;
     if (project.bgConfig.estimator === 'ref' && loadedRefAssetImg) {
       const rc = document.createElement('canvas');
@@ -2512,12 +3264,36 @@ function buildProcessedSubjectCanvas(fullRes) {
     outPixels = applyCutoutPipeline(srcImgData.data, maskData, w, h, project.cutoutConfig);
   }
 
+  if (qaActive && project.mode !== 'original') {
+    outPixels = applyQuickAdjustPixels(outPixels, w, h, qa);
+  }
   const resCanvas = document.createElement('canvas');
   resCanvas.width = w;
   resCanvas.height = h;
   resCanvas.getContext('2d').putImageData(new ImageData(outPixels, w, h), 0, 0);
-  if (!fullRes) cachedProcessedPreview = resCanvas;
+  if (!fullRes) { cachedProcessedPreview = resCanvas; cachedProcessedKey = cacheKey; }
   return resCanvas;
+}
+
+// P6 (§8 提案C-5): ワンタップ簡易補正。bright は段数×8 の加算、vivid は輝度中心の彩度スケール
+function applyQuickAdjustPixels(srcData, w, h, qa) {
+  const out = new Uint8ClampedArray(srcData);
+  const brightAdd = (qa.bright || 0) * 8;
+  const vividScale = 1 + (qa.vivid || 0) * 0.15;
+  if (brightAdd === 0 && vividScale === 1) return out;
+  for (let i = 0; i < out.length; i += 4) {
+    let r = out[i] + brightAdd, g = out[i + 1] + brightAdd, b = out[i + 2] + brightAdd;
+    if (vividScale !== 1) {
+      const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+      r = luma + (r - luma) * vividScale;
+      g = luma + (g - luma) * vividScale;
+      b = luma + (b - luma) * vividScale;
+    }
+    out[i] = clampByte(r);
+    out[i + 1] = clampByte(g);
+    out[i + 2] = clampByte(b);
+  }
+  return out;
 }
 
 function getSubjectRect(artW, artH, srcW, srcH, tr) {
@@ -2555,18 +3331,99 @@ function drawSubjectWithShadow(ctx, subjCanvas, dx, dy, dw, dh, scaleFactor) {
   ctx.drawImage(subjCanvas, dx, dy, dw, dh);
 }
 
+// ===== P5 (§4): 自動改行レイアウト (純粋関数群) =====
+// 手動改行を常に優先し、その中で文節単位に折り返す。日本語の区切りは Intl.Segmenter
+// (単語区切り) を第一候補とし、未対応環境では簡易分割にフォールバックする。
+// 行頭禁則 (、。・ー 等) は幅を超えても前の行に結合し、行頭に来ないようにする。
+// 1語だけで幅を超える場合は文字単位に分割する。
+const LINE_START_PROHIBITED = '、。，．・：；？！゛゜´`）］｝〉》」』】ーぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ…‥';
+
+function segmentTextForWrap(text) {
+  const str = String(text || '');
+  if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+    try {
+      const seg = new Intl.Segmenter('ja', { granularity: 'word' });
+      return Array.from(seg.segment(str), part => part.segment);
+    } catch (e) { /* フォールバックへ */ }
+  }
+  return str.match(/[^、。，．・：；？！\s]+[、。，．・：；？！]?|\s+|./g) || [];
+}
+
+function measureLineWidth(text, fontSize, fontFamily, bold) {
+  textMeasureCtx.font = (bold ? 'bold ' : '') + fontSize + 'px ' + fontFamilyCss(fontFamily);
+  return textMeasureCtx.measureText(text).width;
+}
+
+// 幅に収まらない長い1語を文字単位で割って lines へ積み、残りを返す
+function splitLongToken(token, maxWidthPx, fontSize, fontFamily, bold, lines) {
+  let rest = token;
+  while (rest && measureLineWidth(rest, fontSize, fontFamily, bold) > maxWidthPx) {
+    let cut = rest.length - 1;
+    while (cut > 1 && measureLineWidth(rest.slice(0, cut), fontSize, fontFamily, bold) > maxWidthPx) cut--;
+    lines.push(rest.slice(0, cut));
+    rest = rest.slice(cut);
+  }
+  return rest;
+}
+
+function layoutLines(text, maxWidthPx, fontSize, fontFamily, bold) {
+  const manual = String(text == null ? '' : text).split('\n');
+  if (!maxWidthPx || maxWidthPx <= 0) return manual;
+  const out = [];
+  for (const rawLine of manual) {
+    if (!rawLine) { out.push(''); continue; }
+    const tokens = segmentTextForWrap(rawLine);
+    let cur = '';
+    for (const tok of tokens) {
+      if (!tok) continue;
+      if (!cur) {
+        cur = measureLineWidth(tok, fontSize, fontFamily, bold) > maxWidthPx
+          ? splitLongToken(tok, maxWidthPx, fontSize, fontFamily, bold, out)
+          : tok;
+        continue;
+      }
+      const startsProhibited = LINE_START_PROHIBITED.indexOf(tok.charAt(0)) >= 0;
+      if (!startsProhibited && measureLineWidth(cur + tok, fontSize, fontFamily, bold) > maxWidthPx) {
+        out.push(cur);
+        cur = measureLineWidth(tok, fontSize, fontFamily, bold) > maxWidthPx
+          ? splitLongToken(tok, maxWidthPx, fontSize, fontFamily, bold, out)
+          : tok;
+      } else {
+        cur += tok; // 禁則文字で始まる語は幅を超えても前の行に結合する (行頭禁則)
+      }
+    }
+    out.push(cur);
+  }
+  return out;
+}
+
 function drawCrispText(ctx, text, x, y, opts) {
   const fontSize = opts.fontSize || 34;
-  const family = opts.fontFamily === 'sans'
-    ? '"Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif'
-    : '"Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "MS PMincho", serif';
+  const family = fontFamilyCss(opts.fontFamily);
   ctx.save();
   ctx.font = (opts.bold ? 'bold ' : '') + fontSize + 'px ' + family;
   ctx.textAlign = opts.align || 'center';
   ctx.textBaseline = opts.baseline || 'middle';
-  const lines = String(text || '').split('\n');
+  const lines = (opts.maxWidth && opts.maxWidth > 0)
+    ? layoutLines(text, opts.maxWidth, fontSize, opts.fontFamily, !!opts.bold)
+    : String(text || '').split('\n');
   const lh = fontSize * 1.24;
   const startY = y - ((lines.length - 1) * lh) / 2;
+  // P5 (§7): 背景帯。引き出し線の描画の後・文字の前に敷く (呼び出し側で線→帯→文字の順になる)
+  if (opts.bandColor) {
+    let bw = 0;
+    for (const ln of lines) bw = Math.max(bw, ctx.measureText(ln).width);
+    const padX = fontSize * 0.35, padY = fontSize * 0.18;
+    const bh = lines.length * lh + padY * 2;
+    let bx = x - bw / 2;
+    if (ctx.textAlign === 'left') bx = x;
+    else if (ctx.textAlign === 'right') bx = x - bw;
+    ctx.save();
+    ctx.globalAlpha = opts.bandOpacity != null ? opts.bandOpacity : 0.55;
+    ctx.fillStyle = opts.bandColor;
+    ctx.fillRect(bx - padX, y - bh / 2, bw + padX * 2, bh);
+    ctx.restore();
+  }
   for (let i = 0; i < lines.length; i++) {
     const ly = startY + i * lh;
     if (opts.haloWidth > 0) {
@@ -2582,17 +3439,23 @@ function drawCrispText(ctx, text, x, y, opts) {
 }
 
 function fontFamilyCss(fontFamily) {
-  return fontFamily === 'sans'
-    ? '"Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif'
-    : '"Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "MS PMincho", serif';
+  // P5 (§7): 実在フォント名ではなく性格で選ぶ4種。実フォントは PC 内蔵フォントへのフォールバック列で指定する
+  switch (fontFamily) {
+    case 'sans': return '"Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif';
+    case 'round': return '"Hiragino Maru Gothic ProN", "Yu Gothic UI", "Meiryo UI", sans-serif';
+    case 'hand': return '"HG行書体", "HGP行書体", "Segoe Print", "Hiragino Maru Gothic ProN", cursive';
+    default: return '"Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "MS PMincho", serif';
+  }
 }
 
 const textMeasureCtx = document.createElement('canvas').getContext('2d');
-function measureTextBlock(text, fontSize, fontFamily) {
-  textMeasureCtx.font = fontSize + 'px ' + fontFamilyCss(fontFamily);
-  const lines = String(text || '').split('\n');
+function measureTextBlock(text, fontSize, fontFamily, opts) {
+  const o = opts || {};
+  const lines = (o.maxWidth && o.maxWidth > 0)
+    ? layoutLines(text, o.maxWidth, fontSize, fontFamily, !!o.bold)
+    : String(text || '').split('\n');
   let w = 0;
-  for (const line of lines) w = Math.max(w, textMeasureCtx.measureText(line).width);
+  for (const line of lines) w = Math.max(w, measureLineWidth(line, fontSize, fontFamily, !!o.bold));
   return { width: w, height: lines.length * fontSize * 1.24, lines: lines.length };
 }
 
@@ -2604,7 +3467,10 @@ function getCalloutLabelRect(ann, artW, artH) {
   const lx = ann.lx * artW;
   const ly = ann.ly * artH;
   const fontSize = Math.round((ann.fontSize || 34) * scaleFactor);
-  const block = measureTextBlock(ann.text, fontSize, ann.fontFamily || 'serif');
+  const block = measureTextBlock(ann.text, fontSize, ann.fontFamily || 'serif', {
+    maxWidth: ann.maxWidthRatio > 0 ? ann.maxWidthRatio * artW : 0,
+    bold: !!ann.bold
+  });
   let align = ann.align || 'auto';
   if (align === 'auto') {
     if (lx > ax + 14 * scaleFactor) align = 'left';
@@ -2626,7 +3492,9 @@ function getCalloutLabelRect(ann, artW, artH) {
 function getDimensionTextRect(ann, artW, artH) {
   const scaleFactor = artW / 1000;
   const fontSize = Math.round((ann.fontSize || 34) * scaleFactor);
-  const block = measureTextBlock(String(ann.text || '').split('\n')[0], fontSize, ann.fontFamily || 'serif');
+  // 第2回レビュー補強: 未入力時は画面にプレースホルダ '寸法を入力' を描画しているので、
+  // ヒット矩形も同じ文字列の幅で計算する (空文字の幅0だと掴みづらい)
+  const block = measureTextBlock(String(ann.text || '寸法を入力').split('\n')[0], fontSize, ann.fontFamily || 'serif');
   const cx = ann.lx * artW;
   const cy = ann.ly * artH;
   const m = 6 * scaleFactor;
@@ -2785,7 +3653,12 @@ function drawCallout(ctx, ann, artW, artH, isSelected, forExport) {
     fontFamily: ann.fontFamily || 'serif',
     color: ann.color || '#3d352e',
     haloWidth: haloWidth,
-    align: align
+    haloColor: ann.haloColor || undefined,
+    bold: !!ann.bold,
+    align: align,
+    maxWidth: ann.maxWidthRatio > 0 ? ann.maxWidthRatio * artW : 0,
+    bandColor: ann.bgBand ? (ann.bandColor || '#ffffff') : null,
+    bandOpacity: ann.bandOpacity != null ? ann.bandOpacity : 0.55
   });
 
   // P2 (§5): ハンドルは選択ツール時に常時うっすら表示し、選択中は濃く大きくする。
@@ -2818,6 +3691,551 @@ function drawCallout(ctx, ann, artW, artH, isSelected, forExport) {
   }
 }
 
+
+// ===== P7 (§12.5 / §12.9 / §12.11): 商品紹介シート (showcase) =====
+// 保存 JSON は意味別配列 (slots/texts/badges/decors) のまま、操作層は統一ジオメトリ契約
+// (getElementRect / applyElementRect) に集約する (案A+)。描画順は固定の意味順:
+// 背景 → 写真スロット → 飾り → バッジ → テキスト → (共通ロゴ) → 注記・寸法線。
+
+// --- 内蔵アイコン (宣言的レジストリ + Path2D 描画。§12.9-4) ---
+const SHOWCASE_ICONS = [
+  { id: 'sun', label: '太陽', viewBox: '0 0 24 24', paths: [
+    'M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8z',
+    'M11 2h2v4h-2zM11 18h2v4h-2zM2 11h4v2H2zM18 11h4v2h-4z',
+    'M4.6 3.2l1.4 1.4 2.8 2.8-1.4 1.4zM15.2 15.2l1.4-1.4 2.8 2.8-1.4 1.4zM20.8 3.2L19.4 4.6 16.6 7.4l1.4 1.4zM8.8 15.2l-1.4-1.4-2.8 2.8 1.4 1.4z'
+  ] },
+  { id: 'moon', label: '月', viewBox: '0 0 24 24', paths: [
+    'M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z'
+  ] },
+  { id: 'star', label: '星', viewBox: '0 0 24 24', paths: [
+    'M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z'
+  ] },
+  { id: 'heart', label: 'ハート', viewBox: '0 0 24 24', paths: [
+    'M12 21C7 16.5 3 13.3 3 9.3 3 6.4 5.2 4 8 4c1.7 0 3.2.9 4 2.3C12.8 4.9 14.3 4 16 4c2.8 0 5 2.4 5 5.3 0 4-4 7.2-9 11.7z'
+  ] },
+  { id: 'diamond', label: 'ダイヤ', viewBox: '0 0 24 24', paths: [
+    'M6.2 3h11.6L22 9.5 12 21 2 9.5zM8.5 5.2L10.5 8h-5zM12 10.2L9.8 8h4.4zM13.5 8L15.5 5.2 18.5 8zM8 10.2l4 7.6 4-7.6zM5.5 8L8 10.2 3.8 8zM18.5 8h-2.7L18.5 10.2 20.2 8z'
+  ] },
+  { id: 'gift', label: 'ギフト', viewBox: '0 0 24 24', paths: [
+    'M3.5 7h17v4h-17zM5 11h14v10H5zM11 11h2v10h-2zM11 7c-3.9 0-4.9-1.1-4.9-2.4 0-1.2 1-2.1 2.2-2.1C9.9 2.5 11 4.6 11 7zM13 7c3.9 0 4.9-1.1 4.9-2.4 0-1.2-1-2.1-2.2-2.1C14.1 2.5 13 4.6 13 7z'
+  ] },
+  { id: 'home', label: '家', viewBox: '0 0 24 24', paths: [
+    'M12 3l9.5 8.5h-3V21h-5v-6h-3v6h-5V11.5h-3z'
+  ] },
+  { id: 'sparkle', label: 'キラキラ', viewBox: '0 0 24 24', paths: [
+    'M11 3c.5 4.4 2.2 6.1 6.6 6.6-4.4.5-6.1 2.2-6.6 6.6-.5-4.4-2.2-6.1-6.6-6.6C8.8 9.1 10.5 7.4 11 3z',
+    'M19 14c.3 2.2 1.1 3 3.3 3.3-2.2.3-3 1.1-3.3 3.3-.3-2.2-1.1-3-3.3-3.3 2.2-.3 3-1.1 3.3-3.3z'
+  ] },
+  { id: 'arrow', label: '矢印', viewBox: '0 0 24 24', paths: [
+    'M3.5 11h12.7l-4.6-4.6L13 5l7 7-7 7-1.4-1.4 4.6-4.6H3.5z'
+  ] },
+  { id: 'check', label: 'チェック', viewBox: '0 0 24 24', paths: [
+    'M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z'
+  ] },
+  { id: 'leaf', label: '葉', viewBox: '0 0 24 24', paths: [
+    'M5 20C4.6 11.5 10.5 4.6 20 4c.4 8.5-5.5 15.4-15 16zM5 20c1.5-5 4.5-8.5 9-11-3.5 3.5-6 7.5-7.5 11.5z'
+  ] },
+  { id: 'flower', label: '花', viewBox: '0 0 24 24', paths: [
+    'M12 8.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7z',
+    'M12 2.5c1.7 1.2 1.7 3.8 0 5.5-1.7-1.7-1.7-4.3 0-5.5zM12 16c1.7 1.7 1.7 4.3 0 5.5-1.7-1.2-1.7-3.8 0-5.5zM2.5 12c1.2-1.7 3.8-1.7 5.5 0-1.7 1.7-4.3 1.7-5.5 0zM16 12c1.7-1.7 4.3-1.7 5.5 0-1.2 1.7-3.8 1.7-5.5 0z'
+  ] }
+];
+
+function getShowcaseIcon(id) {
+  return SHOWCASE_ICONS.find(i => i.id === id) || null;
+}
+
+// --- cover フィット (純粋関数): 枠を埋める切り抜き配置を返す ---
+// 戻り値の dx/dy/dw/dh は「枠左上を原点とした画像の描画矩形」、sx..sh は元画像側の切り出し矩形
+function computeCoverFit(imgW, imgH, frameW, frameH, offsetX, offsetY, userScale) {
+  const base = Math.max(frameW / Math.max(1, imgW), frameH / Math.max(1, imgH));
+  const f = base * Math.max(0.2, userScale || 1);
+  const dw = imgW * f, dh = imgH * f;
+  let dx = (frameW - dw) / 2 + (offsetX || 0) * frameW;
+  let dy = (frameH - dh) / 2 + (offsetY || 0) * frameH;
+  dx = Math.min(0, Math.max(frameW - dw, dx));
+  dy = Math.min(0, Math.max(frameH - dh, dy));
+  return { dx, dy, dw, dh, sx: -dx / f, sy: -dy / f, sw: frameW / f, sh: frameH / f, scale: f };
+}
+
+// --- データ既定値とスターター型 (§12.9-6: P7a に2種同梱) ---
+let showcaseUidCounter = 0;
+function showcaseUid(prefix) {
+  return prefix + '_' + Date.now().toString(36) + '_' + (showcaseUidCounter++).toString(36) + Math.random().toString(36).slice(2, 5);
+}
+
+function createDefaultShowcase() {
+  return {
+    background: { type: 'active_photo', color: '#ffffff', color2: '#f3e9d2', washSide: 'none', washColor: '#ffffff', washOpacity: 0.55 },
+    slots: [], texts: [], badges: [], decors: []
+  };
+}
+
+function ensureShowcase() {
+  project.templateData = project.templateData || {};
+  if (!project.templateData.showcase) project.templateData.showcase = createDefaultShowcase();
+  const sc = project.templateData.showcase;
+  sc.background = Object.assign(createDefaultShowcase().background, sc.background || {});
+  sc.slots = sc.slots || [];
+  sc.texts = sc.texts || [];
+  sc.badges = sc.badges || [];
+  sc.decors = sc.decors || [];
+  return sc;
+}
+
+function makeShowcaseSlot(x, y, w, h, shape) {
+  return {
+    id: showcaseUid('slot'), x, y, w, h, shape: shape || 'round', radius: 0.02,
+    photoMd5: '', assetId: '', offsetX: 0, offsetY: 0, scale: 1,
+    borderWidth: 3, borderColor: '#c5ad73', shadow: true,
+    caption: '', captionStyle: 'none', assignedBy: ''
+  };
+}
+
+function makeShowcaseText(x, y, w, text, fontSize, decor) {
+  return {
+    id: showcaseUid('text'), x, y, w, h: 0.1, text: text || '', decor: decor || 'none',
+    bandColor: '#ffffff', bandOpacity: 0.75, rotation: 0,
+    style: { fontFamily: 'serif', fontSize: fontSize || 34, color: '#3d352e', bold: false, align: 'center' }
+  };
+}
+
+function makeShowcaseBadge(x, y) {
+  return {
+    id: showcaseUid('badge'), x, y, size: 0.16, shape: 'circle',
+    iconId: 'sparkle', iconAssetId: '', head: 'おすすめ', sub: '',
+    color: '#ffffff', bgColor: '#b98a2f'
+  };
+}
+
+function createShowcaseStarter(kind) {
+  const sc = createDefaultShowcase();
+  if (kind === 'hero') {
+    sc.background.type = 'active_photo';
+    sc.background.washSide = 'left';
+    sc.background.washOpacity = 0.62;
+    const slot = makeShowcaseSlot(0.57, 0.3, 0.36, 0.36, 'circle');
+    slot.borderWidth = 6; slot.borderColor = '#ffffff';
+    sc.slots = [slot];
+    const title = makeShowcaseText(0.28, 0.3, 0.48, '商品タイトル', 44, 'band');
+    title.style.bold = true;
+    const sub = makeShowcaseText(0.28, 0.53, 0.48, 'おすすめポイントを\nここに入力', 28, 'none');
+    sub.style.color = '#5c4b3b';
+    sc.texts = [title, sub];
+    const badge = makeShowcaseBadge(0.15, 0.79);
+    badge.iconId = 'sparkle'; badge.head = '天然石'; badge.sub = '使用';
+    sc.badges = [badge];
+  } else if (kind === 'multi') {
+    sc.background.type = 'solid';
+    sc.background.color = '#fffdf7';
+    const title = makeShowcaseText(0.5, 0.09, 0.9, 'いろいろな角度から', 40, 'none');
+    title.style.bold = true; title.style.color = '#9c7d3c';
+    sc.texts = [title];
+    const pos = [[0.04, 0.18], [0.36, 0.18], [0.68, 0.18], [0.2, 0.56], [0.52, 0.56]];
+    sc.slots = pos.map(([x, y]) => {
+      const sl = makeShowcaseSlot(x, y, 0.28, 0.3, 'round');
+      sl.captionStyle = 'bottom-band';
+      return sl;
+    });
+  }
+  return sc;
+}
+
+// --- 統一ジオメトリ操作契約 (案A+) ---
+let currentArtAspect = 1; // 描画時に composeArtboard が更新する (幅/高さ)
+
+function getElementRect(type, obj) {
+  if (!obj) return null;
+  if (type === 'slot') return { x: obj.x, y: obj.y, w: obj.w, h: obj.h };
+  if (type === 'text') {
+    const w = obj.w || 0.3, h = obj.h || 0.08;
+    return { x: obj.x - w / 2, y: obj.y - h / 2, w, h };
+  }
+  if (type === 'badge') {
+    const size = obj.size || 0.15;
+    const w = obj.shape === 'pill' ? size * 2.2 : size;
+    const h = (obj.shape === 'pill' ? size * 0.92 : size) * currentArtAspect;
+    return { x: obj.x - w / 2, y: obj.y - h / 2, w, h };
+  }
+  if (type === 'decor') {
+    const w = obj.scale || 0.15;
+    const img = obj.assetId ? stampImageCache.get(obj.assetId) : null;
+    const imgAspect = img ? (img.naturalWidth / Math.max(1, img.naturalHeight)) : 1;
+    const h = w * currentArtAspect / Math.max(0.05, imgAspect);
+    return { x: obj.x - w / 2, y: obj.y - h / 2, w, h };
+  }
+  return null;
+}
+
+function applyElementRect(type, obj, rect) {
+  if (!obj || !rect) return;
+  const w = Math.max(0.03, rect.w), h = Math.max(0.02, rect.h);
+  if (type === 'slot') {
+    obj.x = rect.x; obj.y = rect.y; obj.w = w; obj.h = h;
+  } else if (type === 'text') {
+    obj.x = rect.x + w / 2; obj.y = rect.y + h / 2; obj.w = w; obj.h = h;
+  } else if (type === 'badge') {
+    obj.x = rect.x + w / 2; obj.y = rect.y + h / 2;
+    obj.size = obj.shape === 'pill' ? w / 2.2 : w;
+  } else if (type === 'decor') {
+    obj.x = rect.x + w / 2; obj.y = rect.y + h / 2; obj.scale = w;
+  }
+}
+
+function findShowcaseEl(type, id) {
+  const sc = ensureShowcase();
+  const arr = type === 'slot' ? sc.slots : type === 'text' ? sc.texts : type === 'badge' ? sc.badges : sc.decors;
+  return arr.find(e => e.id === id) || null;
+}
+
+function hitTestShowcaseAt(pt) {
+  if (!project || project.templateType !== 'showcase') return null;
+  const sc = ensureShowcase();
+  const order = [['text', sc.texts], ['badge', sc.badges], ['decor', sc.decors], ['slot', sc.slots]];
+  for (const [type, arr] of order) {
+    for (let i = arr.length - 1; i >= 0; i--) {
+      const r = getElementRect(type, arr[i]);
+      if (r && pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h) {
+        return { type, obj: arr[i] };
+      }
+    }
+  }
+  return null;
+}
+
+// --- マグネットスナップ (純粋関数): 画布の端・中央と他要素の端・中央へ吸着 ---
+function computeSnapRect(rect, otherRects, threshold) {
+  const th = threshold || 0.012;
+  const vCands = [0, 0.5, 1], hCands = [0, 0.5, 1];
+  for (const o of otherRects || []) {
+    vCands.push(o.x, o.x + o.w / 2, o.x + o.w);
+    hCands.push(o.y, o.y + o.h / 2, o.y + o.h);
+  }
+  const nearest = (val, cands) => {
+    let best = null, bd = th;
+    for (const c of cands) { const d = Math.abs(c - val); if (d < bd) { bd = d; best = c; } }
+    return best;
+  };
+  let { x, y, w, h } = rect;
+  const vGuides = [], hGuides = [];
+  let s = nearest(x, vCands);
+  if (s != null) { x = s; vGuides.push(s); }
+  else if ((s = nearest(x + w / 2, vCands)) != null) { x = s - w / 2; vGuides.push(s); }
+  else if ((s = nearest(x + w, vCands)) != null) { x = s - w; vGuides.push(s); }
+  s = nearest(y, hCands);
+  if (s != null) { y = s; hGuides.push(s); }
+  else if ((s = nearest(y + h / 2, hCands)) != null) { y = s - h / 2; hGuides.push(s); }
+  else if ((s = nearest(y + h, hCands)) != null) { y = s - h; hGuides.push(s); }
+  return { rect: { x, y, w, h }, vGuides, hGuides };
+}
+
+// --- §12.11: 自動写真割り当て (ボタン押下時のみ・手動枠は上書きしない) ---
+function autoAssignShowcasePhotos(showcase, photoMd5s) {
+  const manualUsed = new Set();
+  for (const sl of showcase.slots) {
+    if (sl.photoMd5 && sl.assignedBy !== 'auto') manualUsed.add(sl.photoMd5);
+  }
+  const queue = (photoMd5s || []).filter(m => m && !manualUsed.has(m));
+  let qi = 0, assigned = 0;
+  for (const sl of showcase.slots) {
+    if (sl.assetId) continue;
+    if (sl.photoMd5 && sl.assignedBy !== 'auto') continue; // 手動設定した枠は再割り当てでも上書きしない
+    if (qi < queue.length) {
+      sl.photoMd5 = queue[qi++]; sl.assignedBy = 'auto'; assigned++;
+    } else if (sl.assignedBy === 'auto') {
+      sl.photoMd5 = ''; sl.assignedBy = '';
+    }
+  }
+  return assigned;
+}
+
+// --- §12.9-5: ユーザーテンプレート抽出 (photoMd5 のみ空にし、文言・書式・共通 assetId は既定値として保持) ---
+function buildUserTemplateFromProject(proj, name, clearTexts) {
+  const td = (proj && proj.templateData) || {};
+  const sc = JSON.parse(JSON.stringify(td.showcase || createDefaultShowcase()));
+  for (const sl of sc.slots || []) { sl.photoMd5 = ''; sl.assignedBy = ''; }
+  if (clearTexts) for (const t of sc.texts || []) t.text = '';
+  return {
+    id: '', name: name || 'マイテンプレート', templateType: 'showcase',
+    artboardPreset: (proj && proj.artboardPreset) || 'native',
+    showcase: sc, savedAt: Date.now()
+  };
+}
+
+function hexToRgbTriplet(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
+  if (!m) return '255,255,255';
+  const n = parseInt(m[1], 16);
+  return ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255);
+}
+
+function traceSlotPath(ctx, x, y, w, h, shape, radiusPx) {
+  ctx.beginPath();
+  if (shape === 'circle') {
+    ctx.ellipse(x + w / 2, y + h / 2, Math.max(0.5, w / 2), Math.max(0.5, h / 2), 0, 0, Math.PI * 2);
+  } else if (shape === 'round') {
+    const r = Math.max(0, Math.min(radiusPx || 0, w / 2, h / 2));
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.arcTo(x + w, y, x + w, y + r, r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+    ctx.lineTo(x + r, y + h);
+    ctx.arcTo(x, y + h, x, y + h - r, r);
+    ctx.lineTo(x, y + r);
+    ctx.arcTo(x, y, x + r, y, r);
+    ctx.closePath();
+  } else {
+    ctx.rect(x, y, w, h);
+  }
+}
+
+function drawShowcaseSlot(ctx, slot, artW, artH, sf) {
+  const x = slot.x * artW, y = slot.y * artH, w = slot.w * artW, h = slot.h * artH;
+  const radiusPx = (slot.radius || 0) * artW;
+  if (slot.shadow) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.3)';
+    ctx.shadowBlur = 12 * sf;
+    ctx.shadowOffsetY = 5 * sf;
+    traceSlotPath(ctx, x, y, w, h, slot.shape, radiusPx);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.restore();
+  }
+  const img = slot.assetId ? stampImageCache.get(slot.assetId)
+    : (slot.photoMd5 ? itemPhotoImageCache.get(slot.photoMd5) : null);
+  if (img) {
+    const fit = computeCoverFit(img.naturalWidth, img.naturalHeight, w, h, slot.offsetX, slot.offsetY, slot.scale);
+    ctx.save();
+    traceSlotPath(ctx, x, y, w, h, slot.shape, radiusPx);
+    ctx.clip();
+    ctx.drawImage(img, x + fit.dx, y + fit.dy, fit.dw, fit.dh);
+    if (slot.caption && slot.captionStyle === 'bottom-band') {
+      const bh = h * 0.2;
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.fillRect(x, y + h - bh, w, bh);
+      drawCrispText(ctx, slot.caption, x + w / 2, y + h - bh / 2, {
+        fontSize: Math.round(22 * sf), fontFamily: 'serif', color: '#ffffff', haloWidth: 0, align: 'center', maxWidth: w * 0.92
+      });
+    }
+    ctx.restore();
+  } else {
+    ctx.save();
+    traceSlotPath(ctx, x, y, w, h, slot.shape, radiusPx);
+    ctx.fillStyle = '#f1f5f9';
+    ctx.fill();
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = Math.max(1, 1.5 * sf);
+    ctx.setLineDash([5 * sf, 4 * sf]);
+    ctx.stroke();
+    ctx.restore();
+    drawCrispText(ctx, '写真未設定', x + w / 2, y + h / 2, {
+      fontSize: Math.round(20 * sf), fontFamily: 'sans', color: '#94a3b8', haloWidth: 0, align: 'center'
+    });
+  }
+  if (slot.borderWidth > 0) {
+    ctx.save();
+    traceSlotPath(ctx, x, y, w, h, slot.shape, radiusPx);
+    ctx.strokeStyle = slot.borderColor || '#ffffff';
+    ctx.lineWidth = slot.borderWidth * sf;
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (slot.caption && slot.captionStyle === 'below') {
+    drawCrispText(ctx, slot.caption, x + w / 2, y + h + 14 * sf, {
+      fontSize: Math.round(22 * sf), fontFamily: 'serif', color: '#5c4b3b', haloWidth: Math.round(3 * sf), align: 'center', maxWidth: w
+    });
+  }
+}
+
+function drawShowcaseDecor(ctx, d, artW, artH, sf) {
+  const img = d.assetId ? stampImageCache.get(d.assetId) : null;
+  if (!img) return; // 削除済みの素材は安全にスキップする (§12.9-5)
+  const dw = artW * (d.scale || 0.15);
+  const dh = dw * (img.naturalHeight / Math.max(1, img.naturalWidth));
+  ctx.save();
+  ctx.globalAlpha = d.opacity != null ? d.opacity : 1;
+  ctx.translate(d.x * artW, d.y * artH);
+  if (d.rotation) ctx.rotate(d.rotation * Math.PI / 180);
+  ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+  ctx.restore();
+}
+
+function drawShowcaseIcon(ctx, badge, cx, cy, sizePx) {
+  if (badge.iconAssetId) {
+    const img = stampImageCache.get(badge.iconAssetId);
+    if (img) {
+      const dh = sizePx * (img.naturalHeight / Math.max(1, img.naturalWidth));
+      ctx.drawImage(img, cx - sizePx / 2, cy - dh / 2, sizePx, dh);
+      return;
+    }
+    // 削除済み素材はアイコンへフォールバック (安全スキップ)
+  }
+  const icon = getShowcaseIcon(badge.iconId);
+  if (!icon) return;
+  ctx.save();
+  ctx.translate(cx - sizePx / 2, cy - sizePx / 2);
+  ctx.scale(sizePx / 24, sizePx / 24);
+  ctx.fillStyle = badge.color || '#ffffff';
+  for (const d of icon.paths) ctx.fill(new Path2D(d));
+  ctx.restore();
+}
+
+function drawShowcaseBadge(ctx, b, artW, artH, sf) {
+  const cx = b.x * artW, cy = b.y * artH;
+  const d = (b.size || 0.15) * artW;
+  ctx.save();
+  ctx.fillStyle = b.bgColor || '#b98a2f';
+  if (b.shape === 'pill') {
+    const w = d * 2.2, h = d * 0.92;
+    traceSlotPath(ctx, cx - w / 2, cy - h / 2, w, h, 'round', h / 2);
+    ctx.fill();
+    drawShowcaseIcon(ctx, b, cx - w / 2 + h * 0.55, cy, h * 0.52);
+    const tx = cx - w / 2 + h * 1.02;
+    drawCrispText(ctx, b.head || '', tx, cy - h * 0.16, {
+      fontSize: Math.round(h * 0.3), fontFamily: 'sans', bold: true, color: b.color || '#ffffff', haloWidth: 0, align: 'left'
+    });
+    if (b.sub) {
+      drawCrispText(ctx, b.sub, tx, cy + h * 0.22, {
+        fontSize: Math.round(h * 0.21), fontFamily: 'sans', color: b.color || '#ffffff', haloWidth: 0, align: 'left'
+      });
+    }
+  } else {
+    ctx.beginPath();
+    ctx.arc(cx, cy, d / 2, 0, Math.PI * 2);
+    ctx.fill();
+    drawShowcaseIcon(ctx, b, cx, cy - d * 0.19, d * 0.34);
+    drawCrispText(ctx, b.head || '', cx, cy + d * 0.15, {
+      fontSize: Math.round(d * 0.16), fontFamily: 'sans', bold: true, color: b.color || '#ffffff', haloWidth: 0, align: 'center', maxWidth: d * 0.9
+    });
+    if (b.sub) {
+      drawCrispText(ctx, b.sub, cx, cy + d * 0.33, {
+        fontSize: Math.round(d * 0.11), fontFamily: 'sans', color: b.color || '#ffffff', haloWidth: 0, align: 'center', maxWidth: d * 0.9
+      });
+    }
+  }
+  ctx.restore();
+}
+
+function drawShowcaseText(ctx, t, artW, artH, sf) {
+  const st = t.style || {};
+  const fontSize = Math.round((st.fontSize || 34) * sf);
+  const w = (t.w || 0.4) * artW;
+  const block = measureTextBlock(t.text || '', fontSize, st.fontFamily || 'serif', { maxWidth: w, bold: !!st.bold });
+  const cx = t.x * artW, cy = t.y * artH;
+  t.h = block.height / Math.max(1, artH); // 実測高さをヒット判定と一致させる
+  ctx.save();
+  if (t.rotation) {
+    ctx.translate(cx, cy);
+    ctx.rotate(t.rotation * Math.PI / 180);
+    ctx.translate(-cx, -cy);
+  }
+  if (t.decor === 'band' || t.decor === 'ribbon') {
+    const padX = fontSize * 0.5, padY = fontSize * 0.3;
+    const bw = block.width + padX * 2, bh = block.height + padY * 2;
+    const alpha = t.bandOpacity != null ? t.bandOpacity : 0.75;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = t.bandColor || '#ffffff';
+    ctx.fillRect(cx - bw / 2, cy - bh / 2, bw, bh);
+    if (t.decor === 'ribbon') {
+      ctx.globalAlpha = alpha * 0.72;
+      ctx.beginPath();
+      ctx.moveTo(cx - bw / 2, cy - bh / 2);
+      ctx.lineTo(cx - bw / 2 - fontSize * 0.38, cy);
+      ctx.lineTo(cx - bw / 2, cy + bh / 2);
+      ctx.closePath(); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(cx + bw / 2, cy - bh / 2);
+      ctx.lineTo(cx + bw / 2 + fontSize * 0.38, cy);
+      ctx.lineTo(cx + bw / 2, cy + bh / 2);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+  }
+  drawCrispText(ctx, t.text || '', cx, cy, {
+    fontSize, fontFamily: st.fontFamily || 'serif', color: st.color || '#3d352e',
+    bold: !!st.bold, align: st.align || 'center', haloWidth: Math.round(4 * sf), maxWidth: w
+  });
+  ctx.restore();
+}
+
+let selectedShowcaseEl = null; // { type: 'slot'|'text'|'badge'|'decor', id }
+let lastSnapGuides = { v: [], h: [] };
+
+function drawShowcaseSelection(ctx, artW, artH, sf) {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(219,39,119,0.65)';
+  ctx.lineWidth = Math.max(1, 1.5 * sf);
+  for (const gx of lastSnapGuides.v) {
+    ctx.beginPath(); ctx.moveTo(gx * artW, 0); ctx.lineTo(gx * artW, artH); ctx.stroke();
+  }
+  for (const gy of lastSnapGuides.h) {
+    ctx.beginPath(); ctx.moveTo(0, gy * artH); ctx.lineTo(artW, gy * artH); ctx.stroke();
+  }
+  if (selectedShowcaseEl) {
+    const el = findShowcaseEl(selectedShowcaseEl.type, selectedShowcaseEl.id);
+    if (el) {
+      const r = getElementRect(selectedShowcaseEl.type, el);
+      ctx.strokeStyle = '#0f766e';
+      ctx.lineWidth = Math.max(1.5, 2 * sf);
+      ctx.setLineDash([5 * sf, 4 * sf]);
+      ctx.strokeRect(r.x * artW, r.y * artH, r.w * artW, r.h * artH);
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#0f766e';
+      const hs = 10 * sf;
+      ctx.fillRect((r.x + r.w) * artW - hs / 2, (r.y + r.h) * artH - hs / 2, hs, hs);
+    }
+  }
+  ctx.restore();
+}
+
+function drawShowcase(ctx, artW, artH, sf, processedSubjectCanvas, options) {
+  const sc = ensureShowcase();
+  currentArtAspect = artW / Math.max(1, artH);
+  const bg = sc.background || {};
+  if (bg.type === 'solid') {
+    ctx.fillStyle = bg.color || '#ffffff';
+    ctx.fillRect(0, 0, artW, artH);
+  } else if (bg.type === 'gradient') {
+    const g = ctx.createLinearGradient(0, 0, 0, artH);
+    g.addColorStop(0, bg.color || '#ffffff');
+    g.addColorStop(1, bg.color2 || '#f3e9d2');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, artW, artH);
+  } else {
+    if (processedSubjectCanvas) {
+      const fit = computeCoverFit(processedSubjectCanvas.width, processedSubjectCanvas.height, artW, artH, 0, 0, 1);
+      ctx.drawImage(processedSubjectCanvas, fit.dx, fit.dy, fit.dw, fit.dh);
+    } else {
+      ctx.fillStyle = bg.color || '#ffffff';
+      ctx.fillRect(0, 0, artW, artH);
+    }
+  }
+  // 背景ソフトウォッシュ (§12.9-1): 文字側の端へ半透明グラデーションを敷く
+  if (bg.washSide && bg.washSide !== 'none') {
+    const rgb = hexToRgbTriplet(bg.washColor || '#ffffff');
+    const op = bg.washOpacity != null ? bg.washOpacity : 0.55;
+    let g = null;
+    if (bg.washSide === 'left') g = ctx.createLinearGradient(0, 0, artW * 0.55, 0);
+    else if (bg.washSide === 'right') g = ctx.createLinearGradient(artW, 0, artW * 0.45, 0);
+    else if (bg.washSide === 'top') g = ctx.createLinearGradient(0, 0, 0, artH * 0.55);
+    else if (bg.washSide === 'bottom') g = ctx.createLinearGradient(0, artH, 0, artH * 0.45);
+    if (g) {
+      g.addColorStop(0, 'rgba(' + rgb + ',' + op + ')');
+      g.addColorStop(1, 'rgba(' + rgb + ',0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, artW, artH);
+    }
+  }
+  for (const slot of sc.slots) drawShowcaseSlot(ctx, slot, artW, artH, sf);
+  for (const d of sc.decors) drawShowcaseDecor(ctx, d, artW, artH, sf);
+  for (const b of sc.badges) drawShowcaseBadge(ctx, b, artW, artH, sf);
+  for (const t of sc.texts) drawShowcaseText(ctx, t, artW, artH, sf);
+  if (!options.forExport) drawShowcaseSelection(ctx, artW, artH, sf);
+}
+
 async function composeArtboard(ctx, artW, artH, processedSubjectCanvas, opts) {
   const options = opts || {};
   const sf = artW / 1000;
@@ -2837,6 +4255,14 @@ async function composeArtboard(ctx, artW, artH, processedSubjectCanvas, opts) {
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, artW, artH);
     }
+  }
+
+  // P6 (§8 提案C-1): 「元の写真と比べる」押下中は加工前の写真だけを表示する
+  if (options.showOriginal && options.originalCanvas) {
+    const oc = options.originalCanvas;
+    const fitSc = Math.min(artW / oc.width, artH / oc.height);
+    ctx.drawImage(oc, (artW - oc.width * fitSc) / 2, (artH - oc.height * fitSc) / 2, oc.width * fitSc, oc.height * fitSc);
+    return;
   }
 
   const td = project.templateData || {};
@@ -2879,7 +4305,8 @@ async function composeArtboard(ctx, artW, artH, processedSubjectCanvas, opts) {
       bold: true,
       color: '#9c7d3c',
       haloWidth: 0,
-      align: 'center'
+      align: 'center',
+      maxWidth: artW * 0.9
     });
 
     const is2x2 = td.charmCols === '2x2';
@@ -2948,7 +4375,8 @@ async function composeArtboard(ctx, artW, artH, processedSubjectCanvas, opts) {
       bold: true,
       color: '#9c7d3c',
       haloWidth: 0,
-      align: 'center'
+      align: 'center',
+      maxWidth: artW * 0.9
     });
     ctx.save();
     ctx.strokeStyle = '#e5dcc5';
@@ -2973,15 +4401,19 @@ async function composeArtboard(ctx, artW, artH, processedSubjectCanvas, opts) {
       fontFamily: 'serif',
       color: '#5c4b3b',
       haloWidth: 0,
-      align: 'left'
+      align: 'left',
+      maxWidth: artW * 0.44
     });
     drawCrispText(ctx, td.infoFooter || '', artW * 0.5, artH * 0.78, {
       fontSize: Math.round(26 * sf),
       fontFamily: 'serif',
       color: '#5c4b3b',
       haloWidth: 0,
-      align: 'center'
+      align: 'center',
+      maxWidth: artW * 0.9
     });
+  } else if (tpl === 'showcase') {
+    drawShowcase(ctx, artW, artH, sf, processedSubjectCanvas, options);
   }
 
   // Common Stamp / Logo overlay
@@ -3075,7 +4507,9 @@ function renderStageNow() {
   const processed = buildProcessedSubjectCanvas(false);
   composeArtboard(ctx, cw, ch, processed, {
     checkerboard: document.getElementById('checker-toggle').checked,
-    forExport: false
+    forExport: false,
+    showOriginal: showOriginalPreview,
+    originalCanvas: previewBaseCanvas
   });
 }
 
@@ -3140,6 +4574,7 @@ function artboardNormToSubjectNorm(nx, ny) {
 
 function paintMaskStroke(snx0, sny0, snx1, sny1, mode) {
   if (maskCanvas.width === 0 || maskCanvas.height === 0) return;
+  maskVersion++;
   const ctx = maskCanvas.getContext('2d');
   const x0 = snx0 * maskCanvas.width, y0 = sny0 * maskCanvas.height;
   const x1 = snx1 * maskCanvas.width, y1 = sny1 * maskCanvas.height;
@@ -3220,6 +4655,20 @@ window.addEventListener('keydown', e => {
   }
 });
 window.addEventListener('keyup', e => { if (e.code === 'Space') spaceKeyDown = false; });
+
+const compareBeforeBtn = document.getElementById('compare-before-btn');
+if (compareBeforeBtn) {
+  compareBeforeBtn.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    showOriginalPreview = true;
+    scheduleRender();
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(evName => {
+    compareBeforeBtn.addEventListener(evName, () => {
+      if (showOriginalPreview) { showOriginalPreview = false; scheduleRender(); }
+    });
+  });
+}
 
 const stageCanvasEl = document.getElementById('stage-canvas');
 const stageVpEl = document.getElementById('stage-viewport');
@@ -3330,6 +4779,40 @@ stageCanvasEl.addEventListener('pointerdown', e => {
     return;
   }
 
+  // P7: 紹介シート部品のヒット判定 (注記の背面・共通ロゴの前面に描かれるため、この順で拾う)
+  if (project.templateType === 'showcase' && currentTool === 'select') {
+    if (selectedShowcaseEl) {
+      const selObj = findShowcaseEl(selectedShowcaseEl.type, selectedShowcaseEl.id);
+      if (selObj) {
+        const sr = getElementRect(selectedShowcaseEl.type, selObj);
+        if (sr && Math.abs(pt.x - (sr.x + sr.w)) < 0.03 && Math.abs(pt.y - (sr.y + sr.h)) < 0.03) {
+          pushUndoState();
+          dragState = { kind: 'drag_showcase_resize', type: selectedShowcaseEl.type, obj: selObj, origRect: sr, startX: pt.x, startY: pt.y };
+          scheduleRender();
+          return;
+        }
+      }
+    }
+    const scHit = hitTestShowcaseAt(pt);
+    if (scHit) {
+      pushUndoState();
+      selectedShowcaseEl = { type: scHit.type, id: scHit.obj.id };
+      selectedAnnotationId = null;
+      selectedStampUid = null;
+      const sr = getElementRect(scHit.type, scHit.obj);
+      if (scHit.type === 'slot' && (scHit.obj.photoMd5 || scHit.obj.assetId) && !e.altKey) {
+        dragState = { kind: 'drag_slot_pan', obj: scHit.obj, startX: pt.x, startY: pt.y, origOffX: scHit.obj.offsetX || 0, origOffY: scHit.obj.offsetY || 0, rect: sr };
+      } else {
+        dragState = { kind: 'drag_showcase', type: scHit.type, obj: scHit.obj, origRect: sr, startX: pt.x, startY: pt.y };
+      }
+      renderShowcaseInspector();
+      switchRightTab('template');
+      scheduleRender();
+      return;
+    }
+    selectedShowcaseEl = null;
+  }
+
   for (let i = (project.stamps || []).length - 1; i >= 0; i--) {
     const st = project.stamps[i];
     if (Math.hypot(st.cx - pt.x, st.cy - pt.y) < Math.max(0.06, (st.scale || 0.15) * 0.6)) {
@@ -3438,6 +4921,40 @@ stageCanvasEl.addEventListener('pointermove', e => {
     scheduleRender();
     return;
   }
+  if (dragState.kind === 'drag_showcase') {
+    const o = dragState.origRect;
+    let rect = { x: o.x + (pt.x - dragState.startX), y: o.y + (pt.y - dragState.startY), w: o.w, h: o.h };
+    const others = [];
+    const sc = ensureShowcase();
+    const groups = [['slot', sc.slots], ['text', sc.texts], ['badge', sc.badges], ['decor', sc.decors]];
+    for (const [t, arr] of groups) {
+      for (const el of arr) {
+        if (el !== dragState.obj) { const r = getElementRect(t, el); if (r) others.push(r); }
+      }
+    }
+    const snapped = computeSnapRect(rect, others, 0.012);
+    lastSnapGuides = { v: snapped.vGuides, h: snapped.hGuides };
+    applyElementRect(dragState.type, dragState.obj, snapped.rect);
+    scheduleRender();
+    return;
+  }
+  if (dragState.kind === 'drag_showcase_resize') {
+    const o = dragState.origRect;
+    applyElementRect(dragState.type, dragState.obj, {
+      x: o.x, y: o.y,
+      w: Math.max(0.03, o.w + (pt.x - dragState.startX)),
+      h: Math.max(0.03, o.h + (pt.y - dragState.startY))
+    });
+    scheduleRender();
+    return;
+  }
+  if (dragState.kind === 'drag_slot_pan') {
+    const r = dragState.rect;
+    dragState.obj.offsetX = Math.max(-1, Math.min(1, dragState.origOffX + (pt.x - dragState.startX) / Math.max(0.01, r.w)));
+    dragState.obj.offsetY = Math.max(-1, Math.min(1, dragState.origOffY + (pt.y - dragState.startY) / Math.max(0.01, r.h)));
+    scheduleRender();
+    return;
+  }
   if (dragState.kind === 'drag_stamp') {
     dragState.stamp.cx = Math.max(0.02, Math.min(0.98, pt.x + dragState.offX));
     dragState.stamp.cy = Math.max(0.02, Math.min(0.98, pt.y + dragState.offY));
@@ -3455,6 +4972,11 @@ stageCanvasEl.addEventListener('pointerup', e => {
   if (!dragState) return;
   const finished = dragState;
   dragState = null;
+  if (finished.kind === 'drag_showcase' || finished.kind === 'drag_showcase_resize' || finished.kind === 'drag_slot_pan') {
+    lastSnapGuides = { v: [], h: [] };
+    renderShowcaseInspector();
+    scheduleRender();
+  }
   if (finished.kind === 'new_callout') {
     const ann = finished.previewAnn;
     if (Math.hypot(ann.lx - ann.ax, ann.ly - ann.ay) < 0.025) {
@@ -3491,7 +5013,657 @@ stageCanvasEl.addEventListener('pointerup', e => {
   }
 });
 
+stageCanvasEl.addEventListener('dblclick', e => {
+  if (!project || project.templateType !== 'showcase') return;
+  const pt = canvasClientToArtboard(e.clientX, e.clientY);
+  const hit = hitTestShowcaseAt(pt);
+  if (hit && (hit.type === 'text' || hit.type === 'badge')) {
+    selectedShowcaseEl = { type: hit.type, id: hit.obj.id };
+    renderShowcaseInspector();
+    openShowcaseInlineEditor(hit);
+  }
+});
+
 // ===== Right Panel Controls & Sync =====
+// ===== P6 (§8): 手順モード (ガイド) =====
+// 格納先の確定 (Hydrogen 条件9): 既存7ツールと白背景/切り抜き/マスクは「抜き・白背景」タブ、
+// 注記は「石名・文字」タブ、テンプレートと共通ロゴは「テンプレ・ロゴ」タブ、Muse 連携は
+// 「ミューズ連携」タブ、Undo/履歴はステージツールバー、登録は上部/下部ボタンと最終確認画面に置く。
+// 手順モードはこれらを隠さず、ステップに対応するタブを開いて光を当てるだけ (移動は完全自由)。
+// 専門設定は「上級者向け：すべての設定」チェックで全て開ける (機能は消さない)。
+let guideStep = 1;
+let guideAdvancedOpen = false;
+// 手順モードで畳む上級セクションの目印 (tab-bg 内の section-box が含む要素)
+const GUIDE_ADVANCED_MARKERS = ['#polygon-actions', '#cut-tolerance', '#cut-shadow-enabled', '#brush-size', '#subj-scale'];
+
+function isGuideMode() { return editorSettings.guideMode !== 'full'; }
+
+function applyGuideMode() {
+  const guide = isGuideMode();
+  const toggleBtn = document.getElementById('guide-mode-toggle');
+  if (toggleBtn) toggleBtn.textContent = guide ? '全表示に切り替え' : '手順モードに戻す';
+  document.querySelectorAll('.guide-step-btn').forEach(b => {
+    b.classList.toggle('active', Number(b.dataset.step) === guideStep);
+    b.style.opacity = guide ? '1' : '0.55';
+  });
+  const stepLabels = (typeof project !== 'undefined' && project && project.templateType === 'showcase')
+    ? ['1. テンプレート', '2. 写真をはめる', '3. 文字と部品', '4. 仕上げ・登録']
+    : ['1. 写真を選ぶ', '2. 背景を白く', '3. 石名ラベル', '4. 仕上げ・登録'];
+  document.querySelectorAll('.guide-step-btn').forEach((b, i) => { if (stepLabels[i]) b.textContent = stepLabels[i]; });
+  document.querySelectorAll('#tab-bg .section-box').forEach(box => {
+    const advanced = GUIDE_ADVANCED_MARKERS.some(sel => box.querySelector(sel));
+    if (advanced) box.style.display = (guide && !guideAdvancedOpen) ? 'none' : '';
+  });
+}
+
+function goGuideStep(n) {
+  guideStep = n;
+  if (project && project.templateType === 'showcase') {
+    // §12.5.5: 紹介シート用ウィザード (1.テンプレート → 2.写真をはめる → 3.文字と部品 → 4.仕上げ・登録)
+    if (n === 4) openFinalConfirm();
+    else switchRightTab('template');
+    applyGuideMode();
+    return;
+  }
+  if (n === 1) {
+    const lp = document.querySelector('.left-panel');
+    if (lp) lp.scrollIntoView({ block: 'nearest' });
+  } else if (n === 2) {
+    switchRightTab('bg');
+  } else if (n === 3) {
+    switchRightTab('annotate');
+  } else if (n === 4) {
+    openFinalConfirm();
+  }
+  applyGuideMode();
+}
+
+function toggleGuideMode() {
+  editorSettings.guideMode = isGuideMode() ? 'full' : 'guide';
+  saveEditorSettings();
+  applyGuideMode();
+}
+
+function toggleGuideAdvanced(open) {
+  guideAdvancedOpen = !!open;
+  applyGuideMode();
+}
+
+// ===== P6 (§8): ラベル一式コピー =====
+function copyLabelSet() {
+  if (!project || !(project.annotations || []).length) { showToast('コピーするラベルがありません'); return; }
+  try {
+    localStorage.setItem('editor.copiedLabels', JSON.stringify(project.annotations));
+    showToast('ラベル一式をコピーしました（' + project.annotations.length + '件）');
+  } catch (e) { showToast('コピーに失敗しました'); }
+}
+
+function pasteLabelSet() {
+  if (!project) return;
+  let stored = null;
+  try { stored = JSON.parse(localStorage.getItem('editor.copiedLabels') || 'null'); } catch (e) { }
+  if (!Array.isArray(stored) || !stored.length) { showToast('コピーしたラベルがありません'); return; }
+  pushUndoState();
+  const stamp = Date.now().toString(36);
+  const clones = stored.map((a, i) => {
+    const c = JSON.parse(JSON.stringify(a));
+    c.id = 'ann_' + stamp + '_' + i;
+    return c;
+  });
+  project.annotations = (project.annotations || []).concat(clones);
+  selectedAnnotationId = clones[0].id;
+  renderAnnotationControls();
+  renderStage();
+  markDirty(true);
+  showToast('ラベルを貼り付けました（' + clones.length + '件）');
+}
+
+// ===== P6 (§8): 最終確認画面 =====
+async function openFinalConfirm() {
+  if (!project || !selectedItem) { showToast('先に商品と写真を選んでください'); return; }
+  const canvas = await composeArtboard({ forExport: true });
+  if (!canvas) { showToast('プレビューを作成できませんでした'); return; }
+  document.getElementById('final-confirm-img').src = canvas.toDataURL('image/png');
+  const trashCb = document.getElementById('export-trash-orig-cb');
+  document.getElementById('final-confirm-trash').checked = trashCb ? trashCb.checked : false;
+  document.getElementById('final-confirm-overlay').style.display = 'flex';
+}
+
+function closeFinalConfirm() {
+  document.getElementById('final-confirm-overlay').style.display = 'none';
+}
+
+async function confirmAndExport() {
+  const trashCb = document.getElementById('export-trash-orig-cb');
+  if (trashCb) trashCb.checked = document.getElementById('final-confirm-trash').checked;
+  closeFinalConfirm();
+  await exportToItem();
+}
+
+
+// ===== P7: 紹介シートのパネル・インスペクタ・ユーザーテンプレート =====
+function renderShowcasePanel() {
+  if (project.templateType !== 'showcase') return;
+  const sc = ensureShowcase();
+  const bg = sc.background || {};
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+  set('sc-bg-type', bg.type || 'active_photo');
+  set('sc-bg-color', bg.color || '#ffffff');
+  set('sc-bg-color2', bg.color2 || '#f3e9d2');
+  set('sc-wash-side', bg.washSide || 'none');
+  set('sc-wash-color', bg.washColor || '#ffffff');
+  set('sc-wash-opacity', Math.round((bg.washOpacity != null ? bg.washOpacity : 0.55) * 100));
+  renderShowcaseBulkForm();
+  renderShowcaseInspector();
+  renderUserTemplateList();
+}
+
+function updateShowcaseBackground(field, val) {
+  const sc = ensureShowcase();
+  sc.background[field] = val;
+  markDirty(true);
+  scheduleRender();
+}
+
+function showcasePhotoOptions(currentMd5, currentAssetId) {
+  const item = allItems.find(i => Number(i.id) === Number(selectedItemId));
+  const photos = (item && item.photos) || [];
+  return '<option value="">-- 写真なし --</option>' +
+    photos.map((ph, pi) => `<option value="md5:${escapeHtml(ph.md5Hash)}" ${currentMd5 === ph.md5Hash ? 'selected' : ''}>商品写真 #${pi + 1}</option>`).join('') +
+    (editorAssets.stamps || []).map(a => `<option value="asset:${escapeHtml(a.id)}" ${currentAssetId === a.id ? 'selected' : ''}>共通素材: ${escapeHtml(a.name)}</option>`).join('');
+}
+
+async function setShowcaseSlotPhoto(slot, encoded) {
+  slot.photoMd5 = '';
+  slot.assetId = '';
+  if (encoded && encoded.startsWith('md5:')) { slot.photoMd5 = encoded.slice(4); slot.assignedBy = 'manual'; }
+  else if (encoded && encoded.startsWith('asset:')) { slot.assetId = encoded.slice(6); slot.assignedBy = 'manual'; }
+  else slot.assignedBy = '';
+  await preloadProjectExtraImages();
+  markDirty(true);
+  scheduleRender();
+}
+
+function updateShowcaseEl(field, val) {
+  if (!selectedShowcaseEl) return;
+  const obj = findShowcaseEl(selectedShowcaseEl.type, selectedShowcaseEl.id);
+  if (!obj) return;
+  if (field.indexOf('style.') === 0) {
+    obj.style = obj.style || {};
+    obj.style[field.slice(6)] = val;
+  } else {
+    obj[field] = val;
+  }
+  markDirty(true);
+  scheduleRender();
+}
+
+function renderShowcaseInspector() {
+  const wrap = document.getElementById('sc-inspector');
+  if (!wrap) return;
+  if (project.templateType !== 'showcase' || !selectedShowcaseEl) {
+    wrap.innerHTML = '<div style="font-size:11px;color:#64748b;">キャンバス上の部品をクリックすると、ここで設定できます。文字とバッジはダブルクリックでも直接直せます。</div>';
+    return;
+  }
+  const type = selectedShowcaseEl.type;
+  const obj = findShowcaseEl(type, selectedShowcaseEl.id);
+  if (!obj) { wrap.innerHTML = ''; return; }
+  const del = '<button type="button" class="btn btn-danger btn-xs" onclick="deleteSelectedShowcaseEl()">この部品を削除</button>';
+  let html = '';
+  if (type === 'slot') {
+    html = `
+      <label style="font-size:11px;font-weight:700;">写真</label>
+      <select class="select-ctrl" style="margin-bottom:6px;" onchange="onInspectorSlotPhoto(this.value)">${showcasePhotoOptions(obj.photoMd5, obj.assetId)}</select>
+      <div class="grid-2" style="margin-bottom:6px;">
+        <div>
+          <label style="font-size:10px;font-weight:700;">枠の形</label>
+          <select class="select-ctrl" onchange="updateShowcaseEl('shape', this.value)">
+            <option value="rect" ${obj.shape === 'rect' ? 'selected' : ''}>四角</option>
+            <option value="round" ${obj.shape === 'round' ? 'selected' : ''}>角丸</option>
+            <option value="circle" ${obj.shape === 'circle' ? 'selected' : ''}>円形</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-size:10px;font-weight:700;">キャプションの位置</label>
+          <select class="select-ctrl" onchange="updateShowcaseEl('captionStyle', this.value)">
+            <option value="none" ${obj.captionStyle === 'none' ? 'selected' : ''}>なし</option>
+            <option value="bottom-band" ${obj.captionStyle === 'bottom-band' ? 'selected' : ''}>枠内の下帯</option>
+            <option value="below" ${obj.captionStyle === 'below' ? 'selected' : ''}>枠の下</option>
+          </select>
+        </div>
+      </div>
+      <label style="font-size:11px;font-weight:700;">キャプション</label>
+      <input type="text" class="input-ctrl" style="margin-bottom:6px;" value="${escapeHtml(obj.caption || '')}" oninput="updateShowcaseEl('caption', this.value)">
+      <div class="field-row">
+        <label>枠線の太さ</label>
+        <input type="range" min="0" max="12" value="${obj.borderWidth || 0}" oninput="updateShowcaseEl('borderWidth', Number(this.value))">
+        <input type="color" value="${escapeHtml(obj.borderColor || '#ffffff')}" onchange="updateShowcaseEl('borderColor', this.value)">
+      </div>
+      <div class="field-row">
+        <label>影を付ける</label>
+        <input type="checkbox" ${obj.shadow ? 'checked' : ''} onchange="updateShowcaseEl('shadow', this.checked)">
+      </div>
+      <div class="field-row">
+        <label>写真の拡大</label>
+        <input type="range" min="50" max="250" value="${Math.round((obj.scale || 1) * 100)}" oninput="updateShowcaseEl('scale', Number(this.value) / 100)">
+      </div>
+      <div style="font-size:10px;color:#475569;margin:4px 0;">枠の中をドラッグすると写真の位置が動きます。</div>
+      <button type="button" class="btn btn-xs" onclick="resetSlotOffset()">写真の位置と拡大をリセット</button>
+      ${del}`;
+  } else if (type === 'text') {
+    const st = obj.style || {};
+    html = `
+      <label style="font-size:11px;font-weight:700;">文字</label>
+      <textarea class="textarea-ctrl" style="min-height:52px;margin-bottom:6px;" oninput="updateShowcaseEl('text', this.value)">${escapeHtml(obj.text || '')}</textarea>
+      <div class="grid-2" style="margin-bottom:6px;">
+        <div>
+          <label style="font-size:10px;font-weight:700;">飾り</label>
+          <select class="select-ctrl" onchange="updateShowcaseEl('decor', this.value)">
+            <option value="none" ${obj.decor === 'none' ? 'selected' : ''}>なし</option>
+            <option value="band" ${obj.decor === 'band' ? 'selected' : ''}>帯</option>
+            <option value="ribbon" ${obj.decor === 'ribbon' ? 'selected' : ''}>リボン</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-size:10px;font-weight:700;">書体</label>
+          <select class="select-ctrl" onchange="updateShowcaseEl('style.fontFamily', this.value)">
+            <option value="serif" ${st.fontFamily === 'serif' ? 'selected' : ''}>明朝体 (上品)</option>
+            <option value="sans" ${st.fontFamily === 'sans' ? 'selected' : ''}>ゴシック体 (はっきり)</option>
+            <option value="round" ${st.fontFamily === 'round' ? 'selected' : ''}>丸ゴシック (やさしい)</option>
+            <option value="hand" ${st.fontFamily === 'hand' ? 'selected' : ''}>手書き風 (あたたかい)</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid-2" style="margin-bottom:6px;">
+        <div>
+          <label style="font-size:10px;font-weight:700;">文字サイズ</label>
+          <input type="number" class="input-ctrl" min="14" max="96" value="${st.fontSize || 34}" onchange="updateShowcaseEl('style.fontSize', Number(this.value))">
+        </div>
+        <div>
+          <label style="font-size:10px;font-weight:700;">揃え</label>
+          <select class="select-ctrl" onchange="updateShowcaseEl('style.align', this.value)">
+            <option value="left" ${st.align === 'left' ? 'selected' : ''}>左揃え</option>
+            <option value="center" ${st.align === 'center' || !st.align ? 'selected' : ''}>中央揃え</option>
+            <option value="right" ${st.align === 'right' ? 'selected' : ''}>右揃え</option>
+          </select>
+        </div>
+      </div>
+      <div class="field-row">
+        <label>文字の色</label>
+        <input type="color" value="${escapeHtml(st.color || '#3d352e')}" onchange="updateShowcaseEl('style.color', this.value)">
+        <label style="margin-left:8px;">太字</label>
+        <input type="checkbox" ${st.bold ? 'checked' : ''} onchange="updateShowcaseEl('style.bold', this.checked)">
+      </div>
+      <div class="field-row">
+        <label>帯の色</label>
+        <input type="color" value="${escapeHtml(obj.bandColor || '#ffffff')}" onchange="updateShowcaseEl('bandColor', this.value)">
+      </div>
+      <div class="field-row">
+        <label>帯の濃さ</label>
+        <input type="range" min="10" max="100" value="${Math.round((obj.bandOpacity != null ? obj.bandOpacity : 0.75) * 100)}" oninput="updateShowcaseEl('bandOpacity', Number(this.value) / 100)">
+      </div>
+      <div class="field-row">
+        <label>傾き</label>
+        <input type="range" min="-30" max="30" value="${obj.rotation || 0}" oninput="updateShowcaseEl('rotation', Number(this.value))">
+      </div>
+      ${del}`;
+  } else if (type === 'badge') {
+    const iconOpts = SHOWCASE_ICONS.map(i => `<option value="${i.id}" ${obj.iconId === i.id ? 'selected' : ''}>${escapeHtml(i.label)}</option>`).join('');
+    const assetOpts = '<option value="">-- アイコン素材なし --</option>' +
+      (editorAssets.stamps || []).map(a => `<option value="${escapeHtml(a.id)}" ${obj.iconAssetId === a.id ? 'selected' : ''}>共通素材: ${escapeHtml(a.name)}</option>`).join('');
+    html = `
+      <div class="grid-2" style="margin-bottom:6px;">
+        <div>
+          <label style="font-size:10px;font-weight:700;">形</label>
+          <select class="select-ctrl" onchange="updateShowcaseEl('shape', this.value)">
+            <option value="circle" ${obj.shape === 'circle' ? 'selected' : ''}>丸</option>
+            <option value="pill" ${obj.shape === 'pill' ? 'selected' : ''}>ピル (横長)</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-size:10px;font-weight:700;">アイコン</label>
+          <select class="select-ctrl" onchange="updateShowcaseEl('iconId', this.value)">${iconOpts}</select>
+        </div>
+      </div>
+      <label style="font-size:11px;font-weight:700;">アイコン素材 (任意・優先)</label>
+      <select class="select-ctrl" style="margin-bottom:6px;" onchange="onInspectorBadgeAsset(this.value)">${assetOpts}</select>
+      <label style="font-size:11px;font-weight:700;">見出し</label>
+      <input type="text" class="input-ctrl" style="margin-bottom:6px;" value="${escapeHtml(obj.head || '')}" oninput="updateShowcaseEl('head', this.value)">
+      <label style="font-size:11px;font-weight:700;">小見出し</label>
+      <input type="text" class="input-ctrl" style="margin-bottom:6px;" value="${escapeHtml(obj.sub || '')}" oninput="updateShowcaseEl('sub', this.value)">
+      <div class="field-row">
+        <label>大きさ</label>
+        <input type="range" min="6" max="30" value="${Math.round((obj.size || 0.15) * 100)}" oninput="updateShowcaseEl('size', Number(this.value) / 100)">
+      </div>
+      <div class="field-row">
+        <label>バッジの色</label>
+        <input type="color" value="${escapeHtml(obj.bgColor || '#b98a2f')}" onchange="updateShowcaseEl('bgColor', this.value)">
+      </div>
+      <div class="field-row">
+        <label>文字・アイコンの色</label>
+        <input type="color" value="${escapeHtml(obj.color || '#ffffff')}" onchange="updateShowcaseEl('color', this.value)">
+      </div>
+      ${del}`;
+  } else if (type === 'decor') {
+    const assetOpts = (editorAssets.stamps || []).map(a => `<option value="${escapeHtml(a.id)}" ${obj.assetId === a.id ? 'selected' : ''}>${escapeHtml(a.name)}</option>`).join('');
+    html = `
+      <label style="font-size:11px;font-weight:700;">素材</label>
+      <select class="select-ctrl" style="margin-bottom:6px;" onchange="onInspectorDecorAsset(this.value)">${assetOpts}</select>
+      <div class="field-row">
+        <label>大きさ</label>
+        <input type="range" min="4" max="50" value="${Math.round((obj.scale || 0.15) * 100)}" oninput="updateShowcaseEl('scale', Number(this.value) / 100)">
+      </div>
+      <div class="field-row">
+        <label>回転</label>
+        <input type="range" min="-180" max="180" value="${obj.rotation || 0}" oninput="updateShowcaseEl('rotation', Number(this.value))">
+      </div>
+      <div class="field-row">
+        <label>透明度</label>
+        <input type="range" min="10" max="100" value="${Math.round((obj.opacity != null ? obj.opacity : 1) * 100)}" oninput="updateShowcaseEl('opacity', Number(this.value) / 100)">
+      </div>
+      ${del}`;
+  }
+  wrap.innerHTML = html;
+}
+
+function onInspectorSlotPhoto(encoded) {
+  if (!selectedShowcaseEl || selectedShowcaseEl.type !== 'slot') return;
+  const slot = findShowcaseEl('slot', selectedShowcaseEl.id);
+  if (slot) setShowcaseSlotPhoto(slot, encoded);
+}
+
+async function onInspectorBadgeAsset(assetId) {
+  updateShowcaseEl('iconAssetId', assetId);
+  await preloadProjectExtraImages();
+  scheduleRender();
+}
+
+async function onInspectorDecorAsset(assetId) {
+  updateShowcaseEl('assetId', assetId);
+  await preloadProjectExtraImages();
+  scheduleRender();
+}
+
+function resetSlotOffset() {
+  if (!selectedShowcaseEl || selectedShowcaseEl.type !== 'slot') return;
+  const sl = findShowcaseEl('slot', selectedShowcaseEl.id);
+  if (!sl) return;
+  sl.offsetX = 0; sl.offsetY = 0; sl.scale = 1;
+  markDirty(true);
+  scheduleRender();
+}
+
+function renderShowcaseBulkForm() {
+  const wrap = document.getElementById('sc-bulk-form');
+  if (!wrap) return;
+  const sc = ensureShowcase();
+  if (!sc.texts.length && !sc.slots.length) {
+    wrap.innerHTML = '<div style="font-size:11px;color:#64748b;">部品がまだありません</div>';
+    return;
+  }
+  let html = '';
+  sc.texts.forEach((t, i) => {
+    html += `<label style="font-size:11px;font-weight:700;">文字 ${i + 1}</label>
+      <textarea class="textarea-ctrl" style="min-height:40px;margin-bottom:6px;" oninput="updateShowcaseTextById('${t.id}', this.value)">${escapeHtml(t.text || '')}</textarea>`;
+  });
+  sc.slots.forEach((sl, i) => {
+    html += `<label style="font-size:11px;font-weight:700;">写真枠 ${i + 1}</label>
+      <select class="select-ctrl" style="margin-bottom:6px;" onchange="setShowcaseSlotPhotoById('${sl.id}', this.value)">${showcasePhotoOptions(sl.photoMd5, sl.assetId)}</select>`;
+  });
+  wrap.innerHTML = html;
+}
+
+function updateShowcaseTextById(id, val) {
+  const t = findShowcaseEl('text', id);
+  if (!t) return;
+  t.text = val;
+  markDirty(true);
+  scheduleRender();
+}
+
+async function setShowcaseSlotPhotoById(id, encoded) {
+  const sl = findShowcaseEl('slot', id);
+  if (!sl) return;
+  await setShowcaseSlotPhoto(sl, encoded);
+  renderShowcaseInspector();
+}
+
+function afterShowcaseStructureChange() {
+  renderShowcasePanel();
+  markDirty(true);
+  scheduleRender();
+}
+
+function applyShowcaseStarter(kind) {
+  pushUndoState();
+  project.templateData.showcase = kind === 'blank' ? createDefaultShowcase() : createShowcaseStarter(kind);
+  selectedShowcaseEl = null;
+  preloadProjectExtraImages();
+  afterShowcaseStructureChange();
+}
+
+function addShowcaseSlot() {
+  pushUndoState();
+  const sc = ensureShowcase();
+  const sl = makeShowcaseSlot(0.32, 0.32, 0.32, 0.32, 'round');
+  sc.slots.push(sl);
+  selectedShowcaseEl = { type: 'slot', id: sl.id };
+  afterShowcaseStructureChange();
+}
+
+function addShowcaseText() {
+  pushUndoState();
+  const sc = ensureShowcase();
+  const t = makeShowcaseText(0.5, 0.5, 0.5, 'テキスト', 34, 'none');
+  sc.texts.push(t);
+  selectedShowcaseEl = { type: 'text', id: t.id };
+  afterShowcaseStructureChange();
+}
+
+function addShowcaseBadge() {
+  pushUndoState();
+  const sc = ensureShowcase();
+  const b = makeShowcaseBadge(0.5, 0.5);
+  sc.badges.push(b);
+  selectedShowcaseEl = { type: 'badge', id: b.id };
+  afterShowcaseStructureChange();
+}
+
+function addShowcaseDecor() {
+  const assets = editorAssets.stamps || [];
+  if (!assets.length) { showToast('先に「共通ロゴ・スタンプ」へ飾りに使う素材を登録してください'); return; }
+  pushUndoState();
+  const sc = ensureShowcase();
+  const d = { id: showcaseUid('decor'), assetId: assets[0].id, x: 0.5, y: 0.5, scale: 0.15, rotation: 0, opacity: 1 };
+  sc.decors.push(d);
+  selectedShowcaseEl = { type: 'decor', id: d.id };
+  preloadProjectExtraImages();
+  afterShowcaseStructureChange();
+}
+
+function deleteSelectedShowcaseEl() {
+  if (!selectedShowcaseEl) return;
+  pushUndoState();
+  const sc = ensureShowcase();
+  const key = selectedShowcaseEl.type === 'slot' ? 'slots'
+    : selectedShowcaseEl.type === 'text' ? 'texts'
+    : selectedShowcaseEl.type === 'badge' ? 'badges' : 'decors';
+  sc[key] = sc[key].filter(e => e.id !== selectedShowcaseEl.id);
+  selectedShowcaseEl = null;
+  afterShowcaseStructureChange();
+}
+
+function alignShowcaseEl(mode) {
+  if (!selectedShowcaseEl) { showToast('先に部品を選んでください'); return; }
+  const obj = findShowcaseEl(selectedShowcaseEl.type, selectedShowcaseEl.id);
+  if (!obj) return;
+  pushUndoState();
+  const r = getElementRect(selectedShowcaseEl.type, obj);
+  if (mode === 'left') r.x = 0;
+  else if (mode === 'center') r.x = (1 - r.w) / 2;
+  else if (mode === 'right') r.x = 1 - r.w;
+  else if (mode === 'top') r.y = 0;
+  else if (mode === 'middle') r.y = (1 - r.h) / 2;
+  else if (mode === 'bottom') r.y = 1 - r.h;
+  applyElementRect(selectedShowcaseEl.type, obj, r);
+  markDirty(true);
+  scheduleRender();
+}
+
+function distributeShowcaseSlots(axis) {
+  const sc = ensureShowcase();
+  if (sc.slots.length < 3) { showToast('等間隔は写真枠が3つ以上で使えます'); return; }
+  pushUndoState();
+  const sorted = sc.slots.slice().sort((a, b) => axis === 'v' ? a.y - b.y : a.x - b.x);
+  const first = sorted[0], last = sorted[sorted.length - 1];
+  const start = axis === 'v' ? first.y : first.x;
+  const end = axis === 'v' ? last.y : last.x;
+  sorted.forEach((sl, i) => {
+    const v = start + (end - start) * (i / (sorted.length - 1));
+    if (axis === 'v') sl.y = v; else sl.x = v;
+  });
+  markDirty(true);
+  scheduleRender();
+}
+
+// §12.11: 自動割り当てはボタン押下時のみ。操作全体を1つの Undo 単位にする
+async function autoAssignShowcasePhotosUi() {
+  const sc = ensureShowcase();
+  const item = allItems.find(i => Number(i.id) === Number(selectedItemId));
+  const photos = ((item && item.photos) || []).map(ph => ph.md5Hash);
+  if (!photos.length) { showToast('商品写真がありません'); return; }
+  pushUndoState();
+  const n = autoAssignShowcasePhotos(sc, photos);
+  await preloadProjectExtraImages();
+  renderShowcasePanel();
+  markDirty(true);
+  showToast(n > 0 ? n + '枠に写真を割り当てました' : '割り当てできる空き枠がありませんでした');
+}
+
+// --- ユーザーテンプレート (user_templates.json) ---
+let userTemplatesCache = [];
+
+async function loadUserTemplates() {
+  try {
+    const res = await apiFetch('/api/editor/user-templates');
+    if (res.ok) {
+      const j = await res.json();
+      userTemplatesCache = j.templates || [];
+    }
+  } catch (e) { /* 読めなくても編集は続けられる */ }
+  renderUserTemplateList();
+}
+
+function renderUserTemplateList() {
+  const el = document.getElementById('user-tpl-list');
+  if (!el) return;
+  if (!userTemplatesCache.length) {
+    el.innerHTML = '<div style="font-size:11px;color:#64748b;">保存したテンプレートはまだありません</div>';
+    return;
+  }
+  el.innerHTML = userTemplatesCache.map(t => `<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
+    <span style="flex:1;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(t.name || '無名')}</span>
+    <button type="button" class="btn btn-xs" onclick="applyUserTemplate('${escapeHtml(t.id)}')">適用</button>
+    <button type="button" class="btn btn-xs btn-danger" onclick="deleteUserTemplate('${escapeHtml(t.id)}')">削除</button>
+  </div>`).join('');
+}
+
+async function saveUserTemplate() {
+  const nameEl = document.getElementById('user-tpl-name');
+  const name = (nameEl && nameEl.value.trim()) || 'マイテンプレート';
+  const clearEl = document.getElementById('user-tpl-clear-texts');
+  const tpl = buildUserTemplateFromProject(project, name, !!(clearEl && clearEl.checked));
+  const existing = userTemplatesCache.find(t => t.name === name);
+  try {
+    const res = existing
+      ? await apiFetch('/api/editor/user-templates/' + encodeURIComponent(existing.id), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ template: tpl }) })
+      : await apiFetch('/api/editor/user-templates', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ template: tpl }) });
+    if (res.ok) {
+      showToast(existing ? 'テンプレートを上書き保存しました' : 'テンプレートを保存しました');
+      await loadUserTemplates();
+    } else {
+      showToast('テンプレートの保存に失敗しました', true);
+    }
+  } catch (e) {
+    showToast('テンプレートの保存に失敗しました', true);
+  }
+}
+
+function applyUserTemplate(id) {
+  const tpl = userTemplatesCache.find(t => t.id === id);
+  if (!tpl) return;
+  pushUndoState();
+  project.templateType = 'showcase';
+  if (tpl.artboardPreset) project.artboardPreset = tpl.artboardPreset;
+  project.templateData = project.templateData || {};
+  project.templateData.showcase = JSON.parse(JSON.stringify(tpl.showcase || createDefaultShowcase()));
+  selectedShowcaseEl = null;
+  preloadProjectExtraImages();
+  syncControlsFromProject();
+  markDirty(true);
+  scheduleRender();
+  // §12.11: 適用時に写真は自動割り当てしない (ボタン押下時のみ)
+  showToast('テンプレート「' + (tpl.name || '') + '」を適用しました。写真は「自動で写真を割り当てる」から割り当てできます');
+}
+
+async function deleteUserTemplate(id) {
+  try {
+    const res = await apiFetch('/api/editor/user-templates/' + encodeURIComponent(id), { method: 'DELETE' });
+    if (res.ok) {
+      showToast('テンプレートを削除しました');
+      await loadUserTemplates();
+    } else {
+      showToast('テンプレートの削除に失敗しました', true);
+    }
+  } catch (e) {
+    showToast('テンプレートの削除に失敗しました', true);
+  }
+}
+
+// --- §12.9-2: テキスト/バッジのダブルクリック一時インライン編集 ---
+function closeShowcaseInlineEditor() {
+  const ta = document.getElementById('showcase-inline-editor');
+  if (ta) ta.remove();
+}
+
+function openShowcaseInlineEditor(hit) {
+  closeShowcaseInlineEditor();
+  const canvas = stageCanvasEl;
+  const rect = canvas.getBoundingClientRect();
+  const r = getElementRect(hit.type, hit.obj);
+  if (!r) return;
+  const ta = document.createElement('textarea');
+  ta.id = 'showcase-inline-editor';
+  ta.value = hit.type === 'text' ? (hit.obj.text || '') : (hit.obj.head || '');
+  ta.rows = hit.type === 'text' ? 3 : 1;
+  ta.style.cssText = 'position:fixed;z-index:300;font-size:14px;padding:6px;border:2px solid #0f766e;border-radius:6px;background:#ffffff;' +
+    'left:' + (rect.left + r.x * rect.width) + 'px;top:' + (rect.top + r.y * rect.height) + 'px;width:' + Math.max(140, r.w * rect.width) + 'px;';
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  let done = false;
+  const finish = commit => {
+    if (done) return;
+    done = true;
+    if (commit) {
+      pushUndoState();
+      if (hit.type === 'text') hit.obj.text = ta.value;
+      else hit.obj.head = ta.value;
+      markDirty(true);
+      renderShowcaseInspector();
+      scheduleRender();
+    }
+    if (document.body.contains(ta)) document.body.removeChild(ta);
+  };
+  ta.addEventListener('blur', () => finish(true));
+  ta.addEventListener('keydown', ev => {
+    ev.stopPropagation();
+    if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); finish(true); }
+    if (ev.key === 'Escape') { ev.preventDefault(); finish(false); }
+  });
+}
+
+
 function switchRightTab(tab) {
   document.querySelectorAll('.tabs-bar .tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   ['bg', 'annotate', 'template', 'muse'].forEach(t => {
@@ -3559,6 +5731,84 @@ async function registerCurrentPhotoAsBgRef() {
   } catch (e) {
     showToast(e.message, true);
   }
+}
+
+// P4 (§1): 補正方式の切替。既定は除算で、加算へはユーザーの明示操作でのみ切り替える
+function updateBgCorrection(val) {
+  pushUndoState();
+  project.bgConfig.correction = val;
+  syncBgCorrectionVisibility();
+  markDirty(true);
+}
+
+function syncBgCorrectionVisibility() {
+  const add = ((project.bgConfig && project.bgConfig.correction) || 'division') === 'additive';
+  const sel = document.getElementById('wb-correction-select');
+  if (sel) sel.value = add ? 'additive' : 'division';
+  document.getElementById('wb-additive-params').classList.toggle('hidden', !add);
+  document.getElementById('wb-division-params').classList.toggle('hidden', add);
+  if (add) hideShadowSuggestChip();
+}
+
+// P4 (§1): 濃い影の検出チップ。検出は土台ごと1回だけ行い、閉じたら同じ土台では再表示しない
+let shadowSuggestDismissedKey = '';
+let shadowDetectCache = { key: '', result: false };
+function currentShadowSuggestKey() { return selectedProjectKey + ':' + currentBaseMd5; }
+function hideShadowSuggestChip() {
+  const chip = document.getElementById('shadow-suggest-chip');
+  if (chip) chip.classList.add('hidden');
+}
+function maybeSuggestAdditive() {
+  const chip = document.getElementById('shadow-suggest-chip');
+  if (!chip) return;
+  if (!activeBaseImage || !selectedPhotoMd5 || project.mode !== 'whitebg' || (project.bgConfig.correction || 'division') === 'additive') {
+    chip.classList.add('hidden');
+    return;
+  }
+  const key = currentShadowSuggestKey();
+  if (key === shadowSuggestDismissedKey) { chip.classList.add('hidden'); return; }
+  if (shadowDetectCache.key !== key) {
+    let result = false;
+    try {
+      const w = previewBaseCanvas.width, h = previewBaseCanvas.height;
+      if (w > 0 && h > 0) {
+        const data = previewBaseCanvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+        result = detectDarkShadowCore(data, w, h);
+      }
+    } catch (e) { result = false; }
+    shadowDetectCache = { key: key, result: result };
+  }
+  chip.classList.toggle('hidden', !shadowDetectCache.result);
+}
+function applyAdditiveSuggestion() {
+  pushUndoState();
+  project.bgConfig.correction = 'additive';
+  syncControlsFromProject();
+  markDirty(true);
+}
+function dismissShadowSuggestion() {
+  shadowSuggestDismissedKey = currentShadowSuggestKey();
+  hideShadowSuggestChip();
+}
+
+// P6 (§8 提案C-5): かんたん補正の段数操作 (±3段まで)
+function applyQuickAdjustStep(kind, delta) {
+  if (!project.quickAdjust) project.quickAdjust = { bright: 0, vivid: 0 };
+  const cur = project.quickAdjust[kind] || 0;
+  const next = Math.max(-3, Math.min(3, cur + delta));
+  if (next === cur) return;
+  pushUndoState();
+  project.quickAdjust[kind] = next;
+  syncQuickAdjustLabels();
+  markDirty(true);
+}
+function syncQuickAdjustLabels() {
+  const qa = project.quickAdjust || { bright: 0, vivid: 0 };
+  const fmt = v => (v > 0 ? '+' : '') + (v || 0);
+  const b = document.getElementById('qa-bright-val');
+  const v = document.getElementById('qa-vivid-val');
+  if (b) b.textContent = fmt(qa.bright);
+  if (v) v.textContent = fmt(qa.vivid);
 }
 
 function updateBgSlider(key, val, labelId, unit) {
@@ -3635,6 +5885,7 @@ function setBrushSoftness(v) {
 }
 
 function clearBrushMask() {
+  maskVersion++;
   if (maskCanvas.width === 0) return;
   pushUndoState();
   maskCanvas.getContext('2d').clearRect(0, 0, maskCanvas.width, maskCanvas.height);
@@ -3695,6 +5946,99 @@ function armQuickStoneCallout() {
   setCanvasTool('callout');
 }
 
+// ===== P5 (§7): エディタ設定 (お気に入り書式・最近使った色・手順モード状態) =====
+// 保存先は _editor_workspace/editor_settings.json。商品・下書きとは独立に永続化する
+let editorSettings = { favoriteStyle: null, recentColors: [], guideMode: '' };
+
+async function loadEditorSettings() {
+  try {
+    const res = await apiFetch('/api/editor/settings');
+    if (res.ok) {
+      const json = await res.json();
+      if (json && json.settings) editorSettings = Object.assign(editorSettings, json.settings);
+    }
+  } catch (e) { /* 設定が読めなくても編集は続けられる */ }
+  renderRecentColors();
+  if (typeof applyGuideMode === 'function') applyGuideMode();
+}
+
+async function saveEditorSettings() {
+  try {
+    await apiFetch('/api/editor/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(editorSettings)
+    });
+  } catch (e) { /* 保存失敗は致命的でないため握りつぶす */ }
+}
+
+function renderRecentColors() {
+  const el = document.getElementById('ann-recent-colors');
+  if (!el) return;
+  el.innerHTML = (editorSettings.recentColors || []).map(c =>
+    `<button type="button" class="btn btn-xs" style="background:${escapeHtml(c)};width:22px;height:22px;padding:0;border:1px solid #cbd5e1;" title="${escapeHtml(c)}" onclick="updateSelectedAnnotation('color', '${escapeHtml(c)}')"></button>`
+  ).join('');
+}
+
+function pushRecentColor(color) {
+  if (!color) return;
+  const list = (editorSettings.recentColors || []).filter(c => c !== color);
+  list.unshift(color);
+  editorSettings.recentColors = list.slice(0, 3);
+  saveEditorSettings();
+  renderRecentColors();
+}
+
+function onAnnWidthPresetChange(value) {
+  updateSelectedAnnotation('maxWidthRatio', Number(value) || 0);
+}
+
+// 書式として扱うフィールド集合 (一括適用・お気に入りの対象)
+const LABEL_STYLE_FIELDS = ['fontFamily', 'fontSize', 'color', 'haloWidth', 'haloColor', 'bold', 'align', 'bgBand', 'bandColor', 'bandOpacity', 'maxWidthRatio', 'lineStyle'];
+
+function pickLabelStyle(ann) {
+  const style = {};
+  for (const f of LABEL_STYLE_FIELDS) if (ann[f] !== undefined) style[f] = ann[f];
+  return style;
+}
+
+function applyStyleToAllLabels() {
+  if (!project) return;
+  const src = (project.annotations || []).find(a => a.id === selectedAnnotationId);
+  if (!src || src.kind === 'dimension') return;
+  const style = pickLabelStyle(src);
+  pushUndoState();
+  for (const ann of project.annotations) {
+    if (ann === src || ann.kind === 'dimension') continue;
+    Object.assign(ann, style);
+  }
+  renderAnnotationControls();
+  renderStage();
+  markDirty();
+  showToast('書式を他のラベルにも適用しました');
+}
+
+function saveFavoriteStyle() {
+  if (!project) return;
+  const src = (project.annotations || []).find(a => a.id === selectedAnnotationId);
+  if (!src || src.kind === 'dimension') return;
+  editorSettings.favoriteStyle = pickLabelStyle(src);
+  saveEditorSettings();
+  showToast('お気に入り書式として保存しました');
+}
+
+function applyFavoriteStyle() {
+  if (!editorSettings.favoriteStyle) { showToast('お気に入り書式がまだ保存されていません'); return; }
+  if (!project) return;
+  const ann = (project.annotations || []).find(a => a.id === selectedAnnotationId);
+  if (!ann || ann.kind === 'dimension') return;
+  pushUndoState();
+  Object.assign(ann, editorSettings.favoriteStyle);
+  renderAnnotationControls();
+  renderStage();
+  markDirty();
+}
+
 function renderAnnotationControls() {
   const listEl = document.getElementById('callout-list');
   const anns = project.annotations || [];
@@ -3723,6 +6067,23 @@ function renderAnnotationControls() {
   // 寸法線のときだけ破線トグルを出す
   document.getElementById('ann-dashed-row').style.display = selIsDim ? '' : 'none';
   document.getElementById('ann-dashed').checked = !!(selAnn && selAnn.dashed);
+  // P5 (§7): 書式拡張コントロールの同期。寸法線では帯・折り返し・太字は使わないので隠す
+  document.getElementById('ann-bold').checked = !!(selAnn && selAnn.bold);
+  document.getElementById('ann-color-free').value = selAnn ? (selAnn.color || '#3d352e') : '#3d352e';
+  document.getElementById('ann-halo-color').value = selAnn ? (selAnn.haloColor || '#ffffff') : '#ffffff';
+  document.getElementById('ann-align').value = selAnn ? (selAnn.align || 'auto') : 'auto';
+  const wr = selAnn ? (selAnn.maxWidthRatio || 0) : 0;
+  document.getElementById('ann-width-range').value = Math.round(wr * 100);
+  const presetEl = document.getElementById('ann-width-preset');
+  if ([0, 0.22, 0.34, 0.5].indexOf(wr) >= 0) presetEl.value = String(wr);
+  document.getElementById('ann-band').checked = !!(selAnn && selAnn.bgBand);
+  document.getElementById('ann-band-color').value = selAnn ? (selAnn.bandColor || '#ffffff') : '#ffffff';
+  document.getElementById('ann-band-opacity').value = Math.round((selAnn && selAnn.bandOpacity != null ? selAnn.bandOpacity : 0.55) * 100);
+  const extraDisplay = selIsDim ? 'none' : '';
+  for (const extraId of ['ann-bold-row', 'ann-align-row', 'ann-width-row', 'ann-width-range-row', 'ann-band-row', 'ann-band-color-row', 'ann-band-opacity-row']) {
+    document.getElementById(extraId).style.display = extraDisplay;
+  }
+  renderRecentColors();
 }
 
 // P2 (§5): 一覧の「位置を直す」導線。対象を選択し、キャンバス表示をその位置へ寄せて点滅させる
@@ -3759,6 +6120,7 @@ function updateSelectedAnnotation(field, val) {
   const selAnn = (project.annotations || []).find(a => a.id === selectedAnnotationId);
   if (!selAnn) return;
   selAnn[field] = val;
+  if (field === 'color') pushRecentColor(val);
   renderAnnotationControls();
   markDirty(true);
 }
@@ -3778,6 +6140,14 @@ function onTemplateTypeChange(tpl) {
   project.templateType = tpl;
   syncControlsFromProject();
   markDirty(true);
+  if (tpl === 'showcase') {
+    if (!(project.templateData && project.templateData.showcase)) {
+      project.templateData = project.templateData || {};
+      project.templateData.showcase = createShowcaseStarter('hero');
+      preloadProjectExtraImages();
+    }
+    loadUserTemplates();
+  }
   // P1 (§3): テンプレートは性質上キャンバスの形が要るため、推奨サイズを一言案内する (勝手には変えない)
   if ((tpl === 'charm_grid' || tpl === 'info_sheet') && project.artboardPreset === 'native') {
     showToast('このテンプレートは正方形など固定サイズでの書き出しが見栄えします。出力解像度は上部メニューで変更できます（自動では変更していません）');
@@ -4077,6 +6447,12 @@ function syncControlsFromProject() {
   document.getElementById('cutout-controls').classList.toggle('hidden', project.mode !== 'cutout');
 
   const bg = project.bgConfig || {};
+  syncBgCorrectionVisibility();
+  document.getElementById('wb-add-strength').value = bg.additiveStrength != null ? bg.additiveStrength : 100;
+  document.getElementById('wb-add-strength-val').textContent = document.getElementById('wb-add-strength').value + '%';
+  document.getElementById('wb-add-target').value = bg.additiveTarget != null ? bg.additiveTarget : 252;
+  document.getElementById('wb-add-target-val').textContent = document.getElementById('wb-add-target').value;
+  syncQuickAdjustLabels();
   document.getElementById('wb-source-select').value = bg.estimator || 'auto';
   document.getElementById('wb-ref-picker-row').classList.toggle('hidden', bg.estimator !== 'ref');
   document.getElementById('wb-ref-asset-select').value = bg.refAssetId || '';
@@ -4117,6 +6493,8 @@ function syncControlsFromProject() {
   document.getElementById('tpl-bracelet-box').classList.toggle('hidden', tpl !== 'bracelet');
   document.getElementById('tpl-charm-box').classList.toggle('hidden', tpl !== 'charm_grid');
   document.getElementById('tpl-info-box').classList.toggle('hidden', tpl !== 'info_sheet');
+  document.getElementById('tpl-showcase-box').classList.toggle('hidden', tpl !== 'showcase');
+  if (tpl === 'showcase') renderShowcasePanel();
   const td = project.templateData || {};
   document.getElementById('tpl-br-top').value = td.topHeadline || '';
   document.getElementById('tpl-br-bottom').value = td.bottomHeadline || '';
@@ -4130,6 +6508,7 @@ function syncControlsFromProject() {
   renderAnnotationControls();
   renderStampControls();
   syncBaseIndicator();
+  maybeSuggestAdditive();
 }
 
 window.addEventListener('resize', () => { if (viewZoom === 0) scheduleRender(); });
@@ -4152,6 +6531,8 @@ setInterval(() => { checkWorkspaceVersion('timer'); }, 60000);
   renderStonePaletteForItem(null);
   setCanvasTool('select');
   await reloadWorkspaceData();
+  await loadEditorSettings();
+  loadUserTemplates();
   const params = new URLSearchParams(window.location.search);
   const qItemId = Number(params.get('itemId') || 0);
   const qPhotoMd5 = (params.get('photoMd5') || '').trim().toLowerCase();

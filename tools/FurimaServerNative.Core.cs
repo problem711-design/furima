@@ -715,6 +715,32 @@ internal partial class FurimaServerNative
             {
                 HandleGetEditorWorkspaceVersion(res);
             }
+            else if (rawPath == "/api/editor/settings" && req.HttpMethod == "GET")
+            {
+                HandleGetEditorSettings(res);
+            }
+            else if (rawPath == "/api/editor/settings" && req.HttpMethod == "PUT")
+            {
+                HandleSaveEditorSettings(req, res);
+            }
+            else if (rawPath == "/api/editor/user-templates" && req.HttpMethod == "GET")
+            {
+                HandleListUserTemplates(res);
+            }
+            else if (rawPath == "/api/editor/user-templates" && req.HttpMethod == "POST")
+            {
+                HandleSaveUserTemplate(req, res, false, null);
+            }
+            else if (rawPath.StartsWith("/api/editor/user-templates/") && req.HttpMethod == "PUT")
+            {
+                string userTplId = rawPath.Substring("/api/editor/user-templates/".Length).Trim();
+                HandleSaveUserTemplate(req, res, true, userTplId);
+            }
+            else if (rawPath.StartsWith("/api/editor/user-templates/") && req.HttpMethod == "DELETE")
+            {
+                string userTplId = rawPath.Substring("/api/editor/user-templates/".Length).Trim();
+                HandleDeleteUserTemplate(res, userTplId);
+            }
             else if (rawPath == "/api/editor/projects" && req.HttpMethod == "GET")
             {
                 HandleListEditorProjects(res);

@@ -564,6 +564,222 @@ internal partial class FurimaServerNative
         SendJson(res, GetEditorWorkspaceVersionInternal());
     }
 
+    // ===== P5/P7: エディタ設定とユーザーテンプレート (ワークスペース直下の独立ファイル) =====
+    // 下書き (projects) とは別ファイルにし、プロジェクト保存の楽観ロックとは干渉させない
+    private static string GetEditorSettingsPath()
+    {
+        string workspaceDir = GetEditorWorkspaceDir();
+        if (string.IsNullOrEmpty(workspaceDir)) return "";
+        return Path.Combine(workspaceDir, "editor_settings.json");
+    }
+
+    private static string GetUserTemplatesPath()
+    {
+        string workspaceDir = GetEditorWorkspaceDir();
+        if (string.IsNullOrEmpty(workspaceDir)) return "";
+        return Path.Combine(workspaceDir, "user_templates.json");
+    }
+
+    internal static JObject LoadEditorSettingsInternal()
+    {
+        lock (EditorWorkspaceLock)
+        {
+            string path = GetEditorSettingsPath();
+            if (!string.IsNullOrEmpty(path) && File.Exists(path))
+            {
+                try
+                {
+                    JObject parsed = JObject.Parse(File.ReadAllText(path, Encoding.UTF8));
+                    if (parsed != null) return parsed;
+                }
+                catch { }
+            }
+            return new JObject();
+        }
+    }
+
+    internal static bool SaveEditorSettingsInternal(JObject settings)
+    {
+        if (settings == null) return false;
+        lock (EditorWorkspaceLock)
+        {
+            string path = GetEditorSettingsPath();
+            if (string.IsNullOrEmpty(path)) return false;
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                AtomicFileWriter.WriteTextAtomic(path, settings.ToString(Formatting.None), false);
+                return true;
+            }
+            catch { return false; }
+        }
+    }
+
+    internal static JArray LoadUserTemplatesInternal()
+    {
+        lock (EditorWorkspaceLock)
+        {
+            string path = GetUserTemplatesPath();
+            if (!string.IsNullOrEmpty(path) && File.Exists(path))
+            {
+                try
+                {
+                    JToken parsed = JToken.Parse(File.ReadAllText(path, Encoding.UTF8));
+                    JArray arr = parsed as JArray;
+                    if (arr != null) return arr;
+                }
+                catch { }
+            }
+            return new JArray();
+        }
+    }
+
+    internal static bool SaveUserTemplatesInternal(JArray templates)
+    {
+        if (templates == null) return false;
+        lock (EditorWorkspaceLock)
+        {
+            string path = GetUserTemplatesPath();
+            if (string.IsNullOrEmpty(path)) return false;
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                AtomicFileWriter.WriteTextAtomic(path, templates.ToString(Formatting.None), false);
+                return true;
+            }
+            catch { return false; }
+        }
+    }
+
+    private static bool TryReadJsonBody(HttpListenerRequest req, HttpListenerResponse res, out JObject payload)
+    {
+        payload = null;
+        byte[] bodyBytes;
+        bool tooLarge;
+        if (!TryReadStreamWithLimit(req.InputStream, MaxEditorJsonBytes, out bodyBytes, out tooLarge))
+        {
+            res.StatusCode = tooLarge ? 413 : 400;
+            SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", tooLarge ? "データが大きすぎます (上限 8MB)" : "読み込みエラー" } });
+            return false;
+        }
+        string jsonStr = Encoding.UTF8.GetString(bodyBytes);
+        if (string.IsNullOrEmpty(jsonStr))
+        {
+            res.StatusCode = 400;
+            SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "空のリクエストです" } });
+            return false;
+        }
+        try { payload = JObject.Parse(jsonStr); }
+        catch
+        {
+            res.StatusCode = 400;
+            SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "JSONの形式が正しくありません" } });
+            return false;
+        }
+        return true;
+    }
+
+    private static void HandleGetEditorSettings(HttpListenerResponse res)
+    {
+        SendJson(res, new Dictionary<string, object> { { "status", "ok" }, { "settings", LoadEditorSettingsInternal() } });
+    }
+
+    private static void HandleSaveEditorSettings(HttpListenerRequest req, HttpListenerResponse res)
+    {
+        JObject settings;
+        if (!TryReadJsonBody(req, res, out settings)) return;
+        if (!SaveEditorSettingsInternal(settings))
+        {
+            res.StatusCode = 500;
+            SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "設定の保存に失敗しました" } });
+            return;
+        }
+        SendJson(res, new Dictionary<string, object> { { "status", "ok" } });
+    }
+
+    private static void HandleListUserTemplates(HttpListenerResponse res)
+    {
+        SendJson(res, new Dictionary<string, object> { { "status", "ok" }, { "templates", LoadUserTemplatesInternal() } });
+    }
+
+    private static void HandleSaveUserTemplate(HttpListenerRequest req, HttpListenerResponse res, bool isUpdate, string templateId)
+    {
+        JObject payload;
+        if (!TryReadJsonBody(req, res, out payload)) return;
+        JObject template = payload["template"] as JObject;
+        if (template == null)
+        {
+            res.StatusCode = 400;
+            SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "テンプレートが指定されていません" } });
+            return;
+        }
+        JArray list = LoadUserTemplatesInternal();
+        string id = isUpdate ? (templateId ?? "") : Guid.NewGuid().ToString("N");
+        if (!isUpdate)
+        {
+            template["id"] = id;
+            list.Add(template);
+        }
+        else
+        {
+            bool replaced = false;
+            for (int i = 0; i < list.Count; i++)
+            {
+                JObject item = list[i] as JObject;
+                if (item != null && string.Equals((string)item["id"], id, StringComparison.OrdinalIgnoreCase))
+                {
+                    template["id"] = id;
+                    list[i] = template;
+                    replaced = true;
+                    break;
+                }
+            }
+            if (!replaced)
+            {
+                res.StatusCode = 404;
+                SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "上書き対象のテンプレートが見つかりません" } });
+                return;
+            }
+        }
+        if (!SaveUserTemplatesInternal(list))
+        {
+            res.StatusCode = 500;
+            SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "テンプレートの保存に失敗しました" } });
+            return;
+        }
+        SendJson(res, new Dictionary<string, object> { { "status", "ok" }, { "templateId", id } });
+    }
+
+    private static void HandleDeleteUserTemplate(HttpListenerResponse res, string templateId)
+    {
+        JArray list = LoadUserTemplatesInternal();
+        JArray next = new JArray();
+        bool removed = false;
+        foreach (JToken token in list)
+        {
+            JObject item = token as JObject;
+            if (item != null && string.Equals((string)item["id"], templateId ?? "", StringComparison.OrdinalIgnoreCase))
+            {
+                removed = true;
+                continue;
+            }
+            next.Add(token);
+        }
+        if (!removed)
+        {
+            res.StatusCode = 404;
+            SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "削除対象のテンプレートが見つかりません" } });
+            return;
+        }
+        if (!SaveUserTemplatesInternal(next))
+        {
+            res.StatusCode = 500;
+            SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "テンプレートの削除に失敗しました" } });
+            return;
+        }
+        SendJson(res, new Dictionary<string, object> { { "status", "ok" } });
+    }
+
     private static void HandleListEditorProjects(HttpListenerResponse res)
     {
         var projects = ListEditorProjectsInternal();
