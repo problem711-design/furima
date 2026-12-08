@@ -615,22 +615,43 @@ internal partial class FurimaServerNative
         }
     }
 
+    // M3: ユーザーテンプレート読み書きの本体 (ロックなし)。呼び出し側で editorLock を保持すること。
+    // ハンドラの Read〜Modify〜Write を1つの lock で囲うために分離した
+    private static JArray LoadUserTemplatesNoLock()
+    {
+        string path = GetUserTemplatesPath();
+        if (!string.IsNullOrEmpty(path) && File.Exists(path))
+        {
+            try
+            {
+                JToken parsed = JToken.Parse(File.ReadAllText(path, Encoding.UTF8));
+                JArray arr = parsed as JArray;
+                if (arr != null) return arr;
+            }
+            catch { }
+        }
+        return new JArray();
+    }
+
+    private static bool SaveUserTemplatesNoLock(JArray templates)
+    {
+        if (templates == null) return false;
+        string path = GetUserTemplatesPath();
+        if (string.IsNullOrEmpty(path)) return false;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            AtomicFileWriter.WriteTextAtomic(path, templates.ToString(Formatting.None), false);
+            return true;
+        }
+        catch { return false; }
+    }
+
     internal static JArray LoadUserTemplatesInternal()
     {
         lock (editorLock)
         {
-            string path = GetUserTemplatesPath();
-            if (!string.IsNullOrEmpty(path) && File.Exists(path))
-            {
-                try
-                {
-                    JToken parsed = JToken.Parse(File.ReadAllText(path, Encoding.UTF8));
-                    JArray arr = parsed as JArray;
-                    if (arr != null) return arr;
-                }
-                catch { }
-            }
-            return new JArray();
+            return LoadUserTemplatesNoLock();
         }
     }
 
@@ -639,15 +660,7 @@ internal partial class FurimaServerNative
         if (templates == null) return false;
         lock (editorLock)
         {
-            string path = GetUserTemplatesPath();
-            if (string.IsNullOrEmpty(path)) return false;
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
-                AtomicFileWriter.WriteTextAtomic(path, templates.ToString(Formatting.None), false);
-                return true;
-            }
-            catch { return false; }
+            return SaveUserTemplatesNoLock(templates);
         }
     }
 
@@ -713,71 +726,79 @@ internal partial class FurimaServerNative
             SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "テンプレートが指定されていません" } });
             return;
         }
-        JArray list = LoadUserTemplatesInternal();
-        string id = isUpdate ? (templateId ?? "") : Guid.NewGuid().ToString("N");
-        if (!isUpdate)
+        // M3: Read〜Modify〜Write の全体を1つの lock で囲い、同時リクエストでの上書き消失を防ぐ
+        lock (editorLock)
         {
-            template["id"] = id;
-            list.Add(template);
-        }
-        else
-        {
-            bool replaced = false;
-            for (int i = 0; i < list.Count; i++)
+            JArray list = LoadUserTemplatesNoLock();
+            string id = isUpdate ? (templateId ?? "") : Guid.NewGuid().ToString("N");
+            if (!isUpdate)
             {
-                JObject item = list[i] as JObject;
-                if (item != null && string.Equals((string)item["id"], id, StringComparison.OrdinalIgnoreCase))
+                template["id"] = id;
+                list.Add(template);
+            }
+            else
+            {
+                bool replaced = false;
+                for (int i = 0; i < list.Count; i++)
                 {
-                    template["id"] = id;
-                    list[i] = template;
-                    replaced = true;
-                    break;
+                    JObject item = list[i] as JObject;
+                    if (item != null && string.Equals((string)item["id"], id, StringComparison.OrdinalIgnoreCase))
+                    {
+                        template["id"] = id;
+                        list[i] = template;
+                        replaced = true;
+                        break;
+                    }
+                }
+                if (!replaced)
+                {
+                    res.StatusCode = 404;
+                    SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "上書き対象のテンプレートが見つかりません" } });
+                    return;
                 }
             }
-            if (!replaced)
+            if (!SaveUserTemplatesNoLock(list))
             {
-                res.StatusCode = 404;
-                SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "上書き対象のテンプレートが見つかりません" } });
+                res.StatusCode = 500;
+                SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "テンプレートの保存に失敗しました" } });
                 return;
             }
+            SendJson(res, new Dictionary<string, object> { { "status", "ok" }, { "templateId", id } });
         }
-        if (!SaveUserTemplatesInternal(list))
-        {
-            res.StatusCode = 500;
-            SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "テンプレートの保存に失敗しました" } });
-            return;
-        }
-        SendJson(res, new Dictionary<string, object> { { "status", "ok" }, { "templateId", id } });
     }
 
     private static void HandleDeleteUserTemplate(HttpListenerResponse res, string templateId)
     {
-        JArray list = LoadUserTemplatesInternal();
-        JArray next = new JArray();
-        bool removed = false;
-        foreach (JToken token in list)
+        // M3: Read〜Modify〜Write の全体を1つの lock で囲い、同時リクエストでの上書き消失を防ぐ
+        lock (editorLock)
         {
-            JObject item = token as JObject;
-            if (item != null && string.Equals((string)item["id"], templateId ?? "", StringComparison.OrdinalIgnoreCase))
+            JArray list = LoadUserTemplatesNoLock();
+            JArray next = new JArray();
+            bool removed = false;
+            foreach (JToken token in list)
             {
-                removed = true;
-                continue;
+                JObject item = token as JObject;
+                if (item != null && string.Equals((string)item["id"], templateId ?? "", StringComparison.OrdinalIgnoreCase))
+                {
+                    removed = true;
+                    continue;
+                }
+                next.Add(token);
             }
-            next.Add(token);
+            if (!removed)
+            {
+                res.StatusCode = 404;
+                SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "削除対象のテンプレートが見つかりません" } });
+                return;
+            }
+            if (!SaveUserTemplatesNoLock(next))
+            {
+                res.StatusCode = 500;
+                SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "テンプレートの削除に失敗しました" } });
+                return;
+            }
+            SendJson(res, new Dictionary<string, object> { { "status", "ok" } });
         }
-        if (!removed)
-        {
-            res.StatusCode = 404;
-            SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "削除対象のテンプレートが見つかりません" } });
-            return;
-        }
-        if (!SaveUserTemplatesInternal(next))
-        {
-            res.StatusCode = 500;
-            SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "テンプレートの削除に失敗しました" } });
-            return;
-        }
-        SendJson(res, new Dictionary<string, object> { { "status", "ok" } });
     }
 
     private static void HandleListEditorProjects(HttpListenerResponse res)

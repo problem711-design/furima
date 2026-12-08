@@ -1065,7 +1065,6 @@
               ラベルと点はドラッグで動かせます。選択中は方向キーでも微調整できます（Alt+方向キーで石の点、Shift で大きく）。
             </div>
           </div>
-        </div>
 
           <div class="section-box">
             <div class="section-title"><span>ラベル一式コピー</span></div>
@@ -1292,7 +1291,7 @@
 <div id="toast" class="toast"></div>
 
 <!-- P6 (§8): 書き出し前の最終確認 (暗背景で大きく表示) -->
-<div id="final-confirm-overlay" style="display:none;position:fixed;inset:0;background:rgba(10,12,18,0.88);z-index:200;display:flex;align-items:center;justify-content:center;">
+<div id="final-confirm-overlay" style="display:none;position:fixed;inset:0;background:rgba(10,12,18,0.88);z-index:200;align-items:center;justify-content:center;">
   <div style="background:#1f2430;color:#f1f5f9;border-radius:12px;padding:18px;max-width:780px;width:92%;max-height:92vh;overflow:auto;">
     <div style="font-size:15px;font-weight:700;margin-bottom:10px;">この内容で商品に登録しますか</div>
     <div style="background:#11151d;padding:12px;border-radius:8px;text-align:center;">
@@ -3876,9 +3875,21 @@ function applyElementRect(type, obj, rect) {
     obj.x = rect.x + w / 2; obj.y = rect.y + h / 2; obj.w = w; obj.h = h;
   } else if (type === 'badge') {
     obj.x = rect.x + w / 2; obj.y = rect.y + h / 2;
-    obj.size = obj.shape === 'pill' ? w / 2.2 : w;
+    // M2: バッジは単一の size で縦横比が固定されるため、w と h の両方から逆算した
+    // size の平均を取る (w だけだと縦ドラッグで大きさが変わらず中心だけ動いてしまう)
+    const aspectB = currentArtAspect || 1;
+    const sizeFromW = obj.shape === 'pill' ? w / 2.2 : w;
+    const sizeFromH = (obj.shape === 'pill' ? h / 0.92 : h) / aspectB;
+    obj.size = Math.max(0.03, (sizeFromW + sizeFromH) / 2);
   } else if (type === 'decor') {
-    obj.x = rect.x + w / 2; obj.y = rect.y + h / 2; obj.scale = w;
+    obj.x = rect.x + w / 2; obj.y = rect.y + h / 2;
+    // M2: 飾りも scale (幅基準) のみで決まるため、h から逆算した scale との平均を取る
+    // (w だけだと縦ドラッグで大きさが変わらず中心だけ動いてしまう)
+    const aspectD = currentArtAspect || 1;
+    const img = obj.assetId ? stampImageCache.get(obj.assetId) : null;
+    const imgAspect = img ? (img.naturalWidth / Math.max(1, img.naturalHeight)) : 1;
+    const scaleFromH = h * Math.max(0.05, imgAspect) / aspectD;
+    obj.scale = Math.max(0.03, (w + scaleFromH) / 2);
   }
 }
 
@@ -3888,14 +3899,46 @@ function findShowcaseEl(type, id) {
   return arr.find(e => e.id === id) || null;
 }
 
+// M2: 要素矩形への点判定。text / decor の rotation がある場合は、ピクセル空間での
+// 回転を正規化座標へ畳み込んで (y を currentArtAspect で割って等方化して) 逆回転させて判定する
+function pointInElementRect(pt, type, obj) {
+  const r = getElementRect(type, obj);
+  if (!r) return false;
+  const rot = (type === 'text' || type === 'decor') ? (obj.rotation || 0) : 0;
+  if (!rot) {
+    return pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h;
+  }
+  const aspect = currentArtAspect || 1;
+  const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+  const dx = pt.x - cx, dy = (pt.y - cy) / aspect;
+  const rad = -rot * Math.PI / 180;
+  const lx = dx * Math.cos(rad) - dy * Math.sin(rad);
+  const ly = dx * Math.sin(rad) + dy * Math.cos(rad);
+  return Math.abs(lx) <= r.w / 2 && Math.abs(ly) <= (r.h / aspect) / 2;
+}
+
+// M2: リサイズハンドル (右下隅) の表示位置。回転時は回転後の隅を返す
+function getElementHandlePoint(type, obj) {
+  const r = getElementRect(type, obj);
+  if (!r) return null;
+  const rot = (type === 'text' || type === 'decor') ? (obj.rotation || 0) : 0;
+  if (!rot) return { x: r.x + r.w, y: r.y + r.h };
+  const aspect = currentArtAspect || 1;
+  const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+  const dx = r.w / 2, dy = (r.h / aspect) / 2;
+  const rad = rot * Math.PI / 180;
+  const rx = dx * Math.cos(rad) - dy * Math.sin(rad);
+  const ry = dx * Math.sin(rad) + dy * Math.cos(rad);
+  return { x: cx + rx, y: cy + ry * aspect };
+}
+
 function hitTestShowcaseAt(pt) {
   if (!project || project.templateType !== 'showcase') return null;
   const sc = ensureShowcase();
   const order = [['text', sc.texts], ['badge', sc.badges], ['decor', sc.decors], ['slot', sc.slots]];
   for (const [type, arr] of order) {
     for (let i = arr.length - 1; i >= 0; i--) {
-      const r = getElementRect(type, arr[i]);
-      if (r && pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h) {
+      if (pointInElementRect(pt, type, arr[i])) {
         return { type, obj: arr[i] };
       }
     }
@@ -4124,7 +4167,7 @@ function drawShowcaseText(ctx, t, artW, artH, sf) {
   const w = (t.w || 0.4) * artW;
   const block = measureTextBlock(t.text || '', fontSize, st.fontFamily || 'serif', { maxWidth: w, bold: !!st.bold });
   const cx = t.x * artW, cy = t.y * artH;
-  t.h = block.height / Math.max(1, artH); // 実測高さをヒット判定と一致させる
+  // M2: 描画中にモデル (t.h) は書き換えない (実測高さでヒット矩形が副作用で変わらないように)
   ctx.save();
   if (t.rotation) {
     ctx.translate(cx, cy);
@@ -4181,11 +4224,23 @@ function drawShowcaseSelection(ctx, artW, artH, sf) {
       ctx.strokeStyle = '#0f766e';
       ctx.lineWidth = Math.max(1.5, 2 * sf);
       ctx.setLineDash([5 * sf, 4 * sf]);
-      ctx.strokeRect(r.x * artW, r.y * artH, r.w * artW, r.h * artH);
-      ctx.setLineDash([]);
       ctx.fillStyle = '#0f766e';
       const hs = 10 * sf;
-      ctx.fillRect((r.x + r.w) * artW - hs / 2, (r.y + r.h) * artH - hs / 2, hs, hs);
+      const rot = (selectedShowcaseEl.type === 'text' || selectedShowcaseEl.type === 'decor') ? (el.rotation || 0) : 0;
+      if (rot) {
+        // M2: 回転している要素は選択枠も同じ角度で回して描く (ハンドルは回転後の右下隅)
+        ctx.save();
+        ctx.translate((r.x + r.w / 2) * artW, (r.y + r.h / 2) * artH);
+        ctx.rotate(rot * Math.PI / 180);
+        ctx.strokeRect(-r.w * artW / 2, -r.h * artH / 2, r.w * artW, r.h * artH);
+        ctx.setLineDash([]);
+        ctx.fillRect(r.w * artW / 2 - hs / 2, r.h * artH / 2 - hs / 2, hs, hs);
+        ctx.restore();
+      } else {
+        ctx.strokeRect(r.x * artW, r.y * artH, r.w * artW, r.h * artH);
+        ctx.setLineDash([]);
+        ctx.fillRect((r.x + r.w) * artW - hs / 2, (r.y + r.h) * artH - hs / 2, hs, hs);
+      }
     }
   }
   ctx.restore();
@@ -4785,7 +4840,8 @@ stageCanvasEl.addEventListener('pointerdown', e => {
       const selObj = findShowcaseEl(selectedShowcaseEl.type, selectedShowcaseEl.id);
       if (selObj) {
         const sr = getElementRect(selectedShowcaseEl.type, selObj);
-        if (sr && Math.abs(pt.x - (sr.x + sr.w)) < 0.03 && Math.abs(pt.y - (sr.y + sr.h)) < 0.03) {
+        const hp = getElementHandlePoint(selectedShowcaseEl.type, selObj);
+        if (sr && hp && Math.abs(pt.x - hp.x) < 0.03 && Math.abs(pt.y - hp.y) < 0.03) {
           pushUndoState();
           dragState = { kind: 'drag_showcase_resize', type: selectedShowcaseEl.type, obj: selObj, origRect: sr, startX: pt.x, startY: pt.y };
           scheduleRender();
@@ -5120,9 +5176,16 @@ function pasteLabelSet() {
 
 // ===== P6 (§8): 最終確認画面 =====
 async function openFinalConfirm() {
-  if (!project || !selectedItem) { showToast('先に商品と写真を選んでください'); return; }
-  const canvas = await composeArtboard({ forExport: true });
-  if (!canvas) { showToast('プレビューを作成できませんでした'); return; }
+  if (!project || !selectedItemId || !selectedPhotoMd5 || !activeBaseImage) { showToast('先に商品と写真を選んでください'); return; }
+  // renderFinalExportBlob と同じ手順でオフスクリーン canvas へ合成する
+  const dims = getTargetArtboardSize();
+  const canvas = document.createElement('canvas');
+  canvas.width = dims.w;
+  canvas.height = dims.h;
+  const ctx = canvas.getContext('2d');
+  const fullProcessed = buildProcessedSubjectCanvas(true);
+  const transparentBg = project.mode === 'cutout' && project.templateType === 'bracelet';
+  await composeArtboard(ctx, dims.w, dims.h, fullProcessed, { transparentBg: transparentBg, forExport: true });
   document.getElementById('final-confirm-img').src = canvas.toDataURL('image/png');
   const trashCb = document.getElementById('export-trash-orig-cb');
   document.getElementById('final-confirm-trash').checked = trashCb ? trashCb.checked : false;
@@ -5469,7 +5532,7 @@ function addShowcaseBadge() {
   afterShowcaseStructureChange();
 }
 
-function addShowcaseDecor() {
+async function addShowcaseDecor() {
   const assets = editorAssets.stamps || [];
   if (!assets.length) { showToast('先に「共通ロゴ・スタンプ」へ飾りに使う素材を登録してください'); return; }
   pushUndoState();
@@ -5477,7 +5540,7 @@ function addShowcaseDecor() {
   const d = { id: showcaseUid('decor'), assetId: assets[0].id, x: 0.5, y: 0.5, scale: 0.15, rotation: 0, opacity: 1 };
   sc.decors.push(d);
   selectedShowcaseEl = { type: 'decor', id: d.id };
-  preloadProjectExtraImages();
+  await preloadProjectExtraImages();
   afterShowcaseStructureChange();
 }
 
@@ -5589,7 +5652,7 @@ async function saveUserTemplate() {
   }
 }
 
-function applyUserTemplate(id) {
+async function applyUserTemplate(id) {
   const tpl = userTemplatesCache.find(t => t.id === id);
   if (!tpl) return;
   pushUndoState();
@@ -5598,7 +5661,7 @@ function applyUserTemplate(id) {
   project.templateData = project.templateData || {};
   project.templateData.showcase = JSON.parse(JSON.stringify(tpl.showcase || createDefaultShowcase()));
   selectedShowcaseEl = null;
-  preloadProjectExtraImages();
+  await preloadProjectExtraImages();
   syncControlsFromProject();
   markDirty(true);
   scheduleRender();
@@ -6139,6 +6202,7 @@ function onTemplateTypeChange(tpl) {
   pushUndoState();
   project.templateType = tpl;
   syncControlsFromProject();
+  applyGuideMode();
   markDirty(true);
   if (tpl === 'showcase') {
     if (!(project.templateData && project.templateData.showcase)) {
@@ -6509,6 +6573,7 @@ function syncControlsFromProject() {
   renderStampControls();
   syncBaseIndicator();
   maybeSuggestAdditive();
+  applyGuideMode();
 }
 
 window.addEventListener('resize', () => { if (viewZoom === 0) scheduleRender(); });

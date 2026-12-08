@@ -1077,3 +1077,161 @@ test('P7 §12: showcase の描画・操作・ウィザード配線', () => {
         assert.ok(js.includes(frag), 'P7 ロジックに不足: ' + frag);
     }
 });
+
+test('第3回レビュー C1/C3: 最終確認モーダルの初期非表示と右パネルの div 構造', () => {
+    const html = readFileSync(path.join(repoRoot, 'tools', 'web', 'editor.html'), 'utf8');
+
+    // C1: #final-confirm-overlay の初期 style に display:flex があってはならない (後勝ちで常時表示になる)
+    const overlayTag = html.match(/<div id="final-confirm-overlay"[^>]*>/);
+    assert.ok(overlayTag, 'final-confirm-overlay が見つからない');
+    assert.ok(overlayTag[0].includes('display:none'), 'モーダル初期 style に display:none がない');
+    assert.ok(!overlayTag[0].includes('display:flex'), 'モーダル初期 style に display:flex が残っている (C1 再発)');
+
+    // C3: マークアップ領域 (<script> より前) の div 開閉バランスとタブ構造
+    const markup = html.slice(0, html.indexOf('<script>'));
+    const opens = (markup.match(/<div\b/g) || []).length;
+    const closes = (markup.match(/<\/div>/g) || []).length;
+    assert.equal(opens, closes, 'マークアップ領域の div 開閉数が一致しない');
+
+    const tokenRe = /<div\b[^>]*>|<\/div>|ラベル一式コピー/g;
+    const stack = [];
+    let m;
+    let labelInAnnotate = null, tplInScroll = null, museInScroll = null;
+    while ((m = tokenRe.exec(markup)) !== null) {
+        const tok = m[0];
+        if (tok === 'ラベル一式コピー') { labelInAnnotate = stack.includes('tab-annotate'); continue; }
+        if (tok === '</div>') { stack.pop(); continue; }
+        const idM = tok.match(/id="([^"]+)"/);
+        const clsM = tok.match(/class="([^"]+)"/);
+        const desc = idM ? idM[1] : (clsM && clsM[1].includes('panel-scroll') ? 'panel-scroll' : 'div');
+        if (desc === 'tab-template') tplInScroll = stack.includes('panel-scroll');
+        if (desc === 'tab-muse') museInScroll = stack.includes('panel-scroll');
+        if (!tok.endsWith('/>')) stack.push(desc);
+    }
+    assert.equal(labelInAnnotate, true, '「ラベル一式コピー」が #tab-annotate の外に出ている (C3 再発)');
+    assert.equal(tplInScroll, true, '#tab-template が .panel-scroll の外に出ている (C3 再発)');
+    assert.equal(museInScroll, true, '#tab-muse が .panel-scroll の外に出ている (C3 再発)');
+    assert.equal(stack.length, 0, 'マークアップ領域の div が閉じ切っていない');
+});
+
+test('第3回レビュー C2: openFinalConfirm が実在の変数と正しい composeArtboard 呼び出しを使う', () => {
+    const html = readFileSync(path.join(repoRoot, 'tools', 'web', 'editor.html'), 'utf8');
+    const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+    const body = extractFunction(js, 'async function openFinalConfirm');
+    assert.ok(!/selectedItem(?![A-Za-z0-9])/.test(body), '未定義変数 selectedItem を参照している (C2 再発)');
+    assert.ok(body.includes('selectedItemId') && body.includes('selectedPhotoMd5') && body.includes('activeBaseImage'), '存在確認が実在の変数で行われていない');
+    assert.ok(!body.includes('composeArtboard({'), 'composeArtboard にオブジェクト単体を渡している (C2 再発)');
+    assert.ok(body.includes('getTargetArtboardSize()'), '書き出しサイズの取得がない');
+    assert.ok(body.includes('buildProcessedSubjectCanvas(true)'), '被写体キャンバスの用意がない');
+    assert.ok(/composeArtboard\(ctx, dims\.w, dims\.h, fullProcessed/.test(body), 'composeArtboard の5引数呼び出しになっていない');
+});
+
+test('第3回レビュー M1: テンプレート切替でガイドが追従し、素材は await してから描画する', () => {
+    const html = readFileSync(path.join(repoRoot, 'tools', 'web', 'editor.html'), 'utf8');
+    const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+
+    const syncBody = extractFunction(js, 'function syncControlsFromProject');
+    assert.ok(syncBody.includes('applyGuideMode()'), 'syncControlsFromProject が applyGuideMode を呼んでいない');
+    const tplBody = extractFunction(js, 'function onTemplateTypeChange');
+    assert.ok(tplBody.includes('applyGuideMode()'), 'onTemplateTypeChange が applyGuideMode を呼んでいない');
+
+    const applyBody = extractFunction(js, 'async function applyUserTemplate');
+    const awaitIdx = applyBody.indexOf('await preloadProjectExtraImages()');
+    assert.ok(awaitIdx >= 0, 'applyUserTemplate が preloadProjectExtraImages を await していない');
+    assert.ok(applyBody.indexOf('scheduleRender()', awaitIdx) > awaitIdx, 'applyUserTemplate で描画が await より先に行われている');
+
+    const decorBody = extractFunction(js, 'async function addShowcaseDecor');
+    const decorAwaitIdx = decorBody.indexOf('await preloadProjectExtraImages()');
+    assert.ok(decorAwaitIdx >= 0, 'addShowcaseDecor が preloadProjectExtraImages を await していない');
+    assert.ok(decorBody.indexOf('afterShowcaseStructureChange()', decorAwaitIdx) > decorAwaitIdx, 'addShowcaseDecor で描画が await より先に行われている');
+});
+
+test('第3回レビュー M2: showcase のリサイズ (w/h 両方向) と回転当たり判定', () => {
+    const html = readFileSync(path.join(repoRoot, 'tools', 'web', 'editor.html'), 'utf8');
+    const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+
+    // 描画中にモデルを書き換えない
+    const drawTextBody = extractFunction(js, 'function drawShowcaseText');
+    assert.ok(!/[^A-Za-z]t\.h\s*=/.test(drawTextBody), 'drawShowcaseText が t.h を上書きしている (M2 再発)');
+
+    const aspectDecl = js.slice(js.indexOf('let currentArtAspect'), js.indexOf(';', js.indexOf('let currentArtAspect')) + 1);
+    const fns = [
+        'function getElementRect',
+        'function applyElementRect',
+        'function pointInElementRect',
+        'function getElementHandlePoint',
+        'function hitTestShowcaseAt'
+    ].map(mk => extractFunction(js, mk)).join('\n');
+
+    const ctx = vm.createContext({ Map });
+    vm.runInContext(
+        aspectDecl + '\nlet stampImageCache = new Map();\n' +
+        'let project = { templateType: "showcase", templateData: { showcase: { slots: [], texts: [], badges: [], decors: [] } } };\n' +
+        'function ensureShowcase() { return project.templateData.showcase; }\n' +
+        fns +
+        '\nglobalThis.__getRect = getElementRect;' +
+        '\nglobalThis.__applyRect = applyElementRect;' +
+        '\nglobalThis.__pointIn = pointInElementRect;' +
+        '\nglobalThis.__handle = getElementHandlePoint;' +
+        '\nglobalThis.__hit = hitTestShowcaseAt;' +
+        '\nglobalThis.__setShowcase = sc => { project.templateData.showcase = sc; };', ctx);
+
+    // バッジ (円形): 縦方向だけ広げても size が大きくなる (w 固定でも h が効く)
+    const badge = { x: 0.5, y: 0.5, size: 0.16, shape: 'circle' };
+    const br = ctx.__getRect('badge', badge);
+    const badge2 = { shape: 'circle' };
+    ctx.__applyRect('badge', badge2, { x: br.x, y: br.y, w: br.w, h: br.h * 2 });
+    assert.ok(badge2.size > 0.16 + 0.01, 'バッジの縦リサイズで size が変わらない: ' + badge2.size);
+    assert.ok(Math.abs(badge2.size - 0.24) < 1e-9, 'バッジ size は w/h 逆算の平均になるべき: ' + badge2.size);
+
+    // 飾り: 縦方向だけ広げても scale が大きくなる (素材未読込時はアスペクト1扱い)
+    const decor = { x: 0.5, y: 0.5, scale: 0.2, assetId: '', rotation: 0 };
+    const dr = ctx.__getRect('decor', decor);
+    const decor2 = { assetId: '' };
+    ctx.__applyRect('decor', decor2, { x: dr.x, y: dr.y, w: dr.w, h: dr.h * 2 });
+    assert.ok(Math.abs(decor2.scale - 0.3) < 1e-9, '飾りの縦リサイズで scale が変わらない: ' + decor2.scale);
+
+    // 回転したテキスト: 90度回すと縦方向が長辺になる
+    const text = { x: 0.5, y: 0.5, w: 0.4, h: 0.1, rotation: 90 };
+    assert.equal(ctx.__pointIn({ x: 0.5, y: 0.65 }, 'text', text), true, '回転後の長辺方向がヒットしない');
+    assert.equal(ctx.__pointIn({ x: 0.65, y: 0.5 }, 'text', text), false, '回転後の短辺方向がヒットしてしまう');
+    const textFlat = { x: 0.5, y: 0.5, w: 0.4, h: 0.1, rotation: 0 };
+    assert.equal(ctx.__pointIn({ x: 0.65, y: 0.5 }, 'text', textFlat), true, '無回転の通常判定が壊れている');
+    assert.equal(ctx.__pointIn({ x: 0.5, y: 0.65 }, 'text', textFlat), false, '無回転の通常判定が壊れている');
+
+    // ハンドル位置: 90度回転時は右下隅が回転して左下側へ移る
+    const hp = ctx.__handle('text', text);
+    assert.ok(Math.abs(hp.x - 0.45) < 1e-9 && Math.abs(hp.y - 0.7) < 1e-9, '回転後のハンドル位置が不正: ' + JSON.stringify(hp));
+    const hpFlat = ctx.__handle('text', textFlat);
+    assert.ok(Math.abs(hpFlat.x - 0.7) < 1e-9 && Math.abs(hpFlat.y - 0.55) < 1e-9, '無回転のハンドル位置が不正');
+
+    // hitTestShowcaseAt 経由でも回転が効く
+    ctx.__setShowcase({ slots: [], texts: [Object.assign({ id: 't1' }, text)], badges: [], decors: [] });
+    const hit = ctx.__hit({ x: 0.5, y: 0.65 });
+    assert.ok(hit && hit.type === 'text', 'hitTestShowcaseAt が回転を考慮していない');
+    assert.equal(ctx.__hit({ x: 0.65, y: 0.5 }), null, 'hitTestShowcaseAt が回転後の短辺方向を拾ってしまう');
+});
+
+test('第3回レビュー M3: ユーザーテンプレート保存・削除が Read〜Modify〜Write を1つの lock で囲う', () => {
+    const editorCs = readFileSync(path.join(repoRoot, 'tools', 'FurimaServerNative.Editor.cs'), 'utf8');
+    assert.ok(editorCs.includes('private static JArray LoadUserTemplatesNoLock()'), 'ロックなし読み取り本体がない');
+    assert.ok(editorCs.includes('private static bool SaveUserTemplatesNoLock('), 'ロックなし書き込み本体がない');
+
+    const saveBody = editorCs.slice(
+        editorCs.indexOf('private static void HandleSaveUserTemplate'),
+        editorCs.indexOf('private static void HandleDeleteUserTemplate'));
+    assert.ok(saveBody.includes('lock (editorLock)'), 'HandleSaveUserTemplate が lock で囲っていない');
+    assert.ok(saveBody.includes('LoadUserTemplatesNoLock()') && saveBody.includes('SaveUserTemplatesNoLock('), 'HandleSaveUserTemplate がロックなし本体を使っていない');
+    assert.ok(!saveBody.includes('LoadUserTemplatesInternal()') && !saveBody.includes('SaveUserTemplatesInternal('), 'HandleSaveUserTemplate が RMW 中に Internal (個別 lock) を使っている');
+
+    const delBody = editorCs.slice(
+        editorCs.indexOf('private static void HandleDeleteUserTemplate'),
+        editorCs.indexOf('private static void HandleListEditorProjects'));
+    assert.ok(delBody.includes('lock (editorLock)'), 'HandleDeleteUserTemplate が lock で囲っていない');
+    assert.ok(delBody.includes('LoadUserTemplatesNoLock()') && delBody.includes('SaveUserTemplatesNoLock('), 'HandleDeleteUserTemplate がロックなし本体を使っていない');
+    assert.ok(!delBody.includes('LoadUserTemplatesInternal()') && !delBody.includes('SaveUserTemplatesInternal('), 'HandleDeleteUserTemplate が RMW 中に Internal (個別 lock) を使っている');
+
+    // 参照シンボルの実在確認 (前回 EditorWorkspaceLock 誤りの教訓)
+    assert.ok(editorCs.includes('private static readonly object editorLock'), 'editorLock の定義がない');
+    assert.ok(editorCs.includes('private static string GetUserTemplatesPath()'), 'GetUserTemplatesPath の定義がない');
+});
