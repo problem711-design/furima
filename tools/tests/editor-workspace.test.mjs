@@ -1743,3 +1743,68 @@ test('全体レビュー全件修正: 無限ループ回避・cover・寸法ヒ�
     assert.ok(editorCs.includes('item.Value<string>("id")'), 'Editor.cs に (string) キャストが残っている');
     assert.ok(!editorCs.includes('(string)item["id"]'), 'Editor.cs に (string) キャストが残っている');
 });
+
+
+test('追加レビュー修正: フォールバック無限ループ防止・横折り返しリサイズ安定化・Delete操作・空IDガード', () => {
+    const html = readFileSync(path.join(repoRoot, 'tools', 'web', 'editor.html'), 'utf8');
+    const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+    const editorCs = readFileSync(path.join(repoRoot, 'tools', 'FurimaServerNative.Editor.cs'), 'utf8');
+
+    // 1) openPhotoInEditor のフォールバック無限再帰防止と空状態同期
+    const openFn = extractFunction(js, 'async function openPhotoInEditor');
+    assert.ok(openFn.includes('isFallback'), 'openPhotoInEditor に isFallback 引数がない');
+    assert.ok(openFn.includes('!isFallback && prevMd5'), 'openPhotoInEditor のフォールバック再試行ガードがない');
+    assert.ok(openFn.includes('syncControlsFromProject()'), 'openPhotoInEditor 失敗時の空状態で syncControlsFromProject() が呼ばれていない');
+
+    // 2) showcase テキスト: 折り返しを跨ぐ連続横リサイズで fontSize が跳ねず、縦リサイズも基準値から丸め誤差が累積しない
+    const prohibitedDecl = js.slice(js.indexOf('const LINE_START_PROHIBITED'), js.indexOf(';', js.indexOf('const LINE_START_PROHIBITED')) + 1);
+    const measureCtx = {
+        font: '',
+        measureText(t) {
+            const m = /([\d.]+)px/.exec(this.font);
+            const fs = m ? Number(m[1]) : 10;
+            return { width: String(t).length * fs * 0.6 };
+        }
+    };
+    const fns = [
+        'function segmentTextForWrap',
+        'function measureLineWidth',
+        'function splitLongToken',
+        'function layoutLines',
+        'function fontFamilyCss',
+        'function measureTextBlock',
+        'function measureShowcaseTextHeight',
+        'function getElementRect',
+        'function rotatedRectTopLeftCorner',
+        'function anchorRotatedResizeTopLeft',
+        'function computeResizedRect',
+        'function applyElementRect'
+    ].map(m => extractFunction(js, m)).join('\n');
+    const ctx = vm.createContext({ Intl, textMeasureCtx: measureCtx });
+    vm.runInContext(prohibitedDecl + '\nlet currentArtAspect = 1;\nlet stampImageCache = new Map();\n' + fns +
+        '\nglobalThis.__getRect = getElementRect;\nglobalThis.__resized = computeResizedRect;\nglobalThis.__applyRect = applyElementRect;', ctx);
+
+    const wrapObj = { x: 0.5, y: 0.5, w: 0.1, h: 0.1, text: 'ああああああああああああ', style: { fontSize: 34, fontFamily: 'serif', bold: false } };
+    const origRect = ctx.__getRect('text', wrapObj);
+    const origFs = wrapObj.style.fontSize;
+    // フレーム1: 横へ広げて 3行→2行 へ折り返しが減る
+    const r1 = ctx.__resized(origRect, 0.12, 0, 0, 1);
+    ctx.__applyRect('text', wrapObj, r1, Object.assign({ resize: true }, { origH: origRect.h, origFontSize: origFs }));
+    assert.equal(wrapObj.style.fontSize, 34, 'フレーム1 (折り返し減少) で fontSize が変わってしまった');
+    // フレーム2: さらに少し横へドラッグ (従来は縮んだ prevH との比で 1.5倍へ跳ねていた)
+    const r2 = ctx.__resized(origRect, 0.15, 0, 0, 1);
+    ctx.__applyRect('text', wrapObj, r2, Object.assign({ resize: true }, { origH: origRect.h, origFontSize: origFs }));
+    assert.equal(wrapObj.style.fontSize, 34, 'フレーム2 (連続横ドラッグ) で fontSize が跳ね上がった: ' + wrapObj.style.fontSize);
+
+    // 縦ドラッグ後に元の位置へ戻しても origFontSize へ戻る
+    const rTall = ctx.__resized(origRect, 0, origRect.h, 0, 1);
+    ctx.__applyRect('text', wrapObj, rTall, Object.assign({ resize: true }, { origH: origRect.h, origFontSize: origFs }));
+    assert.equal(wrapObj.style.fontSize, 68);
+    const rBack = ctx.__resized(origRect, 0, 0, 0, 1);
+    ctx.__applyRect('text', wrapObj, rBack, Object.assign({ resize: true }, { origH: origRect.h, origFontSize: origFs }));
+    assert.equal(wrapObj.style.fontSize, 34, '縦ドラッグ後に元の高さへ戻したとき fontSize が戻っていない');
+
+    // 3) Delete / Backspace と空 templateId ガードの配線
+    assert.ok(js.includes('deleteSelectedShowcaseEl()') && js.includes('removeSelectedStamp()'), 'Delete キーの showcase/スタンプ削除配線がない');
+    assert.ok(editorCs.includes('テンプレートIDが指定されていません'), 'Editor.cs に空 templateId の 400 ガードがない');
+});

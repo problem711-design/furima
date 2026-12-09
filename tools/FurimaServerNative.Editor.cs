@@ -794,6 +794,12 @@ internal partial class FurimaServerNative
 
     private static void HandleSaveUserTemplate(HttpListenerRequest req, HttpListenerResponse res, bool isUpdate, string templateId)
     {
+        if (isUpdate && string.IsNullOrEmpty((templateId ?? "").Trim()))
+        {
+            res.StatusCode = 400;
+            SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "テンプレートIDが指定されていません" } });
+            return;
+        }
         JObject payload;
         if (!TryReadJsonBody(req, res, out payload)) return;
         JObject template = payload["template"] as JObject;
@@ -852,6 +858,12 @@ internal partial class FurimaServerNative
 
     private static void HandleDeleteUserTemplate(HttpListenerResponse res, string templateId)
     {
+        if (string.IsNullOrEmpty((templateId ?? "").Trim()))
+        {
+            res.StatusCode = 400;
+            SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "テンプレートIDが指定されていません" } });
+            return;
+        }
         // M3: Read〜Modify〜Write の全体を1つの lock で囲い、同時リクエストでの上書き消失を防ぐ
         lock (editorLock)
         {

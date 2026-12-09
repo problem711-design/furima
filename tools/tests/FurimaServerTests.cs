@@ -349,6 +349,68 @@ public static class FurimaServerTests
                 AssertTrue(FurimaServerNative.DeleteEditorProjectInternal("item_12_abcdef01"), "DeleteEditorProjectInternal failed");
                 AssertTrue(FurimaServerNative.LoadEditorProjectInternal("item_12_abcdef01") == null, "Deleted project should be null");
             });
+
+            RunTest("Editor optimistic locking, monotonic updatedAt, workspace version, settings, and corrupt-file guards", () =>
+            {
+                string syncDir = Path.Combine(tempRoot, "editor_review_fixes_test");
+                Directory.CreateDirectory(syncDir);
+                SyncStore.SetSyncDirForTest(syncDir);
+
+                var proj = new JObject();
+                proj["itemId"] = 21;
+                proj["sourceMd5"] = "0123456789abcdef0123456789abcdef";
+                proj["expectedUpdatedAt"] = 0;
+
+                long ts1, ts2, tsConflict;
+                string err1, err2, errConflict, errBadType;
+                bool c1, c2, cConflict, cBadType;
+
+                AssertTrue(FurimaServerNative.SaveEditorProjectInternal("item_21_01234567", proj, out ts1, out err1, out c1), "Initial save failed: " + err1);
+                AssertTrue(!c1 && ts1 > 0, "Initial save should set positive updatedAt without conflict");
+
+                proj["expectedUpdatedAt"] = ts1;
+                AssertTrue(FurimaServerNative.SaveEditorProjectInternal("item_21_01234567", proj, out ts2, out err2, out c2), "Second save failed: " + err2);
+                AssertTrue(!c2 && ts2 > ts1, "updatedAt must strictly increase across consecutive saves");
+
+                proj["expectedUpdatedAt"] = ts1;
+                AssertTrue(!FurimaServerNative.SaveEditorProjectInternal("item_21_01234567", proj, out tsConflict, out errConflict, out cConflict), "Stale expectedUpdatedAt must fail");
+                AssertTrue(cConflict && tsConflict == ts2, "Stale save must report conflict=true and current server updatedAt");
+
+                proj["expectedUpdatedAt"] = "not-an-integer";
+                AssertTrue(!FurimaServerNative.SaveEditorProjectInternal("item_21_01234567", proj, out tsConflict, out errBadType, out cBadType), "Non-integer expectedUpdatedAt must fail");
+                AssertTrue(!cBadType, "Non-integer expectedUpdatedAt must fail as validation error, not conflict");
+
+                var ver = FurimaServerNative.GetEditorWorkspaceVersionInternal();
+                AssertTrue(Convert.ToInt64(ver["projectsUpdatedAt"]) >= ts2, "Workspace version must reflect latest projectsUpdatedAt");
+
+                var settings = new JObject();
+                settings["guideMode"] = "full";
+                AssertTrue(FurimaServerNative.SaveEditorSettingsInternal(settings), "SaveEditorSettingsInternal failed");
+                var loadedSettings = FurimaServerNative.LoadEditorSettingsInternal();
+                AssertEquals("full", loadedSettings.Value<string>("guideMode"), "Loaded settings mismatch");
+
+                var tplArr = new JArray();
+                var tplObj = new JObject();
+                tplObj["id"] = "tpl1";
+                tplObj["name"] = "MyLayout";
+                tplArr.Add(tplObj);
+                AssertTrue(FurimaServerNative.SaveUserTemplatesInternal(tplArr), "SaveUserTemplatesInternal failed");
+                var loadedTpls = FurimaServerNative.LoadUserTemplatesInternal();
+                AssertTrue(loadedTpls.Count == 1, "Expected 1 user template");
+
+                string tplFile = Path.Combine(FurimaServerNative.GetEditorWorkspaceDir(), "user_templates.json");
+                File.WriteAllText(tplFile, "{ broken json", Encoding.UTF8);
+                AssertTrue(FurimaServerNative.LoadUserTemplatesInternal().Count == 0, "Corrupt user_templates.json should return empty safely");
+
+                string stampsDir = Path.Combine(Path.Combine(FurimaServerNative.GetEditorWorkspaceDir(), "assets"), "stamps");
+                Directory.CreateDirectory(stampsDir);
+                string corruptIdx = Path.Combine(stampsDir, "index.json");
+                File.WriteAllText(corruptIdx, "{ broken index", Encoding.UTF8);
+                byte[] pngBytes = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D };
+                string assetErr;
+                AssertTrue(FurimaServerNative.SaveEditorAssetInternal("stamps", "ShouldAbort", pngBytes, 10, 10, out assetErr) == null, "SaveEditorAssetInternal must abort when index.json is corrupt");
+                AssertEquals("{ broken index", File.ReadAllText(corruptIdx, Encoding.UTF8), "Corrupt index.json must not be overwritten");
+            });
         }
         finally
         {

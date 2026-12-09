@@ -2836,7 +2836,7 @@ function renderSelectedItemPhotos() {
   }).join('');
 }
 
-async function openPhotoInEditor(md5, forceBaseMd5) {
+async function openPhotoInEditor(md5, forceBaseMd5, isFallback) {
   // 全体レビュー [高]: 世代トークンで連打レースを防ぐ (後から始まったオープンが優先。
   // 古いオープンは各 await の直後で静かに打ち切る)
   const myGen = ++photoOpenGeneration;
@@ -2855,6 +2855,7 @@ async function openPhotoInEditor(md5, forceBaseMd5) {
   }
   const item = allItems.find(i => Number(i.id) === Number(selectedItemId));
   if (!item || !md5) return;
+  closeShowcaseInlineEditor();
   selectedPhotoMd5 = md5.toLowerCase();
   selectedProjectKey = makeProjectKey(item.id, selectedPhotoMd5);
   renderSelectedItemPhotos();
@@ -2902,16 +2903,19 @@ async function openPhotoInEditor(md5, forceBaseMd5) {
   try { baseOk = await loadActiveBaseImage(project.activeBaseMd5); } catch (e) { baseOk = false; }
   if (myGen !== photoOpenGeneration) return;
   if (!baseOk) {
-    if (prevMd5 && prevMd5 !== selectedPhotoMd5) {
+    if (!isFallback && prevMd5 && prevMd5 !== selectedPhotoMd5) {
       showToast('写真の読み込みに失敗したため、前の写真に戻ります', true);
-      await openPhotoInEditor(prevMd5);
+      await openPhotoInEditor(prevMd5, undefined, true);
       return;
     }
-    // 戻る先がない (初回オープン等): 土台なしの空状態として安全に開く
+    // 戻る先がない (初回オープン・フォールバックも失敗等): 土台なしの空状態として安全に開く
     activeBaseImage = null;
+    currentBaseMd5 = '';
+    currentBaseProjectKey = '';
     showToast('写真の読み込みに失敗しました', true);
     document.getElementById('empty-stage-msg').classList.remove('hidden');
-    syncBaseIndicator();
+    syncControlsFromProject();
+    renderSelectedItemPhotos();
     updateExportButtonsState();
     scheduleRender();
     return;
@@ -4156,12 +4160,16 @@ function applyElementRect(type, obj, rect, opts) {
     // 適用すると折り返し行数の変化で高さ比が跳ね、横ドラッグだけで fontSize が
     // 倍増・半減していた
     if (opts && opts.resize) {
-      const prevH = measureShowcaseTextHeight(obj);
-      if (prevH > 0.001) {
-        const ratio = h / prevH;
+      const baseH = (opts.origH && opts.origH > 0.001) ? opts.origH : measureShowcaseTextHeight(obj);
+      const baseFs = (opts.origFontSize && opts.origFontSize > 0) ? opts.origFontSize : ((obj.style && obj.style.fontSize) || 34);
+      if (baseH > 0.001) {
+        const ratio = h / baseH;
         if (Math.abs(ratio - 1) > 0.01) {
           if (!obj.style) obj.style = {};
-          obj.style.fontSize = Math.max(8, Math.min(200, Math.round((obj.style.fontSize || 34) * ratio)));
+          obj.style.fontSize = Math.max(8, Math.min(200, Math.round(baseFs * ratio)));
+        } else if (opts.origFontSize && opts.origFontSize > 0) {
+          if (!obj.style) obj.style = {};
+          obj.style.fontSize = baseFs;
         }
       }
     }
@@ -5038,9 +5046,17 @@ window.addEventListener('keydown', e => {
       scheduleRender();
     }
   }
-  if ((e.key === 'Delete' || e.key === 'Backspace') && selectedAnnotationId && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) {
-    e.preventDefault();
-    deleteSelectedCallout();
+  if ((e.key === 'Delete' || e.key === 'Backspace') && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) {
+    if (selectedAnnotationId) {
+      e.preventDefault();
+      deleteSelectedCallout();
+    } else if (project && project.templateType === 'showcase' && selectedShowcaseEl) {
+      e.preventDefault();
+      deleteSelectedShowcaseEl();
+    } else if (selectedStampUid) {
+      e.preventDefault();
+      removeSelectedStamp();
+    }
   }
 });
 window.addEventListener('keyup', e => { if (e.code === 'Space') spaceKeyDown = false; });
@@ -5181,7 +5197,7 @@ stageCanvasEl.addEventListener('pointerdown', e => {
         const sr = getElementRect(selectedShowcaseEl.type, selObj);
         const hp = getElementHandlePoint(selectedShowcaseEl.type, selObj);
         if (sr && hp && Math.abs(pt.x - hp.x) < 0.03 && Math.abs(pt.y - hp.y) < 0.03) {
-          dragState = armDragUndo({ kind: 'drag_showcase_resize', type: selectedShowcaseEl.type, obj: selObj, origRect: sr, startX: pt.x, startY: pt.y }, pt);
+          dragState = armDragUndo({ kind: 'drag_showcase_resize', type: selectedShowcaseEl.type, obj: selObj, origRect: sr, origFontSize: selectedShowcaseEl.type === 'text' ? ((selObj.style && selObj.style.fontSize) || 34) : 0, startX: pt.x, startY: pt.y }, pt);
           scheduleRender();
           return;
         }
@@ -5237,7 +5253,19 @@ stageCanvasEl.addEventListener('pointermove', e => {
     // P2 (§5): ホバーで掴める場所に移動カーソルを出し、「動かせる」ことに気づけるようにする
     if (currentTool === 'select' && activeBaseImage) {
       const pt = canvasClientToArtboard(e.clientX, e.clientY);
-      stageCanvasEl.style.cursor = hitTestAnnotationAt(pt) ? 'move' : 'grab';
+      let cursor = 'grab';
+      if (hitTestAnnotationAt(pt)) {
+        cursor = 'move';
+      } else if (project && project.templateType === 'showcase') {
+        const selObj = selectedShowcaseEl ? findShowcaseEl(selectedShowcaseEl.type, selectedShowcaseEl.id) : null;
+        const hp = selObj ? getElementHandlePoint(selectedShowcaseEl.type, selObj) : null;
+        if (hp && Math.abs(pt.x - hp.x) < 0.03 && Math.abs(pt.y - hp.y) < 0.03) cursor = 'nwse-resize';
+        else if (hitTestShowcaseAt(pt)) cursor = 'move';
+      }
+      if (cursor === 'grab' && (project.stamps || []).some(st => Math.hypot(st.cx - pt.x, st.cy - pt.y) < Math.max(0.06, (st.scale || 0.15) * 0.6))) {
+        cursor = 'move';
+      }
+      stageCanvasEl.style.cursor = cursor;
     }
     return;
   }
@@ -5341,7 +5369,7 @@ stageCanvasEl.addEventListener('pointermove', e => {
     // 逆回転させてから w/h に適用する (ハンドルの移動方向と拡縮方向を一致させる)
     const rot = (dragState.type === 'text' || dragState.type === 'decor') ? (dragState.obj.rotation || 0) : 0;
     const resized = computeResizedRect(o, pt.x - dragState.startX, pt.y - dragState.startY, rot, currentArtAspect || 1);
-    applyElementRect(dragState.type, dragState.obj, resized, { resize: true });
+    applyElementRect(dragState.type, dragState.obj, resized, Object.assign({ resize: true }, dragState.type === 'text' ? { origH: o.h, origFontSize: dragState.origFontSize } : null));
     scheduleRender();
     return;
   }
