@@ -46,14 +46,17 @@
   }
   /* Header */
   .topbar {
-    height: 48px;
+    /* 全体レビュー [低]: 狭幅で右端ボタンが画面外に切れないよう、収まらない場合は
+       2段目へ折り返す (従来は固定高さ+折り返しなしで overflow の外へ消えていた) */
+    min-height: 48px;
     background: #1e293b;
     color: #f8fafc;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 12px;
-    gap: 10px;
+    flex-wrap: wrap;
+    padding: 4px 12px;
+    gap: 6px 10px;
     border-bottom: 1px solid #0f172a;
     flex-shrink: 0;
   }
@@ -1646,6 +1649,8 @@ function gaussianBlurFloatChannel(data, w, h, sigma) {
 // cand: 照明マップの材料にしてよい画素 / productDilated: 商品+接影ハロー側の画素
 function buildBackgroundCandidateMask(srcData, w, h) {
   const total = w * h;
+  // 全体レビュー [低]: 面積しきい値は画像面積に比例 (900x900 で従来の 200px と一致)
+  const minComponentArea = Math.max(50, Math.round(200 * (w * h) / (900 * 900)));
   const lumArr = new Float32Array(total);
   const satArr = new Float32Array(total);
   const prod = new Uint8Array(total);
@@ -1693,7 +1698,7 @@ function buildBackgroundCandidateMask(srcData, w, h) {
         }
       }
     }
-    if (touchesBorder && members.length >= 200) {
+    if (touchesBorder && members.length >= minComponentArea) {
       const lums = [];
       const sats = [];
       let satHigh = 0;
@@ -1723,6 +1728,9 @@ function buildBackgroundCandidateMask(srcData, w, h) {
 // normData はホワイトポイント正規化済みの Float32Array (RGB 密詰め)。戻り値も同じ形式
 function buildBlockBackgroundMap(normData, w, h, cand) {
   const blockSize = Math.max(16, Math.round(48 * Math.max(w, h) / 900));
+  // 全体レビュー [低]: ブロック内サンプルの最小数もブロック面積に比例させる
+  // (blockSize は長辺に比例するため、画素数はその二乗で効く。48px ブロックで従来の 20)
+  const minBlockSamples = Math.max(4, Math.round(20 * (blockSize * blockSize) / (48 * 48)));
   const bw = Math.max(1, Math.ceil(w / blockSize));
   const bh = Math.max(1, Math.ceil(h / blockSize));
   const grid = new Float32Array(bw * bh * 3);
@@ -1741,7 +1749,7 @@ function buildBlockBackgroundMap(normData, w, h, cand) {
           valsB.push(normData[pi * 3 + 2]);
         }
       }
-      if (valsR.length >= 20) {
+      if (valsR.length >= minBlockSamples) {
         valsR.sort((a, b) => a - b);
         valsG.sort((a, b) => a - b);
         valsB.sort((a, b) => a - b);
@@ -1856,7 +1864,7 @@ function applyAdditiveCorrection(srcData, maskData, w, h, cfg) {
   const prodBlurred = gaussianBlurFloatChannel(prodFloat, w, h, blurSigma);
 
   const poly = (cfg.keepPolygon && cfg.keepPolygon.length >= 3) ? cfg.keepPolygon : null;
-  const featherPx = Math.max(1, (cfg.polygonFeather != null ? cfg.polygonFeather : 18) * (w / 900));
+  const featherPx = Math.max(1, (cfg.polygonFeather != null ? cfg.polygonFeather : 18) * (Math.max(w, h) / 900)); // 全体レビュー [低]: 基準を横幅でなく長辺に統一
   const polyPx = poly ? poly.map(p => ({ x: p.x * w, y: p.y * h })) : null;
 
   for (let y = 0; y < h; y++) {
@@ -1916,7 +1924,7 @@ function applyWhiteBgPipeline(srcData, refData, maskData, w, h, cfg) {
   const contrast = (cfg.contrast != null ? cfg.contrast : 104) / 100;
   const useDiv = cfg.estimator !== 'none' && refData && divideStrength > 0.001;
   const poly = (cfg.keepPolygon && cfg.keepPolygon.length >= 3) ? cfg.keepPolygon : null;
-  const featherPx = Math.max(1, (cfg.polygonFeather != null ? cfg.polygonFeather : 18) * (w / 900));
+  const featherPx = Math.max(1, (cfg.polygonFeather != null ? cfg.polygonFeather : 18) * (Math.max(w, h) / 900)); // 全体レビュー [低]: 基準を横幅でなく長辺に統一
   const polyPx = poly ? poly.map(p => ({ x: p.x * w, y: p.y * h })) : null;
 
   for (let y = 0; y < h; y++) {
@@ -2005,6 +2013,10 @@ function applyWhiteBgPipeline(srcData, refData, maskData, w, h, cfg) {
 
 function applyCutoutPipeline(srcData, maskData, w, h, cfg) {
   const out = new Uint8ClampedArray(srcData.length);
+  // 全体レビュー [中]: ぼかし半径・縁色除去の探索範囲を解像度に比例させる。
+  // 従来は固定ピクセルで、プレビュー (長辺900) と書き出し (最大2560) で相対的な
+  // 柔らかさが変わり、書き出しで輪郭が硬くなっていた。900px 基準で従来と一致させる
+  const resScale = Math.max(w, h) / 900;
   const tol = cfg.tolerance != null ? cfg.tolerance : 28;
   const feather = cfg.feather != null ? cfg.feather : 1;
   const defringe = (cfg.defringe != null ? cfg.defringe : 55) / 100;
@@ -2055,7 +2067,7 @@ function applyCutoutPipeline(srcData, maskData, w, h, cfg) {
   // Optional 1-pass soft feather on alpha transitions
   let alphaMap = bgAlpha;
   if (feather > 0) {
-    const rad = Math.min(4, Math.round(feather));
+    const rad = Math.max(1, Math.min(Math.round(4 * resScale), Math.round(feather * resScale)));
     const blurred = new Float32Array(total);
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
@@ -2098,6 +2110,7 @@ function applyCutoutPipeline(srcData, maskData, w, h, cfg) {
   }
 
   // Write RGB + Alpha with inner-boundary defringe (lifts dark fringe on translucent crystal/metal edges)
+  const defringeRange = Math.max(1, Math.round(2 * resScale));
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const p = y * w + x;
@@ -2107,9 +2120,9 @@ function applyCutoutPipeline(srcData, maskData, w, h, cfg) {
       if (defringe > 0.01 && a > 0.05 && a < 0.98) {
         // Sample bright interior neighbor if edge is semi-transparent
         let bestR = r, bestG = g, bestB = b, bestLuma = 0.299 * r + 0.587 * g + 0.114 * b;
-        for (let dy = -2; dy <= 2; dy++) {
+        for (let dy = -defringeRange; dy <= defringeRange; dy++) {
           const ny = y + dy; if (ny < 0 || ny >= h) continue;
-          for (let dx = -2; dx <= 2; dx++) {
+          for (let dx = -defringeRange; dx <= defringeRange; dx++) {
             const nx = x + dx; if (nx < 0 || nx >= w) continue;
             const np = ny * w + nx;
             if (alphaMap[np] >= 0.92) {
@@ -2161,6 +2174,9 @@ let baseImageCache = new Map(); // md5 -> HTMLImageElement (土台画像のメ�
 let currentBaseMd5 = ''; // 実際に読み込み済みの土台画像の md5 (project.activeBaseMd5 と食い違う場合はこちらが表示実態)
 let currentBaseProjectKey = ''; // currentBaseMd5 が属するプロジェクト (取得失敗時の巻き戻し可否の判定用)
 let baseLoadGeneration = 0; // 土台画像ロードの世代トークン (非同期レース防止)
+let photoOpenGeneration = 0; // 写真オープン全体の世代トークン (全体レビュー [高]: 連打レース防止)
+let exportInFlight = false; // 商品への書き出し中は写真切替を止める (全体レビュー [中])
+let projectEditSeq = 0; // 編集が入るたびに増える通し番号 (全体レビュー [中]: 保存競合の検出用)
 let snapshotGeneration = 0; // applySnapshot の世代トークン (非同期レース防止)
 let snapshotApplyInFlight = false; // Undo/Redo 実行中フラグ (連打時の競合を直列化で防ぐ)
 let currentProjectServerUpdatedAt = 0; // 開いている下書きのサーバー側 updatedAt (楽観ロック照合用。0 = サーバー未保存)
@@ -2196,6 +2212,28 @@ let musePollTimer = null;
 let undoStack = [];
 let redoStack = [];
 let dragState = null;
+// 全体レビュー [中]: ドラッグ系は pointerdown では履歴に積まず、実際に動いた初回の
+// pointermove で積む。移動を伴わないクリック (選択だけ) で履歴が汚れ、自動保存まで
+// 走っていた。armDragUndo でドラッグ開始時点のスナップショットを保留し、
+// commitDragUndoIfMoved が閾値を超えた初回に1回だけ積む
+function armDragUndo(ds, pt) {
+  ds.pendingSnap = captureSnapshotString();
+  ds.armX = pt.x;
+  ds.armY = pt.y;
+  return ds;
+}
+function commitDragUndoIfMoved(ds, pt) {
+  if (!ds || !ds.pendingSnap) return;
+  if (Math.abs(pt.x - ds.armX) < 0.001 && Math.abs(pt.y - ds.armY) < 0.001) return;
+  const snap = ds.pendingSnap;
+  ds.pendingSnap = null;
+  nudgeUndoArmed = false;
+  if (nudgeIdleTimer) { clearTimeout(nudgeIdleTimer); nudgeIdleTimer = null; }
+  panelUndoKey = '';
+  if (panelUndoTimer) { clearTimeout(panelUndoTimer); panelUndoTimer = null; }
+  if (snapshotApplyInFlight) { snapshotGeneration++; return; }
+  pushSnapshotString(snap);
+}
 
 function createDefaultProject(item, sourceMd5) {
   return {
@@ -2293,6 +2331,10 @@ function updateSavePill(stateText, cls) {
 
 function markDirty(skipHistory) {
   if (!selectedItemId || !selectedPhotoMd5) return;
+  // 全体レビュー [中]: Undo/Redo のスナップショット適用中に編集が入ったら進行中の適用を
+  // キャンセルする (適用完了のタイミングで編集中の変更が上書きされて消える経路の遮断)
+  if (snapshotApplyInFlight) snapshotGeneration++;
+  projectEditSeq++;
   isDirty = true;
   updateSavePill('未保存の変更あり', 'dirty');
   invalidateProcessedCache();
@@ -2319,11 +2361,32 @@ function pushSnapshotString(snap) {
   refreshUndoButtons();
 }
 
+// 全体レビュー [中] (単位5b (b)1 と統合): 右パネルの連続入力 (スライダー・テキスト) を
+// 1件の Undo に集約するためのキーとタイマー。同じキーで 900ms 以内の再呼び出しは積まない
+let panelUndoKey = '';
+let panelUndoTimer = null;
+function pushPanelUndoState(key) {
+  if (panelUndoKey && panelUndoKey === key) {
+    if (panelUndoTimer) clearTimeout(panelUndoTimer);
+    panelUndoTimer = setTimeout(() => { panelUndoKey = ''; panelUndoTimer = null; }, 900);
+    return;
+  }
+  pushUndoState();
+  panelUndoKey = key;
+  if (panelUndoTimer) clearTimeout(panelUndoTimer);
+  panelUndoTimer = setTimeout(() => { panelUndoKey = ''; panelUndoTimer = null; }, 900);
+}
+
 function pushUndoState() {
   // 第2回レビュー補強: 微調整の Undo 集約フラグは他の履歴操作で必ず解除する
   // (解除し忘れると Ctrl+Z 直後の矢印キー移動が履歴に積まれなくなる)
   nudgeUndoArmed = false;
   if (nudgeIdleTimer) { clearTimeout(nudgeIdleTimer); nudgeIdleTimer = null; }
+  panelUndoKey = '';
+  if (panelUndoTimer) { clearTimeout(panelUndoTimer); panelUndoTimer = null; }
+  // 全体レビュー [中]: スナップショット適用中は履歴に積まず、進行中の適用をキャンセルする
+  // (編集は現在の project に残り、Undo 側はスタック復元で静かに中止される)
+  if (snapshotApplyInFlight) { snapshotGeneration++; return; }
   if (!selectedItemId || !selectedPhotoMd5) return;
   pushSnapshotString(captureSnapshotString());
 }
@@ -2364,17 +2427,42 @@ function renderHistoryPanel() {
 }
 
 async function jumpToHistory(pos) {
-  let guard = 0;
-  while (undoStack.length > pos && guard++ < 40) {
-    const before = undoStack.length;
-    await undoAction();
-    if (undoStack.length === before) break;
+  // 全体レビュー [低]: 従来の逐次ステップ方式は、中間のスナップショットが削除済み画像を
+  // 参照しているとそこで止まって目標へ届かなかった。目標を直接1回だけ適用する
+  if (snapshotApplyInFlight) return;
+  const U = undoStack.length;
+  if (pos === U || pos < 0) { renderHistoryPanel(); return; }
+  const savedUndo = undoStack.slice();
+  const savedRedo = redoStack.slice();
+  let target = null;
+  if (pos < U) {
+    target = undoStack[pos];
+    // pos より新しい過去と現在の状態は redo 側へ (pop 順 = 適用順になるよう並べる)
+    const futures = [];
+    for (let i = U - 1; i > pos; i--) futures.push(undoStack[i]);
+    redoStack = redoStack.concat([captureSnapshotString()], futures);
+    undoStack = undoStack.slice(0, pos);
+  } else {
+    const steps = pos - U;
+    if (steps > redoStack.length) { renderHistoryPanel(); return; }
+    target = redoStack[redoStack.length - steps];
+    const pasts = [captureSnapshotString()];
+    for (let s = 1; s < steps; s++) pasts.push(redoStack[redoStack.length - s]);
+    undoStack = undoStack.concat(pasts);
+    redoStack = redoStack.slice(0, redoStack.length - steps);
   }
-  while (undoStack.length < pos && redoStack.length && guard++ < 40) {
-    const before = undoStack.length;
-    await redoAction();
-    if (undoStack.length === before) break;
+  snapshotApplyInFlight = true;
+  refreshUndoButtons();
+  let res = 'failed';
+  try { res = await applySnapshot(target); } catch (e) { res = 'failed'; }
+  if (res !== 'ok') {
+    undoStack = savedUndo;
+    redoStack = savedRedo;
+    resyncBaseToProject();
+    if (res === 'failed') showToast('履歴の画像を読み込めなかったため、ジャンプを中止しました', true);
   }
+  snapshotApplyInFlight = false;
+  refreshUndoButtons();
   renderHistoryPanel();
 }
 
@@ -2384,11 +2472,13 @@ function toggleHistoryPanel() {
   if (!p.classList.contains('hidden')) renderHistoryPanel();
 }
 
-// スナップショットを適用する。成功時 true。
+// スナップショットを適用する。戻り値は 'ok' | 'cancelled' | 'failed'。
+// 全体レビュー [低]: 従来は中断 (より新しい操作が優先) と失敗 (画像が読めない) が同じ
+// false で、無関係なエラートーストと古い状態の積み戻しが起きていたため三値に分けた。
 // P1 (§6): 土台画像も履歴に追従させる (スナップショットの activeBaseMd5 が表示中と異なる場合は読み直す)。
 // レビュー補強 (2026-12-08): 土台の読込が成功してから project / maskCanvas を差し替える。
 // 読込失敗 (削除済み画像の 404 等) のまま後続処理へ進むと「設定とマスクだけ古く、土台だけ今のまま」の
-// 不整合状態が自動保存される恐れがあるため、失敗時は false を返し、呼び出し側で Undo/Redo 自体を巻き戻す。
+// 不整合状態が自動保存される恐れがあるため、失敗時は 'failed' を返し、呼び出し側で Undo/Redo 自体を巻き戻す。
 async function applySnapshot(snapStr) {
   const myGen = ++snapshotGeneration;
   const snap = JSON.parse(snapStr);
@@ -2397,8 +2487,8 @@ async function applySnapshot(snapStr) {
   if (wantBaseMd5 && wantBaseMd5 !== currentBaseMd5) {
     let ok = false;
     try { ok = await loadActiveBaseImage(wantBaseMd5); } catch (e) { ok = false; }
-    if (myGen !== snapshotGeneration) return false; // より新しいスナップショットが優先
-    if (!ok) return false; // 土台が読めない履歴へは進まない
+    if (myGen !== snapshotGeneration) return 'cancelled'; // より新しいスナップショット/編集が優先
+    if (!ok) return 'failed'; // 土台が読めない履歴へは進まない
   }
   project = targetProject;
   if (snap.maskUrl && maskCanvas.width > 0) {
@@ -2416,12 +2506,12 @@ async function applySnapshot(snapStr) {
   } else if (maskCanvas.width > 0) {
     maskCanvas.getContext('2d').clearRect(0, 0, maskCanvas.width, maskCanvas.height);
   }
-  if (myGen !== snapshotGeneration) return false; // より新しいスナップショットが適用済み
+  if (myGen !== snapshotGeneration) return 'cancelled'; // より新しいスナップショットが適用済み
   syncControlsFromProject();
   syncBaseIndicator(); // 土台読込中は旧 project 基準で表示が更新されるため、差し替え後に必ず引き直す
   invalidateProcessedCache();
   markDirty(true);
-  return true;
+  return 'ok';
 }
 
 // applySnapshot が土台読込まで進んで失敗した場合に、表示を現在の project の土台へ戻す
@@ -2436,18 +2526,21 @@ function resyncBaseToProject() {
 async function undoAction() {
   nudgeUndoArmed = false;
   if (snapshotApplyInFlight || !undoStack.length) return;
+  // 全体レビュー [中]: 適用中に自動保存タイマーが発火して半端な状態を保存しないよう止める
+  if (autoSaveTimer) { clearTimeout(autoSaveTimer); autoSaveTimer = null; }
   snapshotApplyInFlight = true;
   refreshUndoButtons();
   const current = captureSnapshotString();
   redoStack.push(current);
   const prev = undoStack.pop();
-  let ok = false;
-  try { ok = await applySnapshot(prev); } catch (e) { ok = false; }
-  if (!ok) {
+  let res = 'failed';
+  try { res = await applySnapshot(prev); } catch (e) { res = 'failed'; }
+  if (res !== 'ok') {
     redoStack.pop();
     undoStack.push(prev);
     resyncBaseToProject();
-    showToast('履歴の画像を読み込めなかったため、元に戻す操作を中止しました', true);
+    // 全体レビュー [低]: 中断 (cancelled) はユーザーの新しい操作が優先されただけなので無言
+    if (res === 'failed') showToast('履歴の画像を読み込めなかったため、元に戻す操作を中止しました', true);
   }
   snapshotApplyInFlight = false;
   refreshUndoButtons();
@@ -2456,18 +2549,19 @@ async function undoAction() {
 async function redoAction() {
   nudgeUndoArmed = false;
   if (snapshotApplyInFlight || !redoStack.length) return;
+  if (autoSaveTimer) { clearTimeout(autoSaveTimer); autoSaveTimer = null; }
   snapshotApplyInFlight = true;
   refreshUndoButtons();
   const current = captureSnapshotString();
   undoStack.push(current);
   const next = redoStack.pop();
-  let ok = false;
-  try { ok = await applySnapshot(next); } catch (e) { ok = false; }
-  if (!ok) {
+  let res = 'failed';
+  try { res = await applySnapshot(next); } catch (e) { res = 'failed'; }
+  if (res !== 'ok') {
     undoStack.pop();
     redoStack.push(next);
     resyncBaseToProject();
-    showToast('履歴の画像を読み込めなかったため、やり直し操作を中止しました', true);
+    if (res === 'failed') showToast('履歴の画像を読み込めなかったため、やり直し操作を中止しました', true);
   }
   snapshotApplyInFlight = false;
   refreshUndoButtons();
@@ -2543,9 +2637,16 @@ async function reloadWorkspaceData() {
 
 // P3 (§2): 一覧の自動同期。対象は一覧のメタデータのみで、表示中の画像実体 (キャンバスのピクセル) と
 // 編集中の下書きは絶対に差し替えない。focus 復帰時は即再読込、定期チェック時はバッジで知らせるだけ。
+let workspaceVersionCheckInFlight = false;
 async function checkWorkspaceVersion(source) {
-  const v = await fetchWorkspaceVersion();
+  // 全体レビュー [低]: visibilitychange と window focus が近接して発火すると、30秒
+  // ゲート (lastWorkspaceFetchAt は取得完了後に更新) をすり抜けて二重取得していた。
+  // 実行中ガードを入れ、ゲート時刻は開始時点で更新する
+  if (workspaceVersionCheckInFlight) return;
+  workspaceVersionCheckInFlight = true;
   lastWorkspaceFetchAt = Date.now();
+  let v = '';
+  try { v = await fetchWorkspaceVersion(); } finally { workspaceVersionCheckInFlight = false; }
   if (!v) return;
   if (!lastWorkspaceVersion) { lastWorkspaceVersion = v; return; }
   if (v === lastWorkspaceVersion) { showWorkspaceUpdateBadge(false); return; }
@@ -2654,6 +2755,7 @@ function renderItemList() {
 }
 
 async function selectItem(itemId, preferredMd5) {
+  if (exportInFlight && Number(itemId) !== Number(selectedItemId)) { showToast('書き出し中は商品を切り替えられません', true); return; }
   if (isDirty && selectedItemId && selectedPhotoMd5) {
     // P3 (Hydrogen 条件): 切替前の保存が失敗したら遷移を中断する (未保存の変更を黙って捨てない)
     const okSave = await saveCurrentProject(false);
@@ -2687,6 +2789,14 @@ async function selectItem(itemId, preferredMd5) {
     currentBaseMd5 = '';
     currentBaseProjectKey = '';
     currentProjectServerUpdatedAt = 0;
+    // 全体レビュー [低]: プロジェクトキー・競合フラグ・選択中の注記/スタンプも揃えて消す
+    // (残ると別商品の保存先やパネル表示が前の状態を引きずる)
+    selectedProjectKey = '';
+    project = createDefaultProject(item, '');
+    saveConflictPending = false;
+    selectedPhotoMissing = false;
+    selectedAnnotationId = null;
+    selectedStampUid = null;
     // 第2回レビュー補強: 前の商品の Undo 履歴が残らないようスタックもクリアする
     undoStack = [];
     redoStack = [];
@@ -2727,9 +2837,16 @@ function renderSelectedItemPhotos() {
 }
 
 async function openPhotoInEditor(md5, forceBaseMd5) {
+  // 全体レビュー [高]: 世代トークンで連打レースを防ぐ (後から始まったオープンが優先。
+  // 古いオープンは各 await の直後で静かに打ち切る)
+  const myGen = ++photoOpenGeneration;
+  // 書き出し中は「別の写真への切替」だけを止める (同じ写真の読み直し = 競合解決は通す)
+  if (exportInFlight && String(md5 || '').toLowerCase() !== String(selectedPhotoMd5 || '').toLowerCase()) { showToast('書き出し中は写真を切り替えられません', true); return; }
+  const prevMd5 = selectedPhotoMd5;
   if (isDirty && selectedItemId && selectedPhotoMd5 && selectedPhotoMd5 !== md5) {
     // P3 (Hydrogen 条件): 切替前の保存が失敗したら遷移を中断する
     const okSave = await saveCurrentProject(false);
+    if (myGen !== photoOpenGeneration) return;
     if (!okSave) {
       if (!saveConflictReloaded) showToast('保存できなかったため、写真の切り替えを中止しました', true);
       saveConflictReloaded = false;
@@ -2747,12 +2864,14 @@ async function openPhotoInEditor(md5, forceBaseMd5) {
   if (savedProjectKeysSet.has(selectedProjectKey)) {
     try {
       const r = await apiFetch('/api/editor/projects/' + encodeURIComponent(selectedProjectKey));
+      if (myGen !== photoOpenGeneration) return;
       if (r.ok) {
         const j = await r.json();
         if (j && j.project) loaded = j.project;
       }
     } catch {}
   }
+  if (myGen !== photoOpenGeneration) return;
 
   project = Object.assign(createDefaultProject(item, selectedPhotoMd5), loaded || {});
   // P3: 楽観ロックの照合値 (サーバー側の下書きの updatedAt。新規は 0) と保護フラグを初期化する
@@ -2777,7 +2896,26 @@ async function openPhotoInEditor(md5, forceBaseMd5) {
   selectedStampUid = null;
   polygonDraftPoints = [];
 
-  await loadActiveBaseImage(project.activeBaseMd5);
+  // 全体レビュー [高]: 土台読込の失敗 (例外 / 後発優先で false) をここで捕まえる。
+  // project は差し替え済みなのに表示だけ前の写真のまま、という食い違いを防ぐ
+  let baseOk = false;
+  try { baseOk = await loadActiveBaseImage(project.activeBaseMd5); } catch (e) { baseOk = false; }
+  if (myGen !== photoOpenGeneration) return;
+  if (!baseOk) {
+    if (prevMd5 && prevMd5 !== selectedPhotoMd5) {
+      showToast('写真の読み込みに失敗したため、前の写真に戻ります', true);
+      await openPhotoInEditor(prevMd5);
+      return;
+    }
+    // 戻る先がない (初回オープン等): 土台なしの空状態として安全に開く
+    activeBaseImage = null;
+    showToast('写真の読み込みに失敗しました', true);
+    document.getElementById('empty-stage-msg').classList.remove('hidden');
+    syncBaseIndicator();
+    updateExportButtonsState();
+    scheduleRender();
+    return;
+  }
   // Restore brush mask if saved
   maskCanvas.width = Math.max(1, previewBaseCanvas.width);
   maskCanvas.height = Math.max(1, previewBaseCanvas.height);
@@ -2799,6 +2937,7 @@ async function openPhotoInEditor(md5, forceBaseMd5) {
     await ensureRefAssetImage(project.bgConfig.refAssetId);
   }
   await preloadProjectExtraImages();
+  if (myGen !== photoOpenGeneration) return;
 
   isDirty = false;
   updateSavePill(loaded ? '下書き復元済み' : '新規編集', loaded ? 'saved' : '');
@@ -2986,11 +3125,18 @@ async function saveCurrentProject(explicitToast, isConflictRetry) {
   if (!selectedItemId || !selectedPhotoMd5 || !selectedProjectKey) return true;
   if (!isConflictRetry) saveConflictReloaded = false;
   if (autoSaveTimer) { clearTimeout(autoSaveTimer); autoSaveTimer = null; }
+  // 全体レビュー [中]: 送信対象をこの時点の値で固定する。完了時にそのまま現在の
+  // グローバル値を使うと、送信中に写真を切り替えた場合に別プロジェクトの isDirty を
+  // 消したり、台帳へ誤った対応付けを書き込んだりする競合があった
+  const saveItemId = selectedItemId;
+  const saveMd5 = selectedPhotoMd5;
+  const saveKey = selectedProjectKey;
+  const seqAtStart = projectEditSeq;
   const payload = JSON.parse(JSON.stringify(project));
   payload.maskDataUrl = maskCanvas.width > 0 ? maskCanvas.toDataURL('image/png') : '';
   payload.expectedUpdatedAt = currentProjectServerUpdatedAt;
   try {
-    const res = await apiFetch('/api/editor/projects/' + encodeURIComponent(selectedProjectKey), {
+    const res = await apiFetch('/api/editor/projects/' + encodeURIComponent(saveKey), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -3001,6 +3147,11 @@ async function saveCurrentProject(explicitToast, isConflictRetry) {
         const cj = await res.json();
         serverUpdatedAt = Number(cj.serverUpdatedAt) || 0;
       } catch (e) { /* 本文が読めなくても競合として扱う */ }
+      if (selectedProjectKey !== saveKey) {
+        // 送信中に写真が切り替わっていたら、競合UIは現在のプロジェクトの話ではないので出さない
+        showToast('切り替え前の写真の保存が他の画面と競合しました', true);
+        return false;
+      }
       if (!isConflictRetry) {
         return await handleSaveConflict(serverUpdatedAt, explicitToast);
       }
@@ -3012,15 +3163,25 @@ async function saveCurrentProject(explicitToast, isConflictRetry) {
     }
     const j = await res.json();
     if (!res.ok) throw new Error(j.message || '保存エラー');
-    isDirty = false;
-    saveConflictPending = false;
-    currentProjectServerUpdatedAt = Number(j.updatedAt) || currentProjectServerUpdatedAt;
-    savedProjectKeysSet.add(selectedProjectKey);
-    const existingEntry = savedProjectsList.find(p => p.projectKey === selectedProjectKey);
+    // 台帳は送信時点のキー/商品/写真で更新する (現在の選択とは無関係)
+    savedProjectKeysSet.add(saveKey);
+    const newUpdatedAt = Number(j.updatedAt) || 0;
+    const existingEntry = savedProjectsList.find(p => p.projectKey === saveKey);
     if (existingEntry) {
-      existingEntry.updatedAt = currentProjectServerUpdatedAt;
+      existingEntry.updatedAt = newUpdatedAt || existingEntry.updatedAt;
     } else {
-      savedProjectsList.push({ projectKey: selectedProjectKey, itemId: selectedItemId, sourceMd5: selectedPhotoMd5, updatedAt: j.updatedAt });
+      savedProjectsList.push({ projectKey: saveKey, itemId: saveItemId, sourceMd5: saveMd5, updatedAt: j.updatedAt });
+    }
+    if (selectedProjectKey === saveKey) {
+      // isDirty は「送信開始後に新たな編集が入っていない」場合だけ消す
+      if (projectEditSeq === seqAtStart) {
+        isDirty = false;
+      } else if (!autoSaveTimer && !saveConflictPending) {
+        // 送信中の編集分は次の自動保存で送る (タイマーが無い経路でも取りこぼさない)
+        autoSaveTimer = setTimeout(() => { saveCurrentProject(false); }, 2500);
+      }
+      saveConflictPending = false;
+      currentProjectServerUpdatedAt = newUpdatedAt || currentProjectServerUpdatedAt;
     }
     updateSavePill('自動保存しました ' + new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }), 'saved');
     updateExportButtonsState();
@@ -3114,18 +3275,29 @@ async function renderFinalExportBlob(mimeType) {
 
 async function exportToItem() {
   if (!selectedItemId || !selectedPhotoMd5 || !activeBaseImage) return;
+  if (exportInFlight) return;
+  // 全体レビュー [中]: 処理中は写真切替を止め (exportInFlight)、対象の商品/写真/キーは
+  // 開始時点の値で固定する。従来は await の合間にグローバル参照を辿るため、切替が
+  // 入ると別商品への登録や別写真の削除になり得た
+  exportInFlight = true;
+  const expItemId = selectedItemId;
+  const expMd5 = selectedPhotoMd5;
+  const expKey = selectedProjectKey;
   const btnTop = document.getElementById('topbar-export-btn');
   const btnFoot = document.getElementById('footer-export-btn');
   btnTop.disabled = true; btnFoot.disabled = true;
   try {
     // 第2回レビュー補強 (2026-12-08): 保存失敗・未解決の 409 競合を無視して商品登録 (と元写真削除) へ進まない
     if (!(await saveCurrentProject(false))) {
-      showToast('下書きを保存できなかったため、商品への登録を中止しました', true);
+      // 全体レビュー [低]: 競合で読み直し済みの場合は「読み直しました」を優先し、
+      // 中止トーストで上書きしない (selectItem 側と同じ扱い)
+      if (!saveConflictReloaded) showToast('下書きを保存できなかったため、商品への登録を中止しました', true);
+      saveConflictReloaded = false;
       return;
     }
     const mime = document.getElementById('export-format-select').value || 'image/jpeg';
     const blob = await renderFinalExportBlob(mime);
-    const addRes = await apiFetch('/api/items/' + selectedItemId + '/photos/add', {
+    const addRes = await apiFetch('/api/items/' + expItemId + '/photos/add', {
       method: 'POST',
       headers: { 'Content-Type': mime },
       body: blob
@@ -3135,24 +3307,33 @@ async function exportToItem() {
 
     const trashOrig = document.getElementById('export-trash-orig-cb').checked;
     let deletedOrig = false;
-    if (trashOrig && selectedPhotoMd5 && addJson.hash && addJson.hash.toLowerCase() !== selectedPhotoMd5.toLowerCase()) {
-      const delRes = await apiFetch('/api/items/' + selectedItemId + '/photos/delete', {
+    if (trashOrig && expMd5 && addJson.hash && addJson.hash.toLowerCase() !== expMd5.toLowerCase()) {
+      const delRes = await apiFetch('/api/items/' + expItemId + '/photos/delete', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ md5Hash: selectedPhotoMd5 })
+        body: JSON.stringify({ md5Hash: expMd5 })
       });
       deletedOrig = !!(delRes && delRes.ok);
+    }
+    if (deletedOrig && expKey) {
+      // 全体レビュー [中]: 元写真を消したら、その写真の下書きもサーバーから消す。
+      // 残すと孤立下書きとして「編集中」バッジが消えなくなる
+      try { await apiFetch('/api/editor/projects/' + encodeURIComponent(expKey), { method: 'DELETE' }); } catch (e) { /* 下書き掃除の失敗は登録自体を失敗扱いにしない */ }
+      savedProjectKeysSet.delete(expKey);
+      savedProjectsList = savedProjectsList.filter(p => p.projectKey !== expKey);
     }
     showToast('完成画像を商品に登録しました (同期待機中)');
     await reloadWorkspaceData();
     if (deletedOrig && addJson.hash) {
       // P1 (Hydrogen 条件4): 元写真を削除した場合は選択を登録した新しい写真へ移し、
       // 削除済みの写真を選択し続けて表示と実態が食い違う状態を残さない
+      exportInFlight = false;
       await openPhotoInEditor(String(addJson.hash).toLowerCase());
     }
   } catch (e) {
     showToast(e.message, true);
   } finally {
+    exportInFlight = false;
     updateExportButtonsState();
   }
 }
@@ -3242,7 +3423,10 @@ function buildProcessedSubjectCanvas(fullRes) {
       const rc = document.createElement('canvas');
       rc.width = w; rc.height = h;
       const rctx = rc.getContext('2d', { willReadFrequently: true });
-      rctx.filter = 'blur(6px)';
+      // 全体レビュー [低]: ぼかし量を解像度に比例させる (固定6pxだとプレビューと
+      // 書き出しで照明マップの平滑度 = 相対強度が変わっていた)。900px 基準で従来と一致
+      const refBlurPx = Math.max(1, Math.round(6 * Math.max(w, h) / 900));
+      rctx.filter = 'blur(' + refBlurPx + 'px)';
       rctx.drawImage(loadedRefAssetImg, 0, 0, w, h);
       refData = rctx.getImageData(0, 0, w, h).data;
     } else if (project.bgConfig.estimator === 'auto') {
@@ -3311,8 +3495,10 @@ function drawSubjectWithShadow(ctx, subjCanvas, dx, dy, dw, dh, scaleFactor) {
     const sc = project.cutoutConfig;
     const ox = (sc.shadowOffsetX || 0) * scaleFactor;
     const oy = (sc.shadowOffsetY || 0) * scaleFactor;
-    const blur = Math.max(0, (sc.shadowBlur || 16) * scaleFactor);
-    const opacity = Math.max(0, Math.min(0.9, (sc.shadowOpacity || 26) / 100));
+    // 全体レビュー [低]: 0 が正当な設定値 (影なし) なのに || で既定値に戻っていた。
+    // 既定値はプロジェクト生成時 (shadowBlur 18 / shadowOpacity 26) に揃える
+    const blur = Math.max(0, (sc.shadowBlur != null ? sc.shadowBlur : 18) * scaleFactor);
+    const opacity = Math.max(0, Math.min(0.9, (sc.shadowOpacity != null ? sc.shadowOpacity : 26) / 100));
     const shadowTmp = document.createElement('canvas');
     shadowTmp.width = subjCanvas.width;
     shadowTmp.height = subjCanvas.height;
@@ -3359,6 +3545,9 @@ function splitLongToken(token, maxWidthPx, fontSize, fontFamily, bold, lines) {
   while (rest && measureLineWidth(rest, fontSize, fontFamily, bold) > maxWidthPx) {
     let cut = rest.length - 1;
     while (cut > 1 && measureLineWidth(rest.slice(0, cut), fontSize, fontFamily, bold) > maxWidthPx) cut--;
+    // 全体レビュー [高]: 1文字自体が maxWidthPx より広いと cut が 0 になり rest が
+    // 減らず無限ループでフリーズする。最低1文字は必ず前進させる
+    if (cut < 1) cut = 1;
     lines.push(rest.slice(0, cut));
     rest = rest.slice(cut);
   }
@@ -3488,12 +3677,28 @@ function getCalloutLabelRect(ann, artW, artH) {
 }
 
 // P2.5 (§12.5.1): 寸法線テキストの実描画矩形 (中央揃え固定)
+// 全体レビュー [低]: 寸法テキストの実効フォントサイズ (長文は線の長さに合わせて
+// 縮小する) を描画とヒット矩形で共有する。従来はヒット側だけ縮小前で計算していた
+function dimensionTextFontSize(ann, artW, lineLenPx) {
+  const sf = artW / 1000;
+  let fontSize = Math.round((ann.fontSize || 34) * sf);
+  const rawText = String(ann.text || '').split('\n')[0];
+  if (rawText) {
+    const block = measureTextBlock(rawText, fontSize, ann.fontFamily || 'serif');
+    const maxW = Math.max(lineLenPx * 1.8, fontSize * 3);
+    if (block.width > maxW) fontSize = Math.max(10, Math.floor(fontSize * maxW / block.width));
+  }
+  return fontSize;
+}
+
 function getDimensionTextRect(ann, artW, artH) {
   const scaleFactor = artW / 1000;
-  const fontSize = Math.round((ann.fontSize || 34) * scaleFactor);
+  const lineLenPx = Math.hypot((ann.x2 - ann.x1) * artW, (ann.y2 - ann.y1) * artH);
+  const fontSize = dimensionTextFontSize(ann, artW, lineLenPx);
   // 第2回レビュー補強: 未入力時は画面にプレースホルダ '寸法を入力' を描画しているので、
   // ヒット矩形も同じ文字列の幅で計算する (空文字の幅0だと掴みづらい)
-  const block = measureTextBlock(String(ann.text || '寸法を入力').split('\n')[0], fontSize, ann.fontFamily || 'serif');
+  // 全体レビュー [低]: 先頭が改行の場合は描画側 (rawText が空ならプレースホルダ) と揃える
+  const block = measureTextBlock(String(ann.text || '').split('\n')[0] || '寸法を入力', fontSize, ann.fontFamily || 'serif');
   const cx = ann.lx * artW;
   const cy = ann.ly * artH;
   const m = 6 * scaleFactor;
@@ -3570,12 +3775,7 @@ function drawDimension(ctx, ann, artW, artH, isSelected, forExport) {
   // 長い文は線の長さに合わせて縮小する (自動改行はしない)
   const rawText = String(ann.text || '').split('\n')[0];
   if (rawText || !forExport) {
-    let fontSize = Math.round((ann.fontSize || 34) * sf);
-    if (rawText) {
-      const block = measureTextBlock(rawText, fontSize, ann.fontFamily || 'serif');
-      const maxW = Math.max(len * 1.8, fontSize * 3);
-      if (block.width > maxW) fontSize = Math.max(10, Math.floor(fontSize * maxW / block.width));
-    }
+    const fontSize = dimensionTextFontSize(ann, artW, len);
     drawCrispText(ctx, rawText || '寸法を入力', ann.lx * artW, ann.ly * artH, {
       fontSize: fontSize,
       fontFamily: ann.fontFamily || 'serif',
@@ -3752,9 +3952,18 @@ function computeCoverFit(imgW, imgH, frameW, frameH, offsetX, offsetY, userScale
   const dw = imgW * f, dh = imgH * f;
   let dx = (frameW - dw) / 2 + (offsetX || 0) * frameW;
   let dy = (frameH - dh) / 2 + (offsetY || 0) * frameH;
-  dx = Math.min(0, Math.max(frameW - dw, dx));
-  dy = Math.min(0, Math.max(frameH - dh, dy));
-  return { dx, dy, dw, dh, sx: -dx / f, sy: -dy / f, sw: frameW / f, sh: frameH / f, scale: f };
+  // 全体レビュー [低]: 拡大率1未満 (dw < frameW) では従来のクランプ区間が反転して
+  // 常に左上へ張り付いていた。区間は大小を揃えてから使う
+  const minDx = Math.min(0, frameW - dw), maxDx = Math.max(0, frameW - dw);
+  dx = Math.max(minDx, Math.min(maxDx, dx));
+  const minDy = Math.min(0, frameH - dh), maxDy = Math.max(0, frameH - dh);
+  dy = Math.max(minDy, Math.min(maxDy, dy));
+  const sw = frameW / f, sh = frameH / f;
+  let sx = -dx / f, sy = -dy / f;
+  // 切り出し範囲も元画像の中に収める (収まらない場合は中央)
+  sx = sw <= imgW ? Math.max(0, Math.min(imgW - sw, sx)) : (imgW - sw) / 2;
+  sy = sh <= imgH ? Math.max(0, Math.min(imgH - sh, sy)) : (imgH - sh) / 2;
+  return { dx, dy, dw, dh, sx, sy, sw, sh, scale: f };
 }
 
 // --- データ既定値とスターター型 (§12.9-6: P7a に2種同梱) ---
@@ -3865,7 +4074,8 @@ function getElementRect(type, obj) {
   if (type === 'slot') return { x: obj.x, y: obj.y, w: obj.w, h: obj.h };
   if (type === 'text') {
     // M4: 高さは obj.h (初期値のまま残りがち) ではなく実描画の測定値を使う
-    const w = obj.w || 0.3, h = measureShowcaseTextHeight(obj);
+    // 全体レビュー [低]: 幅のフォールバックを描画・測定側 (0.4) に統一する
+    const w = obj.w || 0.4, h = measureShowcaseTextHeight(obj);
     return { x: obj.x - w / 2, y: obj.y - h / 2, w, h };
   }
   if (type === 'badge') {
@@ -3939,22 +4149,32 @@ function applyElementRect(type, obj, rect, opts) {
   if (type === 'slot') {
     obj.x = rect.x; obj.y = rect.y; obj.w = w; obj.h = h;
   } else if (type === 'text') {
-    obj.w = w;
     // M4: テキストの高さは測定値で決まるため、縦リサイズは obj.h ではなく文字
     // サイズへ比例反映する (枠だけ伸びて見た目が変わらないズレを防ぐ)。
     // 通常の移動 (opts.resize でない) では rect.h は測定値と一致するので何もしない
+    // 全体レビュー [中]: 高さ比は「幅を変える前」の測定値で取る。obj.w = w を先に
+    // 適用すると折り返し行数の変化で高さ比が跳ね、横ドラッグだけで fontSize が
+    // 倍増・半減していた
     if (opts && opts.resize) {
-      const curH = measureShowcaseTextHeight(obj);
-      if (curH > 0.001) {
-        const ratio = h / curH;
+      const prevH = measureShowcaseTextHeight(obj);
+      if (prevH > 0.001) {
+        const ratio = h / prevH;
         if (Math.abs(ratio - 1) > 0.01) {
           if (!obj.style) obj.style = {};
           obj.style.fontSize = Math.max(8, Math.min(200, Math.round((obj.style.fontSize || 34) * ratio)));
         }
       }
     }
+    obj.w = w;
     const newH = measureShowcaseTextHeight(obj);
-    obj.x = rect.x + w / 2; obj.y = rect.y + newH / 2; obj.h = newH;
+    let topLeft = { x: rect.x, y: rect.y };
+    const rotT = obj.rotation || 0;
+    if (rotT) {
+      // 全体レビュー [中] (39afd9c の受容範囲を超える分): 実効高さ newH が rect.h と
+      // 異なる分だけ回転後の左上コーナーがずれるため、実効サイズでアンカーを取り直す
+      topLeft = anchorRotatedResizeTopLeft({ x: rect.x, y: rect.y, w: w, h: h }, w, newH, rotT, currentArtAspect || 1);
+    }
+    obj.x = topLeft.x + w / 2; obj.y = topLeft.y + newH / 2; obj.h = newH;
   } else if (type === 'badge') {
     // M2: バッジは単一の size で縦横比が固定されるため、w と h の両方から逆算した
     // size の平均を取る (w だけだと縦ドラッグで大きさが変わらず中心だけ動いてしまう)
@@ -4027,6 +4247,9 @@ function hitTestShowcaseAt(pt) {
   const order = [['text', sc.texts], ['badge', sc.badges], ['decor', sc.decors], ['slot', sc.slots]];
   for (const [type, arr] of order) {
     for (let i = arr.length - 1; i >= 0; i--) {
+      // 全体レビュー [低]: 素材が削除済みの decor は描画されない (drawShowcaseDecor が
+      // 画像なしで return する) のに当たり判定だけ残っていたため、掴めないものは除外
+      if (type === 'decor' && !stampImageCache.get(arr[i].assetId)) continue;
       if (pointInElementRect(pt, type, arr[i])) {
         return { type, obj: arr[i] };
       }
@@ -4225,12 +4448,14 @@ function drawShowcaseBadge(ctx, b, artW, artH, sf) {
     ctx.fill();
     drawShowcaseIcon(ctx, b, cx - w / 2 + h * 0.55, cy, h * 0.52);
     const tx = cx - w / 2 + h * 1.02;
+    // 全体レビュー [低]: 円形にはあった maxWidth がピルには無く、長文がはみ出していた
+    const pillMaxW = Math.max(10, w - h * 1.18);
     drawCrispText(ctx, b.head || '', tx, cy - h * 0.16, {
-      fontSize: Math.round(h * 0.3), fontFamily: 'sans', bold: true, color: b.color || '#ffffff', haloWidth: 0, align: 'left'
+      fontSize: Math.round(h * 0.3), fontFamily: 'sans', bold: true, color: b.color || '#ffffff', haloWidth: 0, align: 'left', maxWidth: pillMaxW
     });
     if (b.sub) {
       drawCrispText(ctx, b.sub, tx, cy + h * 0.22, {
-        fontSize: Math.round(h * 0.21), fontFamily: 'sans', color: b.color || '#ffffff', haloWidth: 0, align: 'left'
+        fontSize: Math.round(h * 0.21), fontFamily: 'sans', color: b.color || '#ffffff', haloWidth: 0, align: 'left', maxWidth: pillMaxW
       });
     }
   } else {
@@ -4651,6 +4876,10 @@ function renderStageNow() {
   const sc = Math.min(1, maxPreview / Math.max(dims.w, dims.h));
   const cw = Math.max(100, Math.round(dims.w * sc));
   const ch = Math.max(100, Math.round(dims.h * sc));
+  // 全体レビュー [低]: currentArtAspect は描画 (drawShowcase) の中でしか更新されて
+  // おらず、プリセット変更直後のヒット判定が古い比で計算されていた。ステージ寸法が
+  // 決まるここで先に揃える (composeArtboard 内の更新と二重になるが値は同じ)
+  currentArtAspect = cw / Math.max(1, ch);
   if (canvas.width !== cw || canvas.height !== ch) {
     canvas.width = cw;
     canvas.height = ch;
@@ -4769,13 +4998,13 @@ window.addEventListener('keydown', e => {
     saveCurrentProject(true);
   }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-    if (!/INPUT|TEXTAREA/.test((document.activeElement || {}).tagName || '')) {
+    if (!/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) {
       e.preventDefault();
       undoAction();
     }
   }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
-    if (!/INPUT|TEXTAREA/.test((document.activeElement || {}).tagName || '')) {
+    if (!/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) {
       e.preventDefault();
       redoAction();
     }
@@ -4809,12 +5038,15 @@ window.addEventListener('keydown', e => {
       scheduleRender();
     }
   }
-  if ((e.key === 'Delete' || e.key === 'Backspace') && selectedAnnotationId && !/INPUT|TEXTAREA/.test((document.activeElement || {}).tagName || '')) {
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selectedAnnotationId && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) {
     e.preventDefault();
     deleteSelectedCallout();
   }
 });
 window.addEventListener('keyup', e => { if (e.code === 'Space') spaceKeyDown = false; });
+// 全体レビュー [中]: Space を押したまま別ウィンドウへ移ると keyup が届かず、
+// パンモードが固まったままになるため、フォーカス喪失でも解除する
+window.addEventListener('blur', () => { spaceKeyDown = false; });
 
 const compareBeforeBtn = document.getElementById('compare-before-btn');
 if (compareBeforeBtn) {
@@ -4915,9 +5147,10 @@ stageCanvasEl.addEventListener('pointerdown', e => {
   // Select / Move mode: hit-test annotations (実描画矩形で統一), stamps, then subject
   const hit = hitTestAnnotationAt(pt);
   if (hit) {
-    pushUndoState();
     selectedAnnotationId = hit.ann.id;
     selectedStampUid = null;
+    // 全体レビュー [低]: 紹介シート要素の選択も外す (パネル表示と選択状態を揃える)
+    if (project.templateType === 'showcase' && selectedShowcaseEl) { selectedShowcaseEl = null; renderShowcaseInspector(); }
     if (hit.part === 'label') {
       dragState = { kind: 'drag_ann_label', ann: hit.ann, offX: hit.ann.lx - pt.x, offY: hit.ann.ly - pt.y };
     } else if (hit.part === 'anchor') {
@@ -4934,6 +5167,7 @@ stageCanvasEl.addEventListener('pointerdown', e => {
         orig: { x1: hit.ann.x1, y1: hit.ann.y1, x2: hit.ann.x2, y2: hit.ann.y2, lx: hit.ann.lx, ly: hit.ann.ly }
       };
     }
+    dragState = armDragUndo(dragState, pt);
     renderAnnotationControls();
     scheduleRender();
     return;
@@ -4947,8 +5181,7 @@ stageCanvasEl.addEventListener('pointerdown', e => {
         const sr = getElementRect(selectedShowcaseEl.type, selObj);
         const hp = getElementHandlePoint(selectedShowcaseEl.type, selObj);
         if (sr && hp && Math.abs(pt.x - hp.x) < 0.03 && Math.abs(pt.y - hp.y) < 0.03) {
-          pushUndoState();
-          dragState = { kind: 'drag_showcase_resize', type: selectedShowcaseEl.type, obj: selObj, origRect: sr, startX: pt.x, startY: pt.y };
+          dragState = armDragUndo({ kind: 'drag_showcase_resize', type: selectedShowcaseEl.type, obj: selObj, origRect: sr, startX: pt.x, startY: pt.y }, pt);
           scheduleRender();
           return;
         }
@@ -4956,7 +5189,6 @@ stageCanvasEl.addEventListener('pointerdown', e => {
     }
     const scHit = hitTestShowcaseAt(pt);
     if (scHit) {
-      pushUndoState();
       selectedShowcaseEl = { type: scHit.type, id: scHit.obj.id };
       selectedAnnotationId = null;
       selectedStampUid = null;
@@ -4966,21 +5198,24 @@ stageCanvasEl.addEventListener('pointerdown', e => {
       } else {
         dragState = { kind: 'drag_showcase', type: scHit.type, obj: scHit.obj, origRect: sr, startX: pt.x, startY: pt.y };
       }
+      dragState = armDragUndo(dragState, pt);
       renderShowcaseInspector();
       switchRightTab('template');
       scheduleRender();
       return;
     }
     selectedShowcaseEl = null;
+    // 全体レビュー [低]: 空白クリックで選択解除したらインスペクタも案内表示へ戻す
+    renderShowcaseInspector();
   }
 
   for (let i = (project.stamps || []).length - 1; i >= 0; i--) {
     const st = project.stamps[i];
     if (Math.hypot(st.cx - pt.x, st.cy - pt.y) < Math.max(0.06, (st.scale || 0.15) * 0.6)) {
-      pushUndoState();
       selectedStampUid = st.uid;
       selectedAnnotationId = null;
-      dragState = { kind: 'drag_stamp', stamp: st, offX: st.cx - pt.x, offY: st.cy - pt.y };
+      if (project.templateType === 'showcase' && selectedShowcaseEl) { selectedShowcaseEl = null; renderShowcaseInspector(); }
+      dragState = armDragUndo({ kind: 'drag_stamp', stamp: st, offX: st.cx - pt.x, offY: st.cy - pt.y }, pt);
       renderStampControls();
       scheduleRender();
       return;
@@ -4992,8 +5227,7 @@ stageCanvasEl.addEventListener('pointerdown', e => {
   renderAnnotationControls();
   renderStampControls();
   if (project.templateType === 'bracelet') {
-    pushUndoState();
-    dragState = { kind: 'drag_subject', startX: pt.x, startY: pt.y, origCx: project.subjectTransform.cx, origCy: project.subjectTransform.cy };
+    dragState = armDragUndo({ kind: 'drag_subject', startX: pt.x, startY: pt.y, origCx: project.subjectTransform.cx, origCy: project.subjectTransform.cy }, pt);
   }
   scheduleRender();
 });
@@ -5014,6 +5248,8 @@ stageCanvasEl.addEventListener('pointermove', e => {
     return;
   }
   const pt = canvasClientToArtboard(e.clientX, e.clientY);
+  // 全体レビュー [中]: 保留中の Undo は「実際に動いた」初回だけ積む
+  commitDragUndoIfMoved(dragState, pt);
   if (dragState.kind === 'brush_white' || dragState.kind === 'brush_erase' || dragState.kind === 'brush_restore') {
     const spt = artboardNormToSubjectNorm(pt.x, pt.y);
     paintMaskStroke(dragState.lastSpt.x, dragState.lastSpt.y, spt.x, spt.y, dragState.kind);
@@ -5169,9 +5405,25 @@ stageCanvasEl.addEventListener('pointerup', e => {
       if (ta) { ta.focus(); ta.select(); }
       markDirty(true);
     }
-  } else if (finished.kind !== 'pan') {
+  } else if (finished.kind !== 'pan' && !finished.pendingSnap) {
+    // 全体レビュー [中]: pendingSnap が残っている = 一度も動かなかったドラッグ。
+    // 変更は入っていないので履歴にも自動保存にも載せない
     markDirty(true);
   }
+});
+
+// 全体レビュー [中]: pointercancel (タッチの割り込み・OSジェスチャ等) でも
+// dragState を確実に畳む。従来は pointerup しかなく、中断でドラッグ状態が残った。
+// プレビュー中の新規ラベル/寸法線は確定させず、変更済みのドラッグだけ保存対象にする
+stageCanvasEl.addEventListener('pointercancel', () => {
+  if (!dragState) return;
+  const finished = dragState;
+  dragState = null;
+  lastSnapGuides = { v: [], h: [] };
+  if (!finished.pendingSnap && finished.kind !== 'pan' && finished.kind !== 'new_callout' && finished.kind !== 'new_dimension') {
+    markDirty(true);
+  }
+  scheduleRender();
 });
 
 stageCanvasEl.addEventListener('dblclick', e => {
@@ -5327,6 +5579,7 @@ function renderShowcasePanel() {
 }
 
 function updateShowcaseBackground(field, val) {
+  pushPanelUndoState('scbg:' + field);
   const sc = ensureShowcase();
   sc.background[field] = val;
   markDirty(true);
@@ -5342,6 +5595,7 @@ function showcasePhotoOptions(currentMd5, currentAssetId) {
 }
 
 async function setShowcaseSlotPhoto(slot, encoded) {
+  pushPanelUndoState('scslot:' + slot.id);
   slot.photoMd5 = '';
   slot.assetId = '';
   if (encoded && encoded.startsWith('md5:')) { slot.photoMd5 = encoded.slice(4); slot.assignedBy = 'manual'; }
@@ -5356,6 +5610,7 @@ function updateShowcaseEl(field, val) {
   if (!selectedShowcaseEl) return;
   const obj = findShowcaseEl(selectedShowcaseEl.type, selectedShowcaseEl.id);
   if (!obj) return;
+  pushPanelUndoState('scel:' + selectedShowcaseEl.type + ':' + selectedShowcaseEl.id + ':' + field);
   if (field.indexOf('style.') === 0) {
     obj.style = obj.style || {};
     obj.style[field.slice(6)] = val;
@@ -5556,6 +5811,7 @@ function resetSlotOffset() {
   if (!selectedShowcaseEl || selectedShowcaseEl.type !== 'slot') return;
   const sl = findShowcaseEl('slot', selectedShowcaseEl.id);
   if (!sl) return;
+  pushPanelUndoState('screset:' + sl.id);
   sl.offsetX = 0; sl.offsetY = 0; sl.scale = 1;
   markDirty(true);
   scheduleRender();
@@ -5584,6 +5840,7 @@ function renderShowcaseBulkForm() {
 function updateShowcaseTextById(id, val) {
   const t = findShowcaseEl('text', id);
   if (!t) return;
+  pushPanelUndoState('sctext:' + id);
   t.text = val;
   markDirty(true);
   scheduleRender();
@@ -5840,6 +6097,7 @@ function switchRightTab(tab) {
 }
 
 function changeArtboardPreset(val) {
+  if (!project) return;
   pushUndoState();
   project.artboardPreset = val;
   resetViewportZoom();
@@ -5847,6 +6105,7 @@ function changeArtboardPreset(val) {
 }
 
 function onBgModeChange(val) {
+  if (!project) return;
   pushUndoState();
   project.mode = val;
   syncControlsFromProject();
@@ -5854,6 +6113,8 @@ function onBgModeChange(val) {
 }
 
 function updateBgConfig(key, val) {
+  if (!project) return;
+  project.bgConfig = project.bgConfig || {};
   pushUndoState();
   project.bgConfig[key] = val;
   if (key === 'estimator') {
@@ -5864,13 +6125,16 @@ function updateBgConfig(key, val) {
 
 async function selectBgRefAsset(assetId) {
   pushUndoState();
+  const targetProject = project;
   project.bgConfig.refAssetId = assetId;
   await ensureRefAssetImage(assetId);
-  markDirty(true);
+  // 全体レビュー [中]: 待機中に写真が切り替わっていたら、新しい下書きを保存対象にしない
+  if (project === targetProject) markDirty(true);
 }
 
 async function registerCurrentPhotoAsBgRef() {
   if (!activeBaseImage) return;
+  const targetProject = project;
   const defaultName = '空背景_' + (selectedItemId || 'ref');
   const name = prompt('基準空背景の登録名を入力してください:', defaultName);
   if (name === null) return;
@@ -5889,10 +6153,14 @@ async function registerCurrentPhotoAsBgRef() {
     const j = await res.json();
     if (!res.ok) throw new Error(j.message || '登録エラー');
     editorAssets.bg_refs.unshift(j.asset);
+    renderAssetSelectors();
+    // 全体レビュー [中]: 登録は成功しているが、待機中に写真が切り替わっていたら
+    // 別プロジェクトへ基準を割り当てない (従来は pushUndoState も無かった)
+    if (project !== targetProject) { showToast('基準空背景として登録しました'); return; }
+    pushUndoState();
     project.bgConfig.estimator = 'ref';
     project.bgConfig.refAssetId = j.asset.id;
     await ensureRefAssetImage(j.asset.id);
-    renderAssetSelectors();
     syncControlsFromProject();
     markDirty(true);
     showToast('基準空背景として登録しました');
@@ -5936,17 +6204,20 @@ function maybeSuggestAdditive() {
   const key = currentShadowSuggestKey();
   if (key === shadowSuggestDismissedKey) { chip.classList.add('hidden'); return; }
   if (shadowDetectCache.key !== key) {
-    let result = false;
-    try {
-      const w = previewBaseCanvas.width, h = previewBaseCanvas.height;
-      if (w > 0 && h > 0) {
+    const w = previewBaseCanvas.width, h = previewBaseCanvas.height;
+    // 全体レビュー [低]: 土台がまだ描かれていない (w/h = 0) うちに呼ばれると
+    // result:false がキー付きで固定され、描画後も再判定されなかった。
+    // 実測できた時だけキャッシュへ書く
+    if (w > 0 && h > 0) {
+      let result = false;
+      try {
         const data = previewBaseCanvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
         result = detectDarkShadowCore(data, w, h);
-      }
-    } catch (e) { result = false; }
-    shadowDetectCache = { key: key, result: result };
+      } catch (e) { result = false; }
+      shadowDetectCache = { key: key, result: result };
+    }
   }
-  chip.classList.toggle('hidden', !shadowDetectCache.result);
+  chip.classList.toggle('hidden', !(shadowDetectCache.key === key && shadowDetectCache.result));
 }
 function applyAdditiveSuggestion() {
   pushUndoState();
@@ -5980,6 +6251,7 @@ function syncQuickAdjustLabels() {
 }
 
 function updateBgSlider(key, val, labelId, unit) {
+  pushPanelUndoState('bg:' + key);
   project.bgConfig[key] = Number(val);
   document.getElementById(labelId).textContent = val + (unit === undefined ? '%' : unit);
   markDirty(true);
@@ -6026,6 +6298,7 @@ function clearFloodSeeds() {
 }
 
 function updateCutoutSlider(key, val, labelId, unit) {
+  pushPanelUndoState('cut:' + key);
   project.cutoutConfig[key] = Number(val);
   document.getElementById(labelId).textContent = val + (unit === undefined ? '%' : unit);
   markDirty(true);
@@ -6038,6 +6311,7 @@ function updateCutoutFlag(key, val) {
 }
 
 function updateCutoutNumber(key, val) {
+  pushPanelUndoState('cutn:' + key);
   project.cutoutConfig[key] = Number(val) || 0;
   markDirty(true);
 }
@@ -6061,6 +6335,7 @@ function clearBrushMask() {
 }
 
 function updateSubjectScale(v) {
+  pushPanelUndoState('subjscale');
   project.subjectTransform.scale = Number(v) / 100;
   document.getElementById('subj-scale-val').textContent = v + '%';
   scheduleRender();
@@ -6131,13 +6406,16 @@ async function loadEditorSettings() {
 }
 
 async function saveEditorSettings() {
+  // 全体レビュー [低]: 従来は HTTP エラー (500等) を無視し、呼び出し側が成功前提の
+  // トーストを先行表示していた。成否を返し、表示は結果に合わせる
   try {
-    await apiFetch('/api/editor/settings', {
+    const res = await apiFetch('/api/editor/settings', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(editorSettings)
     });
-  } catch (e) { /* 保存失敗は致命的でないため握りつぶす */ }
+    return !!(res && res.ok);
+  } catch (e) { return false; }
 }
 
 function renderRecentColors() {
@@ -6164,9 +6442,19 @@ function onAnnWidthPresetChange(value) {
 // 書式として扱うフィールド集合 (一括適用・お気に入りの対象)
 const LABEL_STYLE_FIELDS = ['fontFamily', 'fontSize', 'color', 'haloWidth', 'haloColor', 'bold', 'align', 'bgBand', 'bandColor', 'bandOpacity', 'maxWidthRatio', 'lineStyle'];
 
+// 書式フィールドの既定値 (新規ラベルの生成値・描画側フォールバックと一致させる)
+const LABEL_STYLE_DEFAULTS = {
+  fontFamily: 'serif', fontSize: 34, color: '#3d352e', haloWidth: 7, haloColor: '#ffffff',
+  bold: false, align: 'auto', bgBand: false, bandColor: '#ffffff', bandOpacity: 0.55,
+  maxWidthRatio: 0, lineStyle: 'straight'
+};
+
 function pickLabelStyle(ann) {
+  // 全体レビュー [中]: 従来は未設定フィールドを結果から落としていたため、お気に入りや
+  // 一括適用を Object.assign しても「太字をやめる」「帯を消す」等の既定戻しが効かなかった。
+  // 全フィールドを既定値で埋めて返す
   const style = {};
-  for (const f of LABEL_STYLE_FIELDS) if (ann[f] !== undefined) style[f] = ann[f];
+  for (const f of LABEL_STYLE_FIELDS) style[f] = ann[f] !== undefined ? ann[f] : LABEL_STYLE_DEFAULTS[f];
   return style;
 }
 
@@ -6186,13 +6474,13 @@ function applyStyleToAllLabels() {
   showToast('書式を他のラベルにも適用しました');
 }
 
-function saveFavoriteStyle() {
+async function saveFavoriteStyle() {
   if (!project) return;
   const src = (project.annotations || []).find(a => a.id === selectedAnnotationId);
   if (!src || src.kind === 'dimension') return;
   editorSettings.favoriteStyle = pickLabelStyle(src);
-  saveEditorSettings();
-  showToast('お気に入り書式として保存しました');
+  const ok = await saveEditorSettings();
+  showToast(ok ? 'お気に入り書式として保存しました' : 'お気に入り書式の保存に失敗しました', !ok);
 }
 
 function applyFavoriteStyle() {
@@ -6243,7 +6531,8 @@ function renderAnnotationControls() {
   const wr = selAnn ? (selAnn.maxWidthRatio || 0) : 0;
   document.getElementById('ann-width-range').value = Math.round(wr * 100);
   const presetEl = document.getElementById('ann-width-preset');
-  if ([0, 0.22, 0.34, 0.5].indexOf(wr) >= 0) presetEl.value = String(wr);
+  // 全体レビュー [低]: プリセットに無い幅では前注記の選択が残っていたため明示的に外す
+  presetEl.value = [0, 0.22, 0.34, 0.5].indexOf(wr) >= 0 ? String(wr) : '';
   document.getElementById('ann-band').checked = !!(selAnn && selAnn.bgBand);
   document.getElementById('ann-band-color').value = selAnn ? (selAnn.bandColor || '#ffffff') : '#ffffff';
   document.getElementById('ann-band-opacity').value = Math.round((selAnn && selAnn.bandOpacity != null ? selAnn.bandOpacity : 0.55) * 100);
@@ -6259,6 +6548,8 @@ function focusAnnotationOnCanvas(id) {
   selectedAnnotationId = id;
   selectedStampUid = null;
   renderAnnotationControls();
+  // 全体レビュー [低]: スタンプ選択を外したのにスタンプ側パネルが同期していなかった
+  renderStampControls();
   const ann = (project.annotations || []).find(a => a.id === id);
   if (ann) {
     const canvas = stageCanvasEl;
@@ -6287,6 +6578,7 @@ function selectAnnotationById(id) {
 function updateSelectedAnnotation(field, val) {
   const selAnn = (project.annotations || []).find(a => a.id === selectedAnnotationId);
   if (!selAnn) return;
+  pushPanelUndoState('ann:' + selAnn.id + ':' + field);
   selAnn[field] = val;
   if (field === 'color') pushRecentColor(val);
   renderAnnotationControls();
@@ -6304,17 +6596,22 @@ function deleteSelectedCallout() {
 
 // ===== Templates & Assets =====
 function onTemplateTypeChange(tpl) {
+  if (!project) return;
   pushUndoState();
   project.templateType = tpl;
+  // 全体レビュー [中]: スターター生成を syncControlsFromProject より前に行う。
+  // 従来は同期が先に走り、renderShowcasePanel 経由で空の既定構成が作られてしまうため、
+  // 後段の「showcase が無ければスターター生成」分岐が初回切替で常にデッドコードになり、
+  // 空の構成のままになっていた
+  if (tpl === 'showcase' && !(project.templateData && project.templateData.showcase)) {
+    project.templateData = project.templateData || {};
+    project.templateData.showcase = createShowcaseStarter('hero');
+    preloadProjectExtraImages();
+  }
   syncControlsFromProject();
   applyGuideMode();
   markDirty(true);
   if (tpl === 'showcase') {
-    if (!(project.templateData && project.templateData.showcase)) {
-      project.templateData = project.templateData || {};
-      project.templateData.showcase = createShowcaseStarter('hero');
-      preloadProjectExtraImages();
-    }
     loadUserTemplates();
   }
   // P1 (§3): テンプレートは性質上キャンバスの形が要るため、推奨サイズを一言案内する (勝手には変えない)
@@ -6324,12 +6621,17 @@ function onTemplateTypeChange(tpl) {
 }
 
 function updateTemplateField(field, val) {
+  if (!project) return;
+  pushPanelUndoState('tpl:' + field);
   project.templateData = project.templateData || {};
   project.templateData[field] = val;
   markDirty(true);
 }
 
 function updateCharmGridLayout() {
+  if (!project) return;
+  pushUndoState();
+  project.templateData = project.templateData || {};
   project.templateData.charmCols = document.getElementById('tpl-charm-cols').value;
   renderCharmSlotsEditor();
   markDirty(true);
@@ -6360,6 +6662,9 @@ function renderCharmSlotsEditor() {
 }
 
 function updateCharmSlot(idx, field, val) {
+  if (!project) return;
+  pushPanelUndoState('charm:' + idx + ':' + field);
+  project.templateData = project.templateData || {};
   project.templateData.charmSlots = project.templateData.charmSlots || [];
   while (project.templateData.charmSlots.length <= idx) project.templateData.charmSlots.push({ topLabel: '', caption: '', photoMd5: '', assetId: '' });
   project.templateData.charmSlots[idx][field] = val;
@@ -6367,6 +6672,10 @@ function updateCharmSlot(idx, field, val) {
 }
 
 async function assignCharmSlotImage(idx, encoded) {
+  if (!project) return;
+  pushUndoState();
+  const targetProject = project;
+  project.templateData = project.templateData || {};
   project.templateData.charmSlots = project.templateData.charmSlots || [];
   while (project.templateData.charmSlots.length <= idx) project.templateData.charmSlots.push({ topLabel: '', caption: '', photoMd5: '', assetId: '' });
   const slot = project.templateData.charmSlots[idx];
@@ -6375,7 +6684,8 @@ async function assignCharmSlotImage(idx, encoded) {
   if (encoded.startsWith('md5:')) slot.photoMd5 = encoded.slice(4);
   else if (encoded.startsWith('asset:')) slot.assetId = encoded.slice(6);
   await preloadProjectExtraImages();
-  markDirty(true);
+  // 全体レビュー [中]: 待機中に写真が切り替わっていたら新しい下書きを保存対象にしない
+  if (project === targetProject) markDirty(true);
 }
 
 function renderAssetSelectors() {
@@ -6426,14 +6736,19 @@ async function placeStampAsset(assetId) {
     showToast('先に編集対象の商品写真を開いてください', true);
     return;
   }
-  pushUndoState();
+  // 全体レビュー [中]: 従来は画像読込の前に pushUndoState していたため、読込失敗でも
+  // 「変化なし」の履歴が積まれ、uid も Date.now() のみで衝突し得た。読込成功後に積み、
+  // uid は showcaseUid (時刻+連番+乱数) に統一する。待機中の写真切替も見張る
+  const targetProject = project;
   if (!stampImageCache.has(assetId)) {
     try {
       const im = await loadImageUrl('/api/editor/assets/stamps/' + encodeURIComponent(assetId));
       stampImageCache.set(assetId, im);
     } catch {}
   }
-  const uid = 'st_' + Date.now();
+  if (project !== targetProject) return;
+  pushUndoState();
+  const uid = showcaseUid('st');
   project.stamps = project.stamps || [];
   project.stamps.push({ uid: uid, assetId: assetId, cx: 0.89, cy: 0.91, scale: 0.14 });
   selectedStampUid = uid;
@@ -6452,6 +6767,7 @@ function renderStampControls() {
 function updateSelectedStamp(field, val) {
   const st = (project.stamps || []).find(s => s.uid === selectedStampUid);
   if (!st) return;
+  pushPanelUndoState('stamp:' + st.uid + ':' + field);
   st[field] = val;
   markDirty(true);
 }
@@ -6576,11 +6892,15 @@ async function loadMuseResultOntoCanvas(resultMd5) {
   if (!resultMd5 || snapshotApplyInFlight) return;
   // レビュー補強 (2026-12-08): Undo 履歴は読込の成功後に積む。読込前に積むと、失敗時に
   // 「変化なし」の履歴が残って redoStack まで消えてしまうため、変更前の状態を先に控えておく
+  const targetProject = project;
   const beforeSnap = captureSnapshotString();
   const prevMd5 = project.activeBaseMd5;
   project.activeBaseMd5 = resultMd5.toLowerCase();
   const ok = await loadActiveBaseImage(project.activeBaseMd5);
   if (!ok) { project.activeBaseMd5 = prevMd5; return; } // 失敗時は loadActiveBaseImage 側で巻き戻しと通知済み
+  // 全体レビュー [中]: 待機中に写真が切り替わっていたら、旧プロジェクトの控えを
+  // 新しいプロジェクトの履歴へ積まない
+  if (project !== targetProject) return;
   pushSnapshotString(beforeSnap);
   invalidateProcessedCache();
   markDirty(true);
@@ -6592,11 +6912,13 @@ async function loadMuseResultOntoCanvas(resultMd5) {
 async function restoreSourceBase() {
   if (!project || !project.sourceMd5 || snapshotApplyInFlight) return;
   if (String(project.activeBaseMd5 || '').toLowerCase() === String(project.sourceMd5).toLowerCase()) return;
+  const targetProject = project;
   const beforeSnap = captureSnapshotString();
   const prevMd5 = project.activeBaseMd5;
   project.activeBaseMd5 = project.sourceMd5;
   const ok = await loadActiveBaseImage(project.activeBaseMd5);
   if (!ok) { project.activeBaseMd5 = prevMd5; return; } // 失敗時は巻き戻し済み
+  if (project !== targetProject) return; // 待機中に切替わっていたら履歴へ積まない
   pushSnapshotString(beforeSnap);
   invalidateProcessedCache();
   markDirty(true);

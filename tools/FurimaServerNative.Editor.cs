@@ -11,6 +11,10 @@ internal partial class FurimaServerNative
     private static readonly object editorLock = new object();
     private const int MaxEditorJsonBytes = 8 * 1024 * 1024;
     private const int MaxEditorAssetBytes = 15 * 1024 * 1024;
+    // 全体レビュー [低]: プロジェクト保存専用の上限。マスクは Base64 (約1.33倍) で
+    // JSON に埋め込まれるため、共通の 8MB ではアセット上限 15MB と噛み合わず、
+    // バイナリ約6MB超のマスクを含む正当な下書きが常に 413 になっていた
+    private const int MaxEditorProjectJsonBytes = 24 * 1024 * 1024;
     // P3: エディタ側ワークスペースの変化検出用カウンタ (保存/削除で進む。dataRevision と組み合わせて使う)
     private static long editorProjectsRevision = 0;
     private static long editorProjectsMaxUpdatedAt = 0;
@@ -237,32 +241,42 @@ internal partial class FurimaServerNative
             Directory.CreateDirectory(dir);
             Directory.CreateDirectory(masksDir);
 
-            JToken expTok = payload["expectedUpdatedAt"];
-            if (expTok != null && expTok.Type == JTokenType.Integer)
+            string projectPath = Path.Combine(dir, key + ".json");
+            // 既存の updatedAt は照合の有無にかかわらず読む (単調増加の底上げにも使う)。
+            // ファイルが無ければ 0、読めなければ -1
+            long existingUpdatedAt = 0;
+            if (File.Exists(projectPath))
             {
-                long expected = (long)expTok;
-                long existing = 0;
-                string existingPath = Path.Combine(dir, key + ".json");
-                if (File.Exists(existingPath))
+                try
                 {
-                    try
+                    string existingText = File.ReadAllText(projectPath, Encoding.UTF8);
+                    if (!string.IsNullOrEmpty(existingText))
                     {
-                        string existingText = File.ReadAllText(existingPath, Encoding.UTF8);
-                        if (!string.IsNullOrEmpty(existingText))
-                        {
-                            JObject existingObj = JObject.Parse(existingText);
-                            existing = ParseLongSafe(existingObj["updatedAt"], 0);
-                        }
-                    }
-                    catch
-                    {
-                        existing = -1; // 読めない既存ファイルは安全側に倒して競合扱いにする
+                        JObject existingObj = JObject.Parse(existingText);
+                        existingUpdatedAt = ParseLongSafe(existingObj["updatedAt"], 0);
                     }
                 }
-                if (existing != expected)
+                catch
+                {
+                    existingUpdatedAt = -1; // 読めない既存ファイルは安全側に倒して競合扱いにする
+                }
+            }
+
+            JToken expTok = payload["expectedUpdatedAt"];
+            if (expTok != null)
+            {
+                // 全体レビュー [低]: 整数以外 (文字列等) の expectedUpdatedAt は照合を
+                // 素通りさせずエラーにする (従来は型違いで無条件に上書きできた)
+                if (expTok.Type != JTokenType.Integer)
+                {
+                    error = "expectedUpdatedAt が不正です";
+                    return false;
+                }
+                long expected = (long)expTok;
+                if (existingUpdatedAt != expected)
                 {
                     conflict = true;
-                    updatedAt = existing;
+                    updatedAt = existingUpdatedAt;
                     error = "他の画面で保存されています";
                     return false;
                 }
@@ -271,10 +285,23 @@ internal partial class FurimaServerNative
             JObject copy = (JObject)payload.DeepClone();
             copy.Remove("expectedUpdatedAt");
             copy["projectKey"] = key;
+            // 全体レビュー [中]: updatedAt の単調増加を保証する。同一ミリ秒の連続保存や
+            // 時刻の巻き戻しで同値・減少すると、楽観ロックの照合をすり抜けて
+            // 古い内容で上書きされ得た
             updatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            long updatedAtFloor = existingUpdatedAt > editorProjectsMaxUpdatedAt ? existingUpdatedAt : editorProjectsMaxUpdatedAt;
+            if (updatedAt <= updatedAtFloor) updatedAt = updatedAtFloor + 1;
             copy["updatedAt"] = updatedAt;
 
             string maskPath = Path.Combine(masksDir, key + ".png");
+            // 全体レビュー [低]: マスクとプロジェクトJSONの非原子更新への対策。
+            // 既存マスクを控えておき、JSON 書き込みが失敗したらマスクを元へ戻す
+            bool oldMaskExists = File.Exists(maskPath);
+            byte[] oldMaskBytes = null;
+            if (oldMaskExists)
+            {
+                try { oldMaskBytes = File.ReadAllBytes(maskPath); } catch { oldMaskBytes = null; }
+            }
             JToken maskTok = copy["maskDataUrl"];
             if (maskTok != null && maskTok.Type == JTokenType.String)
             {
@@ -320,8 +347,23 @@ internal partial class FurimaServerNative
                 copy["hasMask"] = File.Exists(maskPath);
             }
 
-            string projectPath = Path.Combine(dir, key + ".json");
-            AtomicFileWriter.WriteTextAtomic(projectPath, copy.ToString(Formatting.None), false);
+            string projectJson = copy.ToString(Formatting.None);
+            try
+            {
+                AtomicFileWriter.WriteTextAtomic(projectPath, projectJson, false);
+            }
+            catch
+            {
+                // JSON が旧いままマスクだけ新しくならないよう、控えたマスクへ戻す
+                try
+                {
+                    if (oldMaskBytes != null) AtomicFileWriter.WriteBytesAtomic(maskPath, oldMaskBytes, false);
+                    else if (!oldMaskExists && File.Exists(maskPath)) File.Delete(maskPath);
+                }
+                catch { }
+                error = "プロジェクトの保存に失敗しました";
+                return false;
+            }
             editorProjectsRevision++;
             if (updatedAt > editorProjectsMaxUpdatedAt) editorProjectsMaxUpdatedAt = updatedAt;
             return true;
@@ -378,6 +420,16 @@ internal partial class FurimaServerNative
 
     private static List<Dictionary<string, object>> ReadEditorAssetIndexLocked(string kind)
     {
+        bool loadFailed;
+        return ReadEditorAssetIndexLocked(kind, out loadFailed);
+    }
+
+    // 全体レビュー [中]: 「ファイルが無い (空で正常)」と「読込・解釈に失敗した」を
+    // 区別する版。失敗時も空リストを返すが loadFailed=true になる。書き込み経路は
+    // これを見て保存を中止し、索引の全上書きを防ぐ (読み取り専用経路は従来どおり)
+    private static List<Dictionary<string, object>> ReadEditorAssetIndexLocked(string kind, out bool loadFailed)
+    {
+        loadFailed = false;
         var list = new List<Dictionary<string, object>>();
         string dir = GetEditorAssetsDir(kind);
         if (string.IsNullOrEmpty(dir)) return list;
@@ -386,7 +438,7 @@ internal partial class FurimaServerNative
         try
         {
             string raw = File.ReadAllText(idxPath, Encoding.UTF8);
-            if (string.IsNullOrEmpty(raw)) return list;
+            if (string.IsNullOrEmpty(raw)) { loadFailed = true; return list; }
             JArray arr = JArray.Parse(raw);
             foreach (JToken tok in arr)
             {
@@ -409,7 +461,7 @@ internal partial class FurimaServerNative
                 list.Add(entry);
             }
         }
-        catch { }
+        catch { loadFailed = true; }
         return list;
     }
 
@@ -475,7 +527,15 @@ internal partial class FurimaServerNative
             }
             Directory.CreateDirectory(dir);
             AtomicFileWriter.WriteBytesAtomic(Path.Combine(dir, fileName), bytes, false);
-            var list = ReadEditorAssetIndexLocked(kind);
+            bool indexLoadFailed;
+            var list = ReadEditorAssetIndexLocked(kind, out indexLoadFailed);
+            if (indexLoadFailed)
+            {
+                // 索引が読めない状態で書き足すと既存の登録が索引から消えるため中止する
+                try { File.Delete(Path.Combine(dir, fileName)); } catch { }
+                error = "アセット索引の読み込みに失敗したため、登録を中止しました";
+                return null;
+            }
             var entry = new Dictionary<string, object>
             {
                 { "id", id },
@@ -531,7 +591,9 @@ internal partial class FurimaServerNative
         {
             string dir = GetEditorAssetsDir(kind);
             if (string.IsNullOrEmpty(dir)) return false;
-            var list = ReadEditorAssetIndexLocked(kind);
+            bool indexLoadFailed;
+            var list = ReadEditorAssetIndexLocked(kind, out indexLoadFailed);
+            if (indexLoadFailed) return false; // 読めない索引は書き換えない (全上書き防止)
             int removed = 0;
             var next = new List<Dictionary<string, object>>();
             foreach (var e in list)
@@ -633,6 +695,21 @@ internal partial class FurimaServerNative
         return new JArray();
     }
 
+    // 全体レビュー [中]: ファイルが存在するのに読めない/配列でない場合に true。
+    // LoadUserTemplatesNoLock はその場合も空配列を返すため、書き込み経路はこの判定で
+    // 「既存テンプレートを空で上書きする」事故を防ぐ (判定も editorLock 内で呼ぶこと)
+    private static bool UserTemplatesFileUnreadableNoLock()
+    {
+        string path = GetUserTemplatesPath();
+        if (string.IsNullOrEmpty(path) || !File.Exists(path)) return false;
+        try
+        {
+            JToken parsed = JToken.Parse(File.ReadAllText(path, Encoding.UTF8));
+            return !(parsed is JArray);
+        }
+        catch { return true; }
+    }
+
     private static bool SaveUserTemplatesNoLock(JArray templates)
     {
         if (templates == null) return false;
@@ -730,6 +807,12 @@ internal partial class FurimaServerNative
         lock (editorLock)
         {
             JArray list = LoadUserTemplatesNoLock();
+            if (UserTemplatesFileUnreadableNoLock())
+            {
+                res.StatusCode = 500;
+                SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "テンプレートの読み込みに失敗したため、保存を中止しました" } });
+                return;
+            }
             string id = isUpdate ? (templateId ?? "") : Guid.NewGuid().ToString("N");
             if (!isUpdate)
             {
@@ -742,7 +825,7 @@ internal partial class FurimaServerNative
                 for (int i = 0; i < list.Count; i++)
                 {
                     JObject item = list[i] as JObject;
-                    if (item != null && string.Equals((string)item["id"], id, StringComparison.OrdinalIgnoreCase))
+                    if (item != null && string.Equals(item.Value<string>("id"), id, StringComparison.OrdinalIgnoreCase))
                     {
                         template["id"] = id;
                         list[i] = template;
@@ -773,12 +856,18 @@ internal partial class FurimaServerNative
         lock (editorLock)
         {
             JArray list = LoadUserTemplatesNoLock();
+            if (UserTemplatesFileUnreadableNoLock())
+            {
+                res.StatusCode = 500;
+                SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "テンプレートの読み込みに失敗したため、削除を中止しました" } });
+                return;
+            }
             JArray next = new JArray();
             bool removed = false;
             foreach (JToken token in list)
             {
                 JObject item = token as JObject;
-                if (item != null && string.Equals((string)item["id"], templateId ?? "", StringComparison.OrdinalIgnoreCase))
+                if (item != null && string.Equals(item.Value<string>("id"), templateId ?? "", StringComparison.OrdinalIgnoreCase))
                 {
                     removed = true;
                     continue;
@@ -856,10 +945,10 @@ internal partial class FurimaServerNative
         {
             byte[] bodyBytes;
             bool tooLarge;
-            if (!TryReadStreamWithLimit(req.InputStream, MaxEditorJsonBytes, out bodyBytes, out tooLarge))
+            if (!TryReadStreamWithLimit(req.InputStream, MaxEditorProjectJsonBytes, out bodyBytes, out tooLarge))
             {
                 res.StatusCode = tooLarge ? 413 : 400;
-                SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", tooLarge ? "プロジェクトデータが大きすぎます (上限 8MB)" : "読み込みエラー" } });
+                SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", tooLarge ? "プロジェクトデータが大きすぎます (上限 24MB)" : "読み込みエラー" } });
                 return;
             }
             string jsonStr = Encoding.UTF8.GetString(bodyBytes);

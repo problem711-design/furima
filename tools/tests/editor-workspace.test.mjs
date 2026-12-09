@@ -244,6 +244,9 @@ test('P1 §6: Undo で土台画像が戻り、差し戻し・失敗時巻き戻�
         'let baseLoadGeneration = 0;\n' +
         'let snapshotGeneration = 0;\n' +
         'let snapshotApplyInFlight = false;\n' +
+        'let autoSaveTimer = null;\n' +
+        'let nudgeUndoArmed = false;\n' +
+        'let nudgeIdleTimer = null;\n' +
         'let museResultDateByMd5 = new Map();\n' +
         'let toastLog = [];\n' +
         'let undoStack = [];\n' +
@@ -319,9 +322,12 @@ test('P1補強: applySnapshot は土台読込失敗で状態を進めず、Undo/
     const html = readFileSync(path.join(repoRoot, 'tools', 'web', 'editor.html'), 'utf8');
     const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 
-    // 配線確認: 失敗を無視せず false を返し、Undo/Redo 側でスタックを巻き戻す構造になっている
+    // 配線確認: 失敗を無視せず中断し、Undo/Redo 側でスタックを巻き戻す構造になっている。
+    // 全体レビュー [低] で戻り値は三値化された ('ok'/'cancelled'/'failed'):
+    // 中断と失敗を区別し、中断時はエラートーストを出さない
     const snapFn = extractFunction(js, 'async function applySnapshot');
-    assert.ok(snapFn.includes('if (!ok) return false'), 'applySnapshot が読込失敗時に中断していない');
+    assert.ok(snapFn.includes("if (!ok) return 'failed'"), 'applySnapshot が読込失敗時に中断していない');
+    assert.ok(snapFn.includes("return 'cancelled'"), 'applySnapshot が中断を失敗と区別していない');
     assert.ok(snapFn.includes('project = targetProject'), 'applySnapshot が読込成功後に project を差し替えていない');
     assert.ok(snapFn.indexOf('loadActiveBaseImage') < snapFn.indexOf('project = targetProject'), '土台読込が project 差し替えより前にあるべき');
     const undoFn = extractFunction(js, 'async function undoAction');
@@ -395,6 +401,9 @@ test('P1補強: applySnapshot は土台読込失敗で状態を進めず、Undo/
         'let baseLoadGeneration = 0;\n' +
         'let snapshotGeneration = 0;\n' +
         'let snapshotApplyInFlight = false;\n' +
+        'let autoSaveTimer = null;\n' +
+        'let nudgeUndoArmed = false;\n' +
+        'let nudgeIdleTimer = null;\n' +
         'let museResultDateByMd5 = new Map();\n' +
         'let undoStack = [];\n' +
         'let redoStack = [];\n' +
@@ -480,6 +489,7 @@ test('P2 §5: ハンドル常時表示・実描画矩形ヒットテスト・lin
         'function fontFamilyCss',
         'function measureTextBlock',
         'function getCalloutLabelRect',
+        'function dimensionTextFontSize',
         'function getDimensionTextRect',
         'function pointSegmentDistance',
         'function hitTestAnnotationAt',
@@ -577,6 +587,7 @@ test('P2.5 §12.5.1: 寸法線の描画・ヒットテスト・後方互換', ()
         'function fontFamilyCss',
         'function measureTextBlock',
         'function getCalloutLabelRect',
+        'function dimensionTextFontSize',
         'function getDimensionTextRect',
         'function pointSegmentDistance',
         'function hitTestAnnotationAt',
@@ -687,6 +698,9 @@ test('P3 §2: 楽観ロック保存 (409 の非サイレント処理) と自動�
         'let saveConflictPending = false;\n' +
         'let saveConflictReloaded = false;\n' +
         'let currentProjectServerUpdatedAt = 100;\n' +
+        'let projectEditSeq = 0;\n' +
+        'let snapshotApplyInFlight = false;\n' +
+        'let snapshotGeneration = 0;\n' +
         'let savedProjectKeysSet = new Set();\n' +
         'let savedProjectsList = [];\n' +
         'let maskCanvas = { width: 10, height: 10, toDataURL: () => "data:image/png;base64," };\n' +
@@ -1588,4 +1602,144 @@ test('実機不具合: showcase 装飾テキストの揃えアンカー (左/右
     // 中央揃えは従来どおり中心アンカー (回帰なし)
     const caseD = runCase('center', 0.62);
     for (const r of caseD.texts) assert.ok(near(r.x, 500), '中央揃えのアンカーが中心でない: ' + r.x);
+});
+
+test('全体レビュー全件修正: 無限ループ回避・cover・寸法ヒット・テキストリサイズ・書式既定', () => {
+    const html = readFileSync(path.join(repoRoot, 'tools', 'web', 'editor.html'), 'utf8');
+    const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+    const editorCs = readFileSync(path.join(repoRoot, 'tools', 'FurimaServerNative.Editor.cs'), 'utf8');
+
+    const measureDecl = js.slice(js.indexOf('const textMeasureCtx'), js.indexOf(';', js.indexOf('const textMeasureCtx')) + 1);
+    const prohibitedDecl = js.slice(js.indexOf('const LINE_START_PROHIBITED'), js.indexOf(';', js.indexOf('const LINE_START_PROHIBITED')) + 1);
+    const measureCtx = {
+        font: '',
+        measureText(t) {
+            const m = /([\d.]+)px/.exec(this.font);
+            const fs = m ? Number(m[1]) : 10;
+            return { width: String(t).length * fs * 0.6 };
+        }
+    };
+
+    // [高] splitLongToken: 1文字幅 (6px) が maxWidthPx (5px) を超えても無限ループしない
+    {
+        const fns = [
+            'function segmentTextForWrap',
+            'function measureLineWidth',
+            'function splitLongToken',
+            'function layoutLines',
+            'function fontFamilyCss'
+        ].map(m => extractFunction(js, m)).join('\n');
+        const ctx = vm.createContext({ Intl, textMeasureCtx: measureCtx });
+        vm.runInContext(prohibitedDecl + '\n' + fns + '\nglobalThis.__layout = layoutLines;', ctx);
+        // 末尾の空行は layoutLines 側の既存挙動 (分割し切った後に cur='' を積む) で今回の対象外。
+        // ここで見るのは「無限ループせず、各文字が1行として前進する」こと
+        const one = Array.from(ctx.__layout('あ', 5, 10, 'serif', false)).filter(l => l !== '');
+        assert.deepEqual(one, ['あ'], '1文字が幅超過でも1行で確定すべき');
+        const three = Array.from(ctx.__layout('あああ', 5, 10, 'serif', false)).filter(l => l !== '');
+        assert.deepEqual(three, ['あ', 'あ', 'あ'], '幅超過の連続文字は1文字ずつ前進すべき');
+    }
+
+    // [低] computeCoverFit: 拡大率1未満でも中央に置かれる (左上張り付きの解消)
+    {
+        const ctx = vm.createContext({});
+        vm.runInContext(extractFunction(js, 'function computeCoverFit') + '\nglobalThis.__cover = computeCoverFit;', ctx);
+        const fit = ctx.__cover(100, 100, 200, 200, 0, 0, 0.5);
+        assert.equal(fit.dx, 50, '縮小表示で横が中央に来ていない: ' + fit.dx);
+        assert.equal(fit.dy, 50, '縮小表示で縦が中央に来ていない: ' + fit.dy);
+        const off = ctx.__cover(100, 100, 200, 200, 0.25, 0, 0.5);
+        assert.equal(off.dx, 100, 'オフセットは表示範囲の端でクランプされるべき: ' + off.dx);
+    }
+
+    // [低] 寸法線: ヒット矩形が縮小描画と同じ実効フォントサイズで測られる + 先頭改行の扱い
+    {
+        const fns = [
+            'function segmentTextForWrap',
+            'function measureLineWidth',
+            'function splitLongToken',
+            'function layoutLines',
+            'function fontFamilyCss',
+            'function measureTextBlock',
+            'function dimensionTextFontSize',
+            'function getDimensionTextRect'
+        ].map(m => extractFunction(js, m)).join('\n');
+        const ctx = vm.createContext({ Intl, textMeasureCtx: measureCtx });
+        vm.runInContext(prohibitedDecl + '\n' + fns +
+            '\nglobalThis.__dimFs = dimensionTextFontSize;\nglobalThis.__dimRect = getDimensionTextRect;', ctx);
+        const ann = { text: '12345678901234567890', fontSize: 34, fontFamily: 'serif', lx: 0.5, ly: 0.5, x1: 0.4, y1: 0.5, x2: 0.6, y2: 0.5 };
+        // 線長200px → maxW=360。素の幅は 20字*34*0.6=408 なので 30px へ縮小される
+        assert.equal(ctx.__dimFs(ann, 1000, 200), 30, '寸法テキストの縮小が効いていない');
+        const r = ctx.__dimRect(ann, 1000, 1000);
+        // 縮小前の幅は 408+12=420。ヒット矩形も描画と同じ縮小 (360 前後) で測られること
+        // (線長の浮動小数で実効フォントが 29/30 のどちらかになるため範囲で見る)
+        assert.ok((r.x1 - r.x0) < 380 && (r.x1 - r.x0) > 340, 'ヒット矩形が縮小後の幅で測られていない: ' + (r.x1 - r.x0));
+        const nl = ctx.__dimRect({ text: '\nabc', fontSize: 34, fontFamily: 'serif', lx: 0.5, ly: 0.5, x1: 0.4, y1: 0.5, x2: 0.6, y2: 0.5 }, 1000, 1000);
+        assert.ok(Math.abs((nl.x1 - nl.x0) - (5 * 34 * 0.6 + 12)) < 0.01, '先頭改行ではプレースホルダ幅で測るべき: ' + (nl.x1 - nl.x0));
+    }
+
+    // [中] showcase テキスト: 横だけのリサイズで fontSize が跳ねない (幅変更前の測定で比を取る)
+    {
+        const fns = [
+            'function segmentTextForWrap',
+            'function measureLineWidth',
+            'function splitLongToken',
+            'function layoutLines',
+            'function fontFamilyCss',
+            'function measureTextBlock',
+            'function measureShowcaseTextHeight',
+            'function getElementRect',
+            'function rotatedRectTopLeftCorner',
+            'function anchorRotatedResizeTopLeft',
+            'function applyElementRect'
+        ].map(m => extractFunction(js, m)).join('\n');
+        const ctx = vm.createContext({ Intl, textMeasureCtx: measureCtx });
+        vm.runInContext(prohibitedDecl + '\nlet currentArtAspect = 1;\nlet stampImageCache = new Map();\n' + fns +
+            '\nglobalThis.__getRect = getElementRect;\nglobalThis.__applyRect = applyElementRect;', ctx);
+        const obj = { x: 0.5, y: 0.5, w: 0.1, h: 0.1, text: 'ああああああああああああ', style: { fontSize: 34, fontFamily: 'serif', bold: false } };
+        const r0 = ctx.__getRect('text', obj);
+        ctx.__applyRect('text', obj, { x: r0.x, y: r0.y, w: 0.2, h: r0.h }, { resize: true });
+        assert.equal(obj.style.fontSize, 34, '横だけのリサイズで fontSize が変わってしまった: ' + obj.style.fontSize);
+        assert.equal(obj.w, 0.2, '幅の適用自体はされるべき');
+    }
+
+    // [中] pickLabelStyle: 未設定フィールドが既定値で埋まり、既定戻し (帯オフ等) が効く
+    {
+        const fieldsDecl = js.slice(js.indexOf('const LABEL_STYLE_FIELDS'), js.indexOf(';', js.indexOf('const LABEL_STYLE_FIELDS')) + 1);
+        const defaultsDecl = js.slice(js.indexOf('const LABEL_STYLE_DEFAULTS'), js.indexOf('};', js.indexOf('const LABEL_STYLE_DEFAULTS')) + 2);
+        const ctx = vm.createContext({});
+        vm.runInContext(fieldsDecl + '\n' + defaultsDecl + '\n' + extractFunction(js, 'function pickLabelStyle') +
+            '\nglobalThis.__pick = pickLabelStyle;', ctx);
+        const st = ctx.__pick({ bold: true });
+        assert.equal(Object.keys(st).length, 12, '全フィールドが返るべき');
+        assert.equal(st.bold, true);
+        assert.equal(st.bgBand, false, '帯は既定 (オフ) で埋まるべき');
+        assert.equal(st.fontSize, 34);
+        assert.equal(st.maxWidthRatio, 0);
+        assert.equal(st.lineStyle, 'straight');
+    }
+
+    // 配線: 世代ガード / パネルUndo / pointercancel / ドラッグ遅延Undo / 書き出し固定 / 三値化
+    assert.ok(js.includes('photoOpenGeneration'), 'openPhotoInEditor の世代ガードがない');
+    assert.ok(extractFunction(js, 'function updateShowcaseEl').includes('pushPanelUndoState'), 'updateShowcaseEl にパネルUndoがない');
+    assert.ok(extractFunction(js, 'function updateSelectedAnnotation').includes('pushPanelUndoState'), 'updateSelectedAnnotation にパネルUndoがない');
+    assert.ok(extractFunction(js, 'function updateBgSlider').includes('pushPanelUndoState'), 'updateBgSlider にパネルUndoがない');
+    assert.ok(js.includes("addEventListener('pointercancel'"), 'pointercancel ハンドラがない');
+    assert.ok(js.includes('commitDragUndoIfMoved') && js.includes('armDragUndo'), 'ドラッグの遅延Undoがない');
+    assert.ok(extractFunction(js, 'async function exportToItem').includes('exportInFlight'), 'exportToItem に処理中ガードがない');
+    assert.ok(extractFunction(js, 'async function exportToItem').includes("'/api/editor/projects/' + encodeURIComponent(expKey)"), 'exportToItem が元写真の下書きを掃除していない');
+    assert.ok(extractFunction(js, 'async function saveCurrentProject').includes('projectEditSeq'), 'saveCurrentProject が送信中編集を検出していない');
+    assert.ok(extractFunction(js, 'async function saveEditorSettings').includes('res.ok'), 'saveEditorSettings が HTTP エラーを無視している');
+    const tplFn = extractFunction(js, 'function onTemplateTypeChange');
+    assert.ok(tplFn.indexOf('createShowcaseStarter') >= 0 && tplFn.indexOf('createShowcaseStarter') < tplFn.indexOf('syncControlsFromProject()'), 'onTemplateTypeChange でスターター生成が同期より後にある');
+    const jumpFn = extractFunction(js, 'async function jumpToHistory');
+    assert.ok(!jumpFn.includes('await undoAction()') && jumpFn.includes('applySnapshot(target)'), 'jumpToHistory が逐次ステップのまま');
+    assert.ok(extractFunction(js, 'function placeStampAsset').includes("showcaseUid('st')"), 'placeStampAsset の uid が Date.now() のまま');
+
+    // Editor.cs: 単調増加 / 型素通り / 読込失敗区別 / プロジェクト専用上限 / id 取得の是正
+    assert.ok(editorCs.includes('updatedAtFloor'), 'Editor.cs に updatedAt の単調増加保証がない');
+    assert.ok(editorCs.includes('expectedUpdatedAt が不正です'), 'Editor.cs で expectedUpdatedAt の型素通りが残っている');
+    assert.ok(editorCs.includes('out bool loadFailed'), 'Editor.cs に索引の読込失敗区別がない');
+    assert.ok(editorCs.includes('UserTemplatesFileUnreadableNoLock'), 'Editor.cs にテンプレート読込失敗ガードがない');
+    assert.ok(editorCs.includes('MaxEditorProjectJsonBytes'), 'Editor.cs にプロジェクト専用上限がない');
+    assert.ok(editorCs.includes('item.Value<string>("id")'), 'Editor.cs に (string) キャストが残っている');
+    assert.ok(!editorCs.includes('(string)item["id"]'), 'Editor.cs に (string) キャストが残っている');
 });
