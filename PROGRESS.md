@@ -1,6 +1,6 @@
 # 開発進捗・引き継ぎログ (Progress & Handover Log)
 
-**現在バージョン: `v1.7 (Build 5)` (`versionName = "1.7"`, `versionCode = 1705`)**（2026-12-07 時点）
+**現在バージョン: `v1.7 (Build 6)` (`versionName = "1.7"`, `versionCode = 1706`)**（2026-12-10 時点）
 
 本ドキュメントは、第2世代アーキテクチャ（母艦PCマスターサーバー型 ＆ MD5ハッシュ差分同期構成）の現行構成、実装・レビュー規則、および主要マイルストーンを管理するための引き継ぎ台帳です。過去のフェーズ別詳細ログ・計画書・レビュー台帳は [`docs/archive/`](docs/archive/) に整理・保管しています。
 
@@ -50,7 +50,19 @@
 
 ## 3. 主要マイルストーン履歴（整理版）
 
-### `v1.7 (Build 5)` — 2026-12-07（最新）
+### `v1.7 (Build 6)` — 2026-12-10（最新）
+
+別 PC からの画面アクセス許可（Tailscale 許可リスト）を実装（計画書 `PLAN_TAILSCALE_UI_ACCESS.md`、ユーザー決定 2026-12-10）。データの実体は従来通りサーバー 1 台のみで、PC 間同期ではない。
+
+- 許可リスト: `StoreConfig.trustedUiIps`（`{ ip, label }` のリスト、サーバー専用領域でスマホ同期対象外）を新設。`SyncStore.GetTrustedUiIps`（防御的コピーを返却）と `SetTrustedUiIps`（保存失敗時はメモリ上のリストを元の状態へロールバック）を追加し、追加・削除は `TryAddTrustedUiIp` / `RemoveTrustedUiIp` が読取・検証・保存を一つのロックで原子的に実施（同時リクエストでのロストアップデート・上限超過を防止、不在 IP の削除は書き込みなし）
+- 判定: `FurimaServerNative.IsTrustedUiIp`（RemoteEndPoint のみで判定、転送ヘッダ付きは不一致、IPv4-mapped IPv6 を正規化）を新設し、`AuthenticateRequest` の管理画面 `/`・エディタ `/editor`・`/api/editor/*` の分岐で「ループバックまたは許可リスト登録アドレス（いずれも転送ヘッダなし）」を通すよう拡張。トンネル経由は引き続き拒否し、それ以外の認証仕様は不変
+- 設定 API: `GET/POST/DELETE /api/server/trusted-ui-ips` を新設。取得は通常認証の範囲、追加・削除はサーバー再起動と同じ PC ローカル限定チェックをハンドラ内で強制。検証は既存 `TryNormalizeTrustedIp` を流用し、重複登録と 17 件目を 400 で拒否（上限 16 件、端末名は任意・40 文字まで）。`/api/server/status` に `trustedUiIpCount` を追加
+- ダッシュボード設定 UI: Muse 許可アドレス欄の直後に「別 PC からの画面アクセス許可」ブロックを追加（一覧表示は `createElement`＋`textContent`＋`dataset` で構築し、削除は委譲ハンドラ、アドレス＋端末名の追加フォーム、未登録時の状態表示）
+- テスト: `FurimaServerTests.cs` に `IsTrustedUiIp` の単体テスト（完全一致・2 件目・ラベル無関係・mapped 一致・転送拒否・別 IP 拒否・空リスト・null）と、永続化・再読込・防御的コピー・`SaveDefaultSettings` 後の保持・重複/16 件上限/40 文字境界・不在 IP 削除の書き込みスキップ・保存失敗ロールバック（登録済み 1 件が保持されることまで確認）のテストを追加。node テスト 51/51 合格。バージョン表記 4 か所を Build 6 / 1706 へ統一
+- レビュー: Gemini Hydrogen 第 1 回で中 2 件（保存失敗時の不整合、追加・削除の競合）・低 3 件を指摘され、全件をコードで検証のうえ修正（属性エスケープの件は両クォート処理済みを確認し DOM 構築へ変更して解消）。第 2 回で第 1 回指摘の是正完了と高・中の不存在を確認、低 1 件（ロールバックテストの補強）を追加対応済み
+- **push 承認待ち（陛下の承認後に 1 回だけ push）**
+
+### `v1.7 (Build 5)` — 2026-12-07
 PC母艦サーバーから別タブ配信される専用ブレスレット画像エディタ (`/editor`) を新設。
 - サーバー基盤と安全隔離: `FurimaServerNative.Editor.cs` と埋め込みリソース `FurimaEditor.html` (`tools/web/editor.html`) を追加。`/editor` および `/api/editor/*` は PC ローカル直接アクセス（ループバックかつ非転送）限定とし、作業領域 `syncDir/_editor_workspace/`（設計図 JSON・マスク PNG・基準背景 `bg_refs`・共通ロゴ `stamps`）を `IsIgnoredAutoImportPath` で自動取込対象から完全除外
 - 光学白バック均一化＆切り抜きパイプライン: 基準空背景または自動外周推定による除算フラット補正（水晶等の半透明エッジと接地影を損なわず撮影者影・照明ムラを除去）、白点クリップ、多角形外周白消し、色差フラッド透過、境界デフリンジ、擬似接地影、復元/透過/白ブラシをブラウザ内 Canvas `ImageData` で実装（編集中は軽量プレビュー、書き出し時に原本フル解像度で再合成）

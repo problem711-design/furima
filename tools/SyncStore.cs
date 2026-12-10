@@ -112,6 +112,13 @@ public class DefaultSettingsConfig
     }
 }
 
+// 別 PC 画面許可リストの 1 件分。ip は正規化済みの単一アドレス、label は任意の端末名。
+public class TrustedUiIpEntry
+{
+    public string ip { get; set; }
+    public string label { get; set; }
+}
+
 public class StoreConfig
 {
     public string storeId { get; set; }
@@ -120,6 +127,9 @@ public class StoreConfig
     // フェーズ 6-3 (案2): Muse 端末の許可アドレス。サーバー専用領域であり、
     // スマホと同期される DefaultSettingsConfig には絶対に入れない (同期で上書き消去されるため)。
     public string trustedMuseIp { get; set; }
+    // 別 PC からの画面アクセス許可リスト。サーバー専用領域であり、
+    // スマホと同期される DefaultSettingsConfig には絶対に入れない (同期で上書き消去されるため)。
+    public List<TrustedUiIpEntry> trustedUiIps { get; set; }
     public long lastClaudePatrolContactAt { get; set; }
     public string createdAt { get; set; }
     public DefaultSettingsConfig defaultSettings { get; set; }
@@ -736,6 +746,114 @@ public static class SyncStore
                 }
             }
             return true;
+        }
+    }
+
+    // 別 PC 画面許可リストの取得。呼び出し側が書き換えても保存内容に影響しないよう、
+    // リストとエントリの複製を返す。未設定・未保存なら空リスト。
+    public static List<TrustedUiIpEntry> GetTrustedUiIps()
+    {
+        lock (_configLock)
+        {
+            var result = new List<TrustedUiIpEntry>();
+            if (_currentConfig != null && _currentConfig.trustedUiIps != null)
+            {
+                foreach (var e in _currentConfig.trustedUiIps)
+                {
+                    if (e == null) continue;
+                    result.Add(new TrustedUiIpEntry { ip = e.ip ?? "", label = e.label ?? "" });
+                }
+            }
+            return result;
+        }
+    }
+
+    // 別 PC 画面許可リストの保存。SetTrustedMuseIp と同じく成否を呼び出し側へ返す。
+    public static bool SetTrustedUiIps(List<TrustedUiIpEntry> entries)
+    {
+        lock (_configLock)
+        {
+            if (_currentConfig == null)
+            {
+                _currentConfig = new StoreConfig
+                {
+                    storeId = _storeId,
+                    path = _syncDir,
+                    authToken = _authToken,
+                    createdAt = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ssK")
+                };
+            }
+            var copy = new List<TrustedUiIpEntry>();
+            if (entries != null)
+            {
+                foreach (var e in entries)
+                {
+                    if (e == null) continue;
+                    copy.Add(new TrustedUiIpEntry { ip = e.ip ?? "", label = e.label ?? "" });
+                }
+            }
+            // 書き込み失敗時はメモリ上のリストも元のままに戻す (書き込み前に差し替えた
+            // ものを catch で復旧しないと、保存に失敗したはずの変更が再起動まで認証を通過してしまう)。
+            var previous = _currentConfig.trustedUiIps;
+            _currentConfig.trustedUiIps = copy;
+            if (!string.IsNullOrEmpty(_storeJsonPath))
+            {
+                try
+                {
+                    AtomicFileWriter.WriteTextAtomic(_storeJsonPath, JsonConvert.SerializeObject(_currentConfig, Formatting.Indented), true);
+                }
+                catch (Exception ex)
+                {
+                    _currentConfig.trustedUiIps = previous;
+                    Console.WriteLine("[警告] store.json の画面許可リスト保存に失敗しました: " + ex.Message);
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    // 別 PC 画面許可リストの原子的追加。読取・重複/上限検証・保存を一つのロックで
+    // 実施し、同時リクエストによるロストアップデートと上限超過を防ぐ。
+    // 戻り値: null=成功、"duplicate"=重複、"limit"=16件上限、"label"=端末名40文字超、"save"=保存失敗。
+    public static string TryAddTrustedUiIp(string normalizedIp, string label)
+    {
+        lock (_configLock)
+        {
+            if (label != null && label.Length > 40) return "label";
+            var entries = GetTrustedUiIps();
+            foreach (var e in entries)
+            {
+                if (e != null && string.Equals(e.ip, normalizedIp, StringComparison.Ordinal)) return "duplicate";
+            }
+            if (entries.Count >= 16) return "limit";
+            entries.Add(new TrustedUiIpEntry { ip = normalizedIp, label = label ?? "" });
+            if (!SetTrustedUiIps(entries)) return "save";
+            return null;
+        }
+    }
+
+    // 別 PC 画面許可リストの原子的削除。読取・除外・保存を一つのロックで実施する。
+    // 戻り値: null=削除して保存、"notfound"=存在せず書き込みなし、"save"=保存失敗。
+    public static string RemoveTrustedUiIp(string normalizedIp)
+    {
+        lock (_configLock)
+        {
+            var entries = GetTrustedUiIps();
+            var kept = new List<TrustedUiIpEntry>();
+            bool found = false;
+            foreach (var e in entries)
+            {
+                if (e != null && string.Equals(e.ip, normalizedIp, StringComparison.Ordinal))
+                {
+                    found = true;
+                    continue;
+                }
+                kept.Add(e);
+            }
+            if (!found) return "notfound";
+            if (!SetTrustedUiIps(kept)) return "save";
+            return null;
         }
     }
 

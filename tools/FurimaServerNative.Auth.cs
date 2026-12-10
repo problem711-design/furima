@@ -75,9 +75,12 @@ internal partial class FurimaServerNative
 
         // レビュー 24-1 (方式1): 管理画面 HTML は合鍵そのものを含むため PC ローカル専用とする。
         // 転送ヘッダ付き (トンネル経由) またはループバック以外からの画面取得は拒否する。
+        // 別 PC 画面許可リストに登録されたアドレスからの直接アクセスはループバックと同格に扱う
+        // (転送ヘッダ付きは許可リストでも通さない)。
         if (path == "/" || path == "/editor")
         {
-            if (forwarded || !isLoopback)
+            bool uiAllowed = (isLoopback || IsTrustedUiIp(req)) && !forwarded;
+            if (!uiAllowed)
             {
                 res.StatusCode = 403;
                 string msg = (path == "/editor")
@@ -89,10 +92,12 @@ internal partial class FurimaServerNative
             return true;
         }
 
-        // 画像エディタの専用ワークスペース API も PC ローカルからの直接アクセス限定とする
+        // 画像エディタの専用ワークスペース API も PC ローカルからの直接アクセス限定とする。
+        // 画面許可リストに登録されたアドレスからの直接アクセスは画面と同じく同格に扱う。
         if (path.StartsWith("/api/editor/", StringComparison.Ordinal) || path == "/api/editor")
         {
-            if (forwarded || !isLoopback)
+            bool editorAllowed = (isLoopback || IsTrustedUiIp(req)) && !forwarded;
+            if (!editorAllowed)
             {
                 res.StatusCode = 403;
                 SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "画像エディタ API は PC ローカルからのみ利用できます" } });
@@ -184,6 +189,32 @@ internal partial class FurimaServerNative
         if (HasForwardedHeaders(req)) return false;
         IPAddress remote = req.RemoteEndPoint != null ? req.RemoteEndPoint.Address : null;
         return IsTrustedClaudeIp(remote, false, SyncStore.GetTrustedMuseIp());
+    }
+
+    // 送信元が別 PC 画面許可リストのいずれかと一致するか。判定は Muse 許可アドレスと同じく
+    // RemoteEndPoint のみで行い、転送ヘッダ付きは一致扱いにしない。
+    // IPv4-mapped IPv6 は送信元・登録値とも IPv4 へ正規化してから比較する。
+    internal static bool IsTrustedUiIp(IPAddress remote, bool hasForwardedHeaders, List<TrustedUiIpEntry> entries)
+    {
+        if (hasForwardedHeaders || remote == null || entries == null || entries.Count == 0) return false;
+        if (remote.IsIPv4MappedToIPv6) remote = remote.MapToIPv4();
+        foreach (var e in entries)
+        {
+            if (e == null || string.IsNullOrEmpty(e.ip)) continue;
+            IPAddress allowed;
+            if (!IPAddress.TryParse(e.ip, out allowed)) continue;
+            if (allowed.IsIPv4MappedToIPv6) allowed = allowed.MapToIPv4();
+            if (remote.Equals(allowed)) return true;
+        }
+        return false;
+    }
+
+    private static bool IsTrustedUiIp(HttpListenerRequest req)
+    {
+        if (req == null) return false;
+        if (HasForwardedHeaders(req)) return false;
+        IPAddress remote = req.RemoteEndPoint != null ? req.RemoteEndPoint.Address : null;
+        return IsTrustedUiIp(remote, false, SyncStore.GetTrustedUiIps());
     }
 
     private static bool IsTrustedClaudeExemptRequest(HttpListenerRequest req, string path)
@@ -303,6 +334,181 @@ internal partial class FurimaServerNative
                 return;
             }
             SendJson(res, new Dictionary<string, object> { { "status", "ok" }, { "trustedMuseIp", normalized } });
+        }
+        catch (Exception ex)
+        {
+            res.StatusCode = 500;
+            SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", ex.Message } });
+        }
+    }
+
+    // 別 PC 画面許可リストの応答形 (取得・追加・削除で共通)。
+    private static Dictionary<string, object> BuildTrustedUiIpsResponse()
+    {
+        var list = new List<object>();
+        foreach (var e in SyncStore.GetTrustedUiIps())
+        {
+            list.Add(new Dictionary<string, object> { { "ip", e.ip ?? "" }, { "label", e.label ?? "" } });
+        }
+        return new Dictionary<string, object> { { "status", "ok" }, { "trustedUiIps", list } };
+    }
+
+    // 許可リストの変更は「合鍵入りの画面を開ける相手」を決める操作なので、サーバー再起動と同じく
+    // PC ローカルからの直接アクセスだけに限定する (許可された別 PC 自身からは書き換えられない)。
+    private static bool CheckTrustedUiIpLocalOnly(HttpListenerRequest req, HttpListenerResponse res)
+    {
+        IPAddress remoteIp = req.RemoteEndPoint != null ? req.RemoteEndPoint.Address : null;
+        if (HasForwardedHeaders(req) || remoteIp == null || !IPAddress.IsLoopback(remoteIp))
+        {
+            res.StatusCode = 403;
+            SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "この操作は PC ローカルからのみ実行できます" } });
+            return false;
+        }
+        return true;
+    }
+
+    // リクエスト本体を JSON オブジェクトとして読む。本体が空なら json は null で正常扱い、
+    // 形式が不正なら 400 を返して false。
+    private static bool TryParseJsonBody(HttpListenerRequest req, HttpListenerResponse res, out JObject json)
+    {
+        json = null;
+        string jsonStr = "";
+        using (var reader = new StreamReader(req.InputStream, Encoding.UTF8))
+        {
+            jsonStr = reader.ReadToEnd();
+        }
+        if (string.IsNullOrEmpty(jsonStr)) return true;
+        try
+        {
+            json = JObject.Parse(jsonStr);
+        }
+        catch (Exception)
+        {
+            res.StatusCode = 400;
+            SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "リクエスト形式が不正です" } });
+            return false;
+        }
+        return true;
+    }
+
+    private static void HandleGetTrustedUiIps(HttpListenerRequest req, HttpListenerResponse res)
+    {
+        SendJson(res, BuildTrustedUiIpsResponse());
+    }
+
+    private static void HandleAddTrustedUiIp(HttpListenerRequest req, HttpListenerResponse res)
+    {
+        if (!CheckTrustedUiIpLocalOnly(req, res)) return;
+        try
+        {
+            JObject json;
+            if (!TryParseJsonBody(req, res, out json)) return;
+            string raw = "";
+            string label = "";
+            if (json != null)
+            {
+                JToken ipToken = json["ip"];
+                if (ipToken != null && ipToken.Type != JTokenType.String && ipToken.Type != JTokenType.Null)
+                {
+                    res.StatusCode = 400;
+                    SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "許可アドレスは文字列で指定してください" } });
+                    return;
+                }
+                raw = (ipToken != null && ipToken.Type == JTokenType.String) ? (string)ipToken : "";
+                JToken labelToken = json["label"];
+                if (labelToken != null && labelToken.Type != JTokenType.String && labelToken.Type != JTokenType.Null)
+                {
+                    res.StatusCode = 400;
+                    SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "端末名は文字列で指定してください" } });
+                    return;
+                }
+                label = (labelToken != null && labelToken.Type == JTokenType.String) ? ((string)labelToken).Trim() : "";
+            }
+            if (label.Length > 40)
+            {
+                res.StatusCode = 400;
+                SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "端末名は40文字以内で指定してください" } });
+                return;
+            }
+            string normalized;
+            if (!TryNormalizeTrustedIp(raw, out normalized) || normalized.Length == 0)
+            {
+                res.StatusCode = 400;
+                SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "許可アドレスの形式が不正です（単一のIPアドレスを指定してください）" } });
+                return;
+            }
+            // 重複・上限チェックと保存は SyncStore.TryAddTrustedUiIp 内で一つのロックで実施する
+            // (Get→Set をハンドラ側で分けると同時リクエストでロストアップデート／上限超過が起きる)。
+            string addError = SyncStore.TryAddTrustedUiIp(normalized, label);
+            if (addError == "duplicate")
+            {
+                res.StatusCode = 400;
+                SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "すでに登録されています" } });
+                return;
+            }
+            if (addError == "limit")
+            {
+                res.StatusCode = 400;
+                SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "登録できるのは16件までです" } });
+                return;
+            }
+            if (addError == "label")
+            {
+                res.StatusCode = 400;
+                SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "端末名は40文字以内で指定してください" } });
+                return;
+            }
+            if (addError == "save")
+            {
+                res.StatusCode = 500;
+                SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "許可リストの保存に失敗しました" } });
+                return;
+            }
+            SendJson(res, BuildTrustedUiIpsResponse());
+        }
+        catch (Exception ex)
+        {
+            res.StatusCode = 500;
+            SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", ex.Message } });
+        }
+    }
+
+    private static void HandleDeleteTrustedUiIp(HttpListenerRequest req, HttpListenerResponse res)
+    {
+        if (!CheckTrustedUiIpLocalOnly(req, res)) return;
+        try
+        {
+            JObject json;
+            if (!TryParseJsonBody(req, res, out json)) return;
+            string raw = "";
+            if (json != null)
+            {
+                JToken ipToken = json["ip"];
+                if (ipToken != null && ipToken.Type != JTokenType.String && ipToken.Type != JTokenType.Null)
+                {
+                    res.StatusCode = 400;
+                    SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "許可アドレスは文字列で指定してください" } });
+                    return;
+                }
+                raw = (ipToken != null && ipToken.Type == JTokenType.String) ? (string)ipToken : "";
+            }
+            string normalized;
+            if (!TryNormalizeTrustedIp(raw, out normalized) || normalized.Length == 0)
+            {
+                res.StatusCode = 400;
+                SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "許可アドレスの形式が不正です（単一のIPアドレスを指定してください）" } });
+                return;
+            }
+            // 削除と保存は SyncStore.RemoveTrustedUiIp 内で一つのロックで実施する。
+            // 存在しない IP の削除は書き込みなしの冪等な 200 応答 (store.json を書き換えない)。
+            string removeError = SyncStore.RemoveTrustedUiIp(normalized);
+            if (removeError == "save")
+            {
+                res.StatusCode = 500;
+                SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "許可リストの保存に失敗しました" } });
+                return;
+            }
+            SendJson(res, BuildTrustedUiIpsResponse());
         }
         catch (Exception ex)
         {

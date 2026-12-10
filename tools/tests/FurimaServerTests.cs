@@ -121,6 +121,135 @@ public static class FurimaServerTests
                 AssertTrue(!FurimaServerNative.IsTrustedClaudeIp(IPAddress.Parse("100.64.10.20"), false, ""), "Empty config must be rejected");
             });
 
+            RunTest("FurimaServerNative.IsTrustedUiIp matches registered entries only and rejects forwarded/untrusted", () =>
+            {
+                var entries = new List<TrustedUiIpEntry>
+                {
+                    new TrustedUiIpEntry { ip = "100.64.10.20", label = "自宅 PC" },
+                    new TrustedUiIpEntry { ip = "100.64.10.30", label = "" }
+                };
+                AssertTrue(FurimaServerNative.IsTrustedUiIp(IPAddress.Parse("100.64.10.20"), false, entries), "Exact IPv4 should match");
+                AssertTrue(FurimaServerNative.IsTrustedUiIp(IPAddress.Parse("100.64.10.30"), false, entries), "Second entry should match regardless of label");
+                AssertTrue(FurimaServerNative.IsTrustedUiIp(IPAddress.Parse("::ffff:100.64.10.20"), false, entries), "IPv4-mapped IPv6 should match");
+                AssertTrue(!FurimaServerNative.IsTrustedUiIp(IPAddress.Parse("100.64.10.20"), true, entries), "Forwarded header must be rejected");
+                AssertTrue(!FurimaServerNative.IsTrustedUiIp(IPAddress.Parse("100.64.10.21"), false, entries), "Different IP must be rejected");
+                AssertTrue(!FurimaServerNative.IsTrustedUiIp(IPAddress.Parse("100.64.10.20"), false, new List<TrustedUiIpEntry>()), "Empty list must be rejected");
+                AssertTrue(!FurimaServerNative.IsTrustedUiIp(IPAddress.Parse("100.64.10.20"), false, null), "Null entries must be rejected");
+                var mappedEntries = new List<TrustedUiIpEntry>
+                {
+                    new TrustedUiIpEntry { ip = "::ffff:100.64.10.40", label = "mapped" }
+                };
+                AssertTrue(FurimaServerNative.IsTrustedUiIp(IPAddress.Parse("100.64.10.40"), false, mappedEntries), "IPv4-mapped entry should match plain IPv4 remote");
+            });
+
+            RunTest("SyncStore persists trustedUiIps across store.json reload, returns defensive copies, and SaveDefaultSettings preserves them", () =>
+            {
+                string baseDir = Path.Combine(tempRoot, "sync_trusted_ui_ips");
+                Directory.CreateDirectory(baseDir);
+                string token = "toktest456";
+                SyncStore.Initialize(baseDir, ref token);
+                var entries = new List<TrustedUiIpEntry>
+                {
+                    new TrustedUiIpEntry { ip = "100.64.10.20", label = "自宅 PC" },
+                    new TrustedUiIpEntry { ip = "100.64.10.30", label = "" }
+                };
+                AssertTrue(SyncStore.SetTrustedUiIps(entries), "SetTrustedUiIps failed");
+                // 呼び出し側が渡したリスト／エントリを後から書き換えても保存内容に影響しないこと
+                entries.Add(new TrustedUiIpEntry { ip = "100.64.10.99", label = "mutated" });
+                entries[0].ip = "100.64.10.98";
+                var loaded = SyncStore.GetTrustedUiIps();
+                AssertTrue(loaded.Count == 2, "Expected 2 entries after caller mutation, got " + loaded.Count);
+                AssertEquals("100.64.10.20", loaded[0].ip, "Stored ip mutated by caller list change");
+                // 取得したリストを書き換えても保存内容に影響しないこと (防御的コピー)
+                loaded[0].ip = "100.64.10.97";
+                loaded.Clear();
+                AssertTrue(SyncStore.GetTrustedUiIps().Count == 2, "GetTrustedUiIps defensive copy failed");
+
+                // SaveDefaultSettings で trustedUiIps が消去されないこと
+                var defaults = SyncStore.GetDefaultSettings();
+                SyncStore.SaveDefaultSettings(defaults);
+                AssertTrue(SyncStore.GetTrustedUiIps().Count == 2, "trustedUiIps lost after SaveDefaultSettings");
+
+                // 再読込でも保持されること
+                string token2 = "";
+                SyncStore.Initialize(baseDir, ref token2);
+                var reloaded = SyncStore.GetTrustedUiIps();
+                AssertTrue(reloaded.Count == 2, "Expected 2 entries after reload, got " + reloaded.Count);
+                AssertEquals("100.64.10.20", reloaded[0].ip, "Reloaded ip mismatch");
+                AssertEquals("自宅 PC", reloaded[0].label, "Reloaded label mismatch");
+                AssertEquals("100.64.10.30", reloaded[1].ip, "Reloaded second ip mismatch");
+            });
+
+            RunTest("SyncStore.TryAddTrustedUiIp rejects duplicates and 16-entry cap and 41-char label", () =>
+            {
+                string baseDir = Path.Combine(tempRoot, "sync_trusted_ui_atomic");
+                Directory.CreateDirectory(baseDir);
+                string token = "toktest789";
+                SyncStore.Initialize(baseDir, ref token);
+                AssertTrue(SyncStore.SetTrustedUiIps(new List<TrustedUiIpEntry>()), "Clear list failed");
+
+                AssertTrue(SyncStore.TryAddTrustedUiIp("100.64.10.20", "自宅 PC") == null, "First add should succeed");
+                AssertTrue(SyncStore.TryAddTrustedUiIp("100.64.10.20", "重複") == "duplicate", "Duplicate add should be rejected");
+                AssertTrue(SyncStore.GetTrustedUiIps().Count == 1, "Duplicate add changed the list");
+                AssertTrue(SyncStore.TryAddTrustedUiIp("100.64.10.21", new string('あ', 41)) == "label", "41-char label should be rejected");
+                AssertTrue(SyncStore.GetTrustedUiIps().Count == 1, "Over-long label add changed the list");
+                AssertTrue(SyncStore.TryAddTrustedUiIp("100.64.10.21", new string('あ', 40)) == null, "40-char label should be accepted");
+                AssertTrue(SyncStore.GetTrustedUiIps().Count == 2, "Expected 2 entries after 40-char label add");
+
+                for (int i = 1; i <= 14; i++)
+                {
+                    string ip = "100.64.10." + (30 + i).ToString();
+                    AssertTrue(SyncStore.TryAddTrustedUiIp(ip, "") == null, "Add " + ip + " should succeed");
+                }
+                AssertTrue(SyncStore.GetTrustedUiIps().Count == 16, "Expected 16 entries at cap");
+                AssertTrue(SyncStore.TryAddTrustedUiIp("100.64.10.99", "") == "limit", "17th add should be rejected");
+                AssertTrue(SyncStore.GetTrustedUiIps().Count == 16, "Over-cap add changed the list");
+            });
+
+            RunTest("SyncStore.RemoveTrustedUiIp skips store.json write when IP is absent", () =>
+            {
+                string baseDir = Path.Combine(tempRoot, "sync_trusted_ui_remove");
+                Directory.CreateDirectory(baseDir);
+                string token = "toktest101";
+                SyncStore.Initialize(baseDir, ref token);
+                AssertTrue(SyncStore.SetTrustedUiIps(new List<TrustedUiIpEntry>()), "Clear list failed");
+                AssertTrue(SyncStore.TryAddTrustedUiIp("100.64.10.20", "自宅 PC") == null, "Add should succeed");
+                AssertTrue(SyncStore.TryAddTrustedUiIp("100.64.10.30", "") == null, "Second add should succeed");
+
+                string storePath = Path.Combine(baseDir, "store.json");
+                string beforeJson = File.ReadAllText(storePath, Encoding.UTF8);
+                AssertTrue(SyncStore.RemoveTrustedUiIp("100.64.10.200") == "notfound", "Removing absent IP should report notfound");
+                AssertEquals(beforeJson, File.ReadAllText(storePath, Encoding.UTF8), "Removing absent IP rewrote store.json");
+                AssertTrue(SyncStore.GetTrustedUiIps().Count == 2, "Absent remove changed the list");
+
+                AssertTrue(SyncStore.RemoveTrustedUiIp("100.64.10.20") == null, "Removing present IP should succeed");
+                AssertTrue(SyncStore.GetTrustedUiIps().Count == 1, "Expected 1 entry after remove");
+                AssertTrue(SyncStore.RemoveTrustedUiIp("100.64.10.20") == "notfound", "Re-removing should report notfound");
+            });
+
+            RunTest("SyncStore.SetTrustedUiIps rolls back in-memory list when store.json write fails", () =>
+            {
+                string baseDir = Path.Combine(tempRoot, "sync_trusted_ui_rollback");
+                Directory.CreateDirectory(baseDir);
+                string token = "toktest202";
+                SyncStore.Initialize(baseDir, ref token);
+                // まず通常の store.json に 1 件登録しておく (空リストからの失敗だけでは
+                // 「元のリストへ復旧」と「空に初期化」を区別できないため)
+                AssertTrue(SyncStore.TryAddTrustedUiIp("100.64.10.10", "既存 PC") == null, "Initial add should succeed");
+                // store.json の場所にディレクトリを置き、以降の書き込みを必ず失敗させる
+                File.Delete(Path.Combine(baseDir, "store.json"));
+                Directory.CreateDirectory(Path.Combine(baseDir, "store.json"));
+                var entries = new List<TrustedUiIpEntry>
+                {
+                    new TrustedUiIpEntry { ip = "100.64.10.20", label = "自宅 PC" }
+                };
+                AssertTrue(!SyncStore.SetTrustedUiIps(entries), "SetTrustedUiIps should fail when store.json is unwritable");
+                var afterSet = SyncStore.GetTrustedUiIps();
+                AssertTrue(afterSet.Count == 1 && afterSet[0].ip == "100.64.10.10", "Failed save must restore previous in-memory list");
+                AssertTrue(SyncStore.TryAddTrustedUiIp("100.64.10.30", "") == "save", "TryAdd should report save failure");
+                AssertTrue(SyncStore.GetTrustedUiIps().Count == 1, "Failed TryAdd must not change in-memory list");
+            });
+
             RunTest("SyncStore persists lastClaudePatrolContactAt across store.json reload and SaveDefaultSettings", () =>
             {
                 string baseDir = Path.Combine(tempRoot, "sync_patrol_contact");

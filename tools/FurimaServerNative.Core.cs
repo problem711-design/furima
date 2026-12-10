@@ -877,6 +877,21 @@ internal partial class FurimaServerNative
             {
                 HandleUpdateTrustedMuseIp(req, res);
             }
+            else if (rawPath == "/api/server/trusted-ui-ips" && req.HttpMethod == "GET")
+            {
+                // 別 PC 画面許可リストの取得。サーバー専用設定であり、このエンドポイント自体は
+                // 通常認証 (Bearer / ループバック) の対象で、Muse 免除には含めない。
+                HandleGetTrustedUiIps(req, res);
+            }
+            else if (rawPath == "/api/server/trusted-ui-ips" && req.HttpMethod == "POST")
+            {
+                // 追加・削除はハンドラ側で PC ローカル限定を強制する。
+                HandleAddTrustedUiIp(req, res);
+            }
+            else if (rawPath == "/api/server/trusted-ui-ips" && req.HttpMethod == "DELETE")
+            {
+                HandleDeleteTrustedUiIp(req, res);
+            }
             else if (rawPath == "/api/server/restart" && req.HttpMethod == "POST")
             {
                 IPAddress remoteIp = req.RemoteEndPoint != null ? req.RemoteEndPoint.Address : null;
@@ -983,6 +998,7 @@ internal partial class FurimaServerNative
                     { "lastClaudeWatchContactAt", GetLastClaudeWatchContactAt() },
                     { "lastClaudePatrolContactAt", SyncStore.GetLastClaudePatrolContactAt() },
                     { "trustedMuseIpConfigured", !string.IsNullOrEmpty(SyncStore.GetTrustedMuseIp()) },
+                    { "trustedUiIpCount", SyncStore.GetTrustedUiIps().Count },
                     { "listenerMode", activeListenerMode },
                     { "actualPort", activeActualPort },
                     { "permanentlyDeletedUuids", SyncStore.GetPermanentlyDeletedUuids() }

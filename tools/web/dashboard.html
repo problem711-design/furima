@@ -287,7 +287,7 @@
                     </div>
                     <div class='bg-slate-50 p-2 rounded border border-slate-100 flex items-center justify-between text-[11px]'>
                         <span class='text-slate-600 font-medium'>バージョン</span>
-                        <span class='font-mono font-bold text-slate-700'>v1.7 (Build 5)</span>
+                        <span class='font-mono font-bold text-slate-700'>v1.7 (Build 6)</span>
                     </div>
                     <button onclick='openCleanupModal()' class='w-full bg-amber-700 hover:bg-amber-800 text-white font-medium py-1.5 px-2.5 rounded-lg text-xs flex items-center justify-center gap-1.5 transition'>
                         <i class='fa-solid fa-broom text-xs'></i> 売却30日経過写真の整理
@@ -1290,6 +1290,22 @@
                         <span id='settings-listener-info' class='font-mono font-bold text-slate-700'>確認中...</span>
                     </div>
                 </div>
+                <!-- 別 PC からの画面アクセス許可 (サーバー専用設定・スマホとは同期しない) -->
+                <div class='space-y-3'>
+                    <div class='border-b border-slate-200 pb-1.5'>
+                        <h4 class='font-bold text-slate-800 text-sm flex items-center gap-1.5'>
+                            <i class='fa-solid fa-desktop text-indigo-500'></i> 別 PC からの画面アクセス許可（サーバー専用）
+                        </h4>
+                    </div>
+                    <p class='text-[11px] text-slate-500 leading-relaxed'>登録したアドレスの PC からだけ、Tailscale 経由で管理画面と画像エディタを開けます。トンネル経由では開けません。設定の変更はこの PC からのみ可能です。この設定はスマホと同期されません。</p>
+                    <div id='settings-trusted-ui-ip-list' class='space-y-1.5'></div>
+                    <p id='settings-trusted-ui-ip-empty' class='text-[11px] text-slate-400'>登録がありません。別 PC からの画面アクセスは無効です。</p>
+                    <div class='flex items-center gap-2'>
+                        <label class='sr-only' for='settings-trusted-ui-ip'>許可する PC のアドレス</label><input type='text' id='settings-trusted-ui-ip' placeholder='例: 100.x.x.x' class='flex-1 border border-slate-300 rounded-md px-2.5 py-1.5 text-xs font-mono' />
+                        <label class='sr-only' for='settings-trusted-ui-ip-label'>端末名（任意）</label><input type='text' id='settings-trusted-ui-ip-label' placeholder='端末名（任意）例: 自宅 PC' class='flex-1 border border-slate-300 rounded-md px-2.5 py-1.5 text-xs' />
+                        <button type='button' onclick='addTrustedUiIp()' class='px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-md font-bold text-[11px] transition'>追加</button>
+                    </div>
+                </div>
             </div>
             <div class='bg-slate-100 px-5 py-3 border-t border-slate-200 flex items-center justify-end'>
                 <button onclick='closeSettingsModal()' class='px-4 py-2 text-xs font-bold bg-slate-700 hover:bg-slate-800 text-white rounded-lg transition'>閉じる</button>
@@ -2150,6 +2166,7 @@
             resetTemplateForm('desc');
             renderSettingsModalLists();
             loadTrustedClaudeIp();
+            loadTrustedUiIps();
             document.getElementById('settings-modal').classList.remove('hidden');
         }
 
@@ -2181,6 +2198,99 @@
                 }
             } catch (e) {
                 showToast('許可アドレスの保存に失敗しました');
+            }
+        }
+
+        async function loadTrustedUiIps() {
+            try {
+                const res = await fetch('/api/server/trusted-ui-ips', { headers: { 'Authorization': 'Bearer ' + AUTH_TOKEN } });
+                if (!res.ok) return;
+                const data = await res.json();
+                renderTrustedUiIpList(data.trustedUiIps || []);
+            } catch (e) { /* 読み込みに失敗した場合は現状表示のままにする */ }
+        }
+
+        function renderTrustedUiIpList(entries) {
+            const container = document.getElementById('settings-trusted-ui-ip-list');
+            const emptyEl = document.getElementById('settings-trusted-ui-ip-empty');
+            if (!container) return;
+            if (!container.dataset.bound) {
+                container.dataset.bound = '1';
+                container.addEventListener('click', (ev) => {
+                    const btn = ev.target.closest('.trusted-ui-ip-remove');
+                    if (btn) removeTrustedUiIp(btn.getAttribute('data-ip'));
+                });
+            }
+            // 削除ボタンは data-ip ではなく dataset 経由で値を保持し、行全体を DOM 構築する
+            // (属性値の文字列組み立て＋escapeHtml 依存をやめ、store.json 直編集の不正値でも属性注入が起きない)。
+            container.innerHTML = '';
+            entries.forEach((e) => {
+                const row = document.createElement('div');
+                row.className = 'flex items-center justify-between gap-2 p-2 rounded-lg border bg-white border-slate-200';
+                const info = document.createElement('div');
+                info.className = 'min-w-0 flex-1 flex items-center gap-2';
+                const ipSpan = document.createElement('span');
+                ipSpan.className = 'font-mono text-xs font-bold text-slate-700';
+                ipSpan.textContent = e.ip || '';
+                info.appendChild(ipSpan);
+                if (e.label) {
+                    const labelSpan = document.createElement('span');
+                    labelSpan.className = 'text-slate-500 truncate';
+                    labelSpan.textContent = e.label;
+                    info.appendChild(labelSpan);
+                }
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'trusted-ui-ip-remove px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-md font-bold text-[11px] transition';
+                btn.dataset.ip = e.ip || '';
+                btn.textContent = '削除';
+                row.appendChild(info);
+                row.appendChild(btn);
+                container.appendChild(row);
+            });
+            if (emptyEl) emptyEl.style.display = entries.length ? 'none' : '';
+        }
+
+        async function addTrustedUiIp() {
+            const ip = document.getElementById('settings-trusted-ui-ip').value.trim();
+            const label = document.getElementById('settings-trusted-ui-ip-label').value.trim();
+            try {
+                const res = await fetch('/api/server/trusted-ui-ips', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + AUTH_TOKEN },
+                    body: JSON.stringify({ ip: ip, label: label })
+                });
+                const data = await res.json().catch(() => null);
+                if (res.ok && data && data.status === 'ok') {
+                    document.getElementById('settings-trusted-ui-ip').value = '';
+                    document.getElementById('settings-trusted-ui-ip-label').value = '';
+                    renderTrustedUiIpList(data.trustedUiIps || []);
+                    showToast('画面アクセス許可を追加しました');
+                } else {
+                    showToast((data && data.message) || '画面アクセス許可の追加に失敗しました');
+                }
+            } catch (e) {
+                showToast('画面アクセス許可の追加に失敗しました');
+            }
+        }
+
+        async function removeTrustedUiIp(ip) {
+            if (!ip) return;
+            try {
+                const res = await fetch('/api/server/trusted-ui-ips', {
+                    method: 'DELETE',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + AUTH_TOKEN },
+                    body: JSON.stringify({ ip: ip })
+                });
+                const data = await res.json().catch(() => null);
+                if (res.ok && data && data.status === 'ok') {
+                    renderTrustedUiIpList(data.trustedUiIps || []);
+                    showToast('画面アクセス許可を削除しました');
+                } else {
+                    showToast((data && data.message) || '画面アクセス許可の削除に失敗しました');
+                }
+            } catch (e) {
+                showToast('画面アクセス許可の削除に失敗しました');
             }
         }
 
