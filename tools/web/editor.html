@@ -1152,10 +1152,14 @@
 
           <div id="tpl-showcase-box" class="section-box hidden">
             <div class="section-title"><span>商品紹介シート</span></div>
-            <div style="font-size:11px;color:#475569;margin-bottom:6px;">型を選んでから、写真をはめて文字を入れます。部品はキャンバス上でドラッグ移動、右下の角で大きさ変更できます。写真枠の中をドラッグすると写真の位置が動きます（Alt+ドラッグで枠ごと移動）。</div>
+            <div style="font-size:11px;color:#475569;margin-bottom:6px;">型を選んでから、写真をはめて文字を入れます。部品はキャンバス上でドラッグ移動、右下の角で大きさ変更できます。写真枠はドラッグで枠ごと移動できます（Alt+ドラッグで枠内の写真の位置が動きます）。</div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
               <button type="button" class="btn btn-xs" onclick="applyShowcaseStarter('hero')">ヒーロー型</button>
               <button type="button" class="btn btn-xs" onclick="applyShowcaseStarter('multi')">多カット比較型</button>
+              <button type="button" class="btn btn-xs" onclick="applyShowcaseStarter('cards')">石カード型</button>
+              <button type="button" class="btn btn-xs" onclick="applyShowcaseStarter('fullbleed')">全面写真ラベル型</button>
+              <button type="button" class="btn btn-xs" onclick="applyShowcaseStarter('split')">左右分割型</button>
+              <button type="button" class="btn btn-xs" onclick="applyShowcaseStarter('circle-msg')">円形メッセージ型</button>
               <button type="button" class="btn btn-xs" onclick="applyShowcaseStarter('blank')">空から作る</button>
             </div>
             <div class="section-title"><span>背景</span></div>
@@ -4107,6 +4111,7 @@ function makeShowcaseText(x, y, w, text, fontSize, decor) {
   return {
     id: showcaseUid('text'), x, y, w, h: 0.1, text: text || '', decor: decor || 'none',
     bandColor: '#ffffff', bandOpacity: 0.75, rotation: 0,
+    frameColor: '#b98a2f', frameFillColor: '#fffdf5', frameFillOpacity: 0.92, frameWidth: 2,
     style: { fontFamily: 'serif', fontSize: fontSize || 34, color: '#3d352e', bold: false, align: 'center' }
   };
 }
@@ -4121,6 +4126,12 @@ function makeShowcaseBadge(x, y) {
 
 function createShowcaseStarter(kind) {
   const sc = createDefaultShowcase();
+  // 枠付きテキストを手早く作るための小道具 (スターター定義専用)
+  const frameText = (x, y, w, text, fontSize, decor, align) => {
+    const t = makeShowcaseText(x, y, w, text, fontSize, decor);
+    if (align) t.style.align = align;
+    return t;
+  };
   if (kind === 'hero') {
     sc.background.type = 'active_photo';
     sc.background.washSide = 'left';
@@ -4148,6 +4159,73 @@ function createShowcaseStarter(kind) {
       sl.captionStyle = 'bottom-band';
       return sl;
     });
+  } else if (kind === 'cards') {
+    // 石カード型: タイトル枠＋左写真＋右に石カード縦積み
+    sc.background.type = 'solid';
+    sc.background.color = '#eef0e2';
+    const title = frameText(0.5, 0.075, 0.88, '商品タイトル', 36, 'frame-double');
+    title.style.bold = true;
+    const sub = frameText(0.5, 0.165, 0.88, 'おすすめポイントをここに入力', 24, 'frame-round');
+    const slot = makeShowcaseSlot(0.04, 0.26, 0.42, 0.62, 'round');
+    slot.borderWidth = 4; slot.borderColor = '#ffffff';
+    sc.slots = [slot];
+    const head = makeShowcaseText(0.73, 0.255, 0.48, '使用天然石と効果', 26, 'none');
+    head.style.bold = true;
+    sc.texts = [title, sub, head];
+    for (let i = 0; i < 4; i++) {
+      const card = frameText(0.73, 0.355 + i * 0.155, 0.48,
+        '石の名前（10mm）\n効果・伝承をここに\n2行目', 22, 'frame-round', 'left');
+      sc.texts.push(card);
+    }
+  } else if (kind === 'fullbleed') {
+    // 全面写真＋ラベル型: 背景写真全面＋タイトル＋楕円メッセージ＋装飾枠ラベル＋下部メッセージ枠
+    sc.background.type = 'active_photo';
+    sc.background.washSide = 'left';
+    sc.background.washOpacity = 0.3;
+    const title = makeShowcaseText(0.3, 0.075, 0.56, '商品タイトル', 42, 'none');
+    title.style.bold = true; title.style.align = 'left';
+    const oval = frameText(0.79, 0.15, 0.4, '心に寄り添う\nメッセージ', 22, 'frame-ellipse');
+    const labelL = frameText(0.17, 0.3, 0.3, '石の名前（15mm）\n・効果をここに\n・2行目', 20, 'frame-ornate', 'left');
+    const labelC = frameText(0.5, 0.25, 0.3, '石の名前（15mm）\n・効果をここに\n・2行目', 20, 'frame-ornate', 'left');
+    const labelR = frameText(0.85, 0.32, 0.28, '石の名前（4mm）\n・効果をここに\n・2行目', 20, 'frame-ornate', 'left');
+    const labelB = frameText(0.19, 0.72, 0.32, '石の名前\n15mm・12mm・11mm\n・効果をここに', 20, 'frame-ornate');
+    const ribbon = makeShowcaseText(0.74, 0.66, 0.42, 'こんな方におすすめ', 24, 'ribbon');
+    ribbon.style.bold = true;
+    const rec = makeShowcaseText(0.74, 0.755, 0.42, '・おすすめの対象を\n・ここに箇条書き', 22, 'none');
+    rec.style.align = 'left';
+    const foot = frameText(0.5, 0.915, 0.9, '締めのメッセージをここに入力', 24, 'frame-double');
+    sc.texts = [title, oval, labelL, labelC, labelR, labelB, ribbon, rec, foot];
+  } else if (kind === 'split') {
+    // 左右分割型: 左に大きな写真、右にタイトル枠＋説明＋バッジ
+    sc.background.type = 'solid';
+    sc.background.color = '#fffdf7';
+    const slot = makeShowcaseSlot(0.03, 0.06, 0.46, 0.88, 'round');
+    slot.borderWidth = 4; slot.borderColor = '#e5d9bd';
+    sc.slots = [slot];
+    const title = frameText(0.75, 0.14, 0.46, '商品タイトル', 34, 'frame-double');
+    title.style.bold = true;
+    const body = makeShowcaseText(0.75, 0.38, 0.44, '商品の説明を\nここに入力します。\n魅力やこだわりを\n数行でどうぞ。', 24, 'none');
+    body.style.align = 'left';
+    const note = frameText(0.75, 0.66, 0.46, 'サイズ・素材などの\n補足をここに', 22, 'frame-round');
+    sc.texts = [title, body, note];
+    const badge = makeShowcaseBadge(0.75, 0.86);
+    badge.head = 'おすすめ'; badge.sub = '';
+    sc.badges = [badge];
+  } else if (kind === 'circle-msg') {
+    // 円形写真＋メッセージ型: 中央に円形写真、上にタイトル、下にメッセージ枠
+    sc.background.type = 'gradient';
+    sc.background.color = '#fdf6e9';
+    sc.background.color2 = '#f3e5c8';
+    const title = frameText(0.5, 0.09, 0.8, '商品タイトル', 38, 'frame-ellipse');
+    title.style.bold = true;
+    const slot = makeShowcaseSlot(0.24, 0.2, 0.52, 0.52, 'circle');
+    slot.borderWidth = 6; slot.borderColor = '#ffffff';
+    sc.slots = [slot];
+    const msg = frameText(0.5, 0.83, 0.86, 'メッセージをここに入力\n2行目', 26, 'frame-round');
+    sc.texts = [title, msg];
+    const badge = makeShowcaseBadge(0.83, 0.62);
+    badge.head = '天然石'; badge.sub = '使用';
+    sc.badges = [badge];
   }
   return sc;
 }
@@ -4159,16 +4237,45 @@ let currentArtAspect = 1; // 描画時に composeArtboard が更新する (幅/�
 // drawShowcaseText と同じ測定条件 (フォントサイズ・書体・太字・maxWidth) で、
 // 基準アートボード (幅1000px, 高さは currentArtAspect から換算) で測る。
 // モデル (obj.h) は読まない・書き換えない: 高さは常にこの測定値が正とする
+// テキスト飾りのパディング (fontSize に対する比率)。測定と描画で共有し、
+// 枠・帯の実寸とヒット矩形がずれないようにする純粋関数
+function showcaseTextDecorPad(decor) {
+  if (decor === 'band' || decor === 'ribbon') return { x: 0.5, y: 0.3 };
+  if (decor === 'frame-ellipse') return { x: 0.95, y: 0.55 };
+  if (decor === 'frame-round' || decor === 'frame-double' || decor === 'frame-ornate') return { x: 0.55, y: 0.38 };
+  return { x: 0, y: 0 };
+}
+
+function isShowcaseFrameDecor(decor) {
+  return decor === 'frame-round' || decor === 'frame-double' || decor === 'frame-ornate' || decor === 'frame-ellipse';
+}
+
+// 枠スタイルの実寸矩形 (px)。枠は要素幅いっぱいに敷き (カードの列幅を揃えるため)、
+// 文字は左右パディングを引いた内側幅で折り返す。枠でない decor は null
+function showcaseTextFrameRect(decor, cx, cy, wPx, blockHeight, fontSize) {
+  if (!isShowcaseFrameDecor(decor)) return null;
+  const pad = showcaseTextDecorPad(decor);
+  const padX = fontSize * pad.x, padY = fontSize * pad.y;
+  const h = blockHeight + padY * 2;
+  return {
+    x: cx - wPx / 2, y: cy - h / 2, w: wPx, h: h,
+    padX: padX, padY: padY, innerW: Math.max(fontSize, wPx - padX * 2)
+  };
+}
+
 function measureShowcaseTextHeight(obj) {
   const st = (obj && obj.style) || {};
   const artW = 1000;
   const artH = artW / (currentArtAspect || 1);
   const fontSize = Math.round((st.fontSize || 34) * (artW / 1000));
   const w = ((obj && obj.w) || 0.4) * artW;
-  const block = measureTextBlock((obj && obj.text) || '', fontSize, st.fontFamily || 'serif', { maxWidth: w, bold: !!st.bold });
+  // 枠スタイルは内側幅で折り返す (drawShowcaseText と同じ条件で測る)
+  const pad = showcaseTextDecorPad(obj && obj.decor);
+  const maxW = isShowcaseFrameDecor(obj && obj.decor) ? Math.max(fontSize, w - fontSize * pad.x * 2) : w;
+  const block = measureTextBlock((obj && obj.text) || '', fontSize, st.fontFamily || 'serif', { maxWidth: maxW, bold: !!st.bold });
   let hPx = block.height;
-  // 帯・リボンは上下パディング分だけ描画が縦に大きい (drawShowcaseText の padY 参照)
-  if (obj && (obj.decor === 'band' || obj.decor === 'ribbon')) hPx += fontSize * 0.6;
+  // 帯・リボン・枠は上下パディング分だけ描画が縦に大きい (drawShowcaseText 参照)
+  hPx += fontSize * pad.y * 2;
   return Math.max(0.02, hPx / artH);
 }
 
@@ -4673,14 +4780,94 @@ function showcaseTextAnchor(align, cx, w, blockWidth) {
   return { anchorX: cx, blockLeft: cx - blockWidth / 2 };
 }
 
+// 角丸矩形のパスを引く (ctx.roundRect 非対応環境でも同じ形になるよう手書き)
+function traceRoundedRect(ctx, x, y, w, h, r) {
+  const rr = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.lineTo(x + w - rr, y);
+  ctx.arcTo(x + w, y, x + w, y + rr, rr);
+  ctx.lineTo(x + w, y + h - rr);
+  ctx.arcTo(x + w, y + h, x + w - rr, y + h, rr);
+  ctx.lineTo(x + rr, y + h);
+  ctx.arcTo(x, y + h, x, y + h - rr, rr);
+  ctx.lineTo(x, y + rr);
+  ctx.arcTo(x, y, x + rr, y, rr);
+  ctx.closePath();
+}
+
+// テキスト枠スタイルの描画。塗り (frameFillColor/Opacity) の上に枠線を引く。
+// 二重枠は内側にもう1本、装飾枠は内側の細線＋四隅の飾りコーナー、楕円枠は楕円で描く
+function drawTextFrameStyle(ctx, t, fr, fontSize, sf) {
+  const lineW = Math.max(1, (t.frameWidth != null ? t.frameWidth : 2) * sf);
+  const fillAlpha = t.frameFillOpacity != null ? t.frameFillOpacity : 0.92;
+  ctx.save();
+  const traceOuter = () => {
+    if (t.decor === 'frame-ellipse') {
+      ctx.beginPath();
+      ctx.ellipse(fr.x + fr.w / 2, fr.y + fr.h / 2, fr.w / 2, fr.h / 2, 0, 0, Math.PI * 2);
+    } else {
+      traceRoundedRect(ctx, fr.x, fr.y, fr.w, fr.h, fontSize * 0.35);
+    }
+  };
+  if (fillAlpha > 0) {
+    ctx.globalAlpha = Math.min(1, fillAlpha);
+    ctx.fillStyle = t.frameFillColor || '#fffdf5';
+    traceOuter();
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = t.frameColor || '#b98a2f';
+  ctx.lineWidth = lineW;
+  traceOuter();
+  ctx.stroke();
+  if (t.decor === 'frame-double' || t.decor === 'frame-ornate') {
+    const inset = fontSize * 0.16;
+    if (fr.w > inset * 2 + 4 && fr.h > inset * 2 + 4) {
+      ctx.lineWidth = Math.max(1, lineW * 0.55);
+      traceRoundedRect(ctx, fr.x + inset, fr.y + inset, fr.w - inset * 2, fr.h - inset * 2, fontSize * 0.24);
+      ctx.stroke();
+    }
+  }
+  if (t.decor === 'frame-ornate') {
+    // 四隅の飾り: 角に小さな菱形と、辺に沿った短い二重線を置く
+    const arm = fontSize * 0.62, off = fontSize * 0.3;
+    const dia = Math.max(2, fontSize * 0.11);
+    ctx.lineWidth = Math.max(1, lineW * 0.8);
+    ctx.fillStyle = t.frameColor || '#b98a2f';
+    const corners = [
+      [fr.x, fr.y, 1, 1], [fr.x + fr.w, fr.y, -1, 1],
+      [fr.x, fr.y + fr.h, 1, -1], [fr.x + fr.w, fr.y + fr.h, -1, -1]
+    ];
+    for (const [px, py, sx, sy] of corners) {
+      ctx.beginPath();
+      ctx.moveTo(px + sx * off, py + sy * (off + arm));
+      ctx.lineTo(px + sx * off, py + sy * off);
+      ctx.lineTo(px + sx * (off + arm), py + sy * off);
+      ctx.stroke();
+      const dx = px + sx * off, dy = py + sy * off;
+      ctx.beginPath();
+      ctx.moveTo(dx, dy - dia);
+      ctx.lineTo(dx + dia, dy);
+      ctx.lineTo(dx, dy + dia);
+      ctx.lineTo(dx - dia, dy);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
 function drawShowcaseText(ctx, t, artW, artH, sf) {
   const st = t.style || {};
   const fontSize = Math.round((st.fontSize || 34) * sf);
   const w = (t.w || 0.4) * artW;
-  const block = measureTextBlock(t.text || '', fontSize, st.fontFamily || 'serif', { maxWidth: w, bold: !!st.bold });
+  const pad = showcaseTextDecorPad(t.decor);
+  const innerW = isShowcaseFrameDecor(t.decor) ? Math.max(fontSize, w - fontSize * pad.x * 2) : w;
+  const block = measureTextBlock(t.text || '', fontSize, st.fontFamily || 'serif', { maxWidth: innerW, bold: !!st.bold });
   const cx = t.x * artW, cy = t.y * artH;
   const align = st.align || 'center';
-  const anch = showcaseTextAnchor(align, cx, w, block.width);
+  const anch = showcaseTextAnchor(align, cx, innerW, block.width);
   // M2: 描画中にモデル (t.h) は書き換えない (実測高さでヒット矩形が副作用で変わらないように)
   ctx.save();
   if (t.rotation) {
@@ -4688,8 +4875,12 @@ function drawShowcaseText(ctx, t, artW, artH, sf) {
     ctx.rotate(t.rotation * Math.PI / 180);
     ctx.translate(-cx, -cy);
   }
+  if (isShowcaseFrameDecor(t.decor)) {
+    const fr = showcaseTextFrameRect(t.decor, cx, cy, w, block.height, fontSize);
+    if (fr) drawTextFrameStyle(ctx, t, fr, fontSize, sf);
+  }
   if (t.decor === 'band' || t.decor === 'ribbon') {
-    const padX = fontSize * 0.5, padY = fontSize * 0.3;
+    const padX = fontSize * pad.x, padY = fontSize * pad.y;
     const bw = block.width + padX * 2, bh = block.height + padY * 2;
     const bandLeft = anch.blockLeft - padX;
     const alpha = t.bandOpacity != null ? t.bandOpacity : 0.75;
@@ -4714,7 +4905,7 @@ function drawShowcaseText(ctx, t, artW, artH, sf) {
   }
   drawCrispText(ctx, t.text || '', anch.anchorX, cy, {
     fontSize, fontFamily: st.fontFamily || 'serif', color: st.color || '#3d352e',
-    bold: !!st.bold, align: align, haloWidth: Math.round(4 * sf), maxWidth: w
+    bold: !!st.bold, align: align, haloWidth: Math.round(4 * sf), maxWidth: innerW
   });
   ctx.restore();
 }
@@ -5403,7 +5594,7 @@ stageCanvasEl.addEventListener('pointerdown', e => {
       selectedAnnotationId = null;
       selectedStampUid = null;
       const sr = getElementRect(scHit.type, scHit.obj);
-      if (scHit.type === 'slot' && (scHit.obj.photoMd5 || scHit.obj.assetId) && !e.altKey) {
+      if (scHit.type === 'slot' && (scHit.obj.photoMd5 || scHit.obj.assetId) && e.altKey) {
         dragState = { kind: 'drag_slot_pan', obj: scHit.obj, startX: pt.x, startY: pt.y, origOffX: scHit.obj.offsetX || 0, origOffY: scHit.obj.offsetY || 0, rect: sr };
       } else {
         dragState = { kind: 'drag_showcase', type: scHit.type, obj: scHit.obj, origRect: sr, startX: pt.x, startY: pt.y };
@@ -5903,6 +6094,8 @@ function updateShowcaseEl(field, val) {
   }
   markDirty(true);
   scheduleRender();
+  // 飾りの種類で帯/枠の設定行が切り替わるため、インスペクタを描き直す
+  if (field === 'decor') renderShowcaseInspector();
 }
 
 function renderShowcaseInspector() {
@@ -5963,7 +6156,7 @@ function renderShowcaseInspector() {
         <label>写真の拡大</label>
         <input type="range" min="50" max="250" value="${Math.round((obj.scale || 1) * 100)}" oninput="updateShowcaseEl('scale', Number(this.value) / 100)">
       </div>
-      <div style="font-size:10px;color:#475569;margin:4px 0;">枠の中をドラッグすると写真の位置が動きます。</div>
+      <div style="font-size:10px;color:#475569;margin:4px 0;">ドラッグで枠ごと移動、Alt+ドラッグで枠内の写真の位置が動きます。</div>
       <button type="button" class="btn btn-xs" onclick="resetSlotOffset()">写真の位置と拡大をリセット</button>
       ${del}`;
   } else if (type === 'text') {
@@ -5975,9 +6168,13 @@ function renderShowcaseInspector() {
         <div>
           <label style="font-size:10px;font-weight:700;">飾り</label>
           <select class="select-ctrl" onchange="updateShowcaseEl('decor', this.value)">
-            <option value="none" ${obj.decor === 'none' ? 'selected' : ''}>なし</option>
+            <option value="none" ${obj.decor === 'none' || !obj.decor ? 'selected' : ''}>なし</option>
             <option value="band" ${obj.decor === 'band' ? 'selected' : ''}>帯</option>
             <option value="ribbon" ${obj.decor === 'ribbon' ? 'selected' : ''}>リボン</option>
+            <option value="frame-round" ${obj.decor === 'frame-round' ? 'selected' : ''}>角丸枠</option>
+            <option value="frame-double" ${obj.decor === 'frame-double' ? 'selected' : ''}>二重枠</option>
+            <option value="frame-ornate" ${obj.decor === 'frame-ornate' ? 'selected' : ''}>装飾枠</option>
+            <option value="frame-ellipse" ${obj.decor === 'frame-ellipse' ? 'selected' : ''}>楕円枠</option>
           </select>
         </div>
         <div>
@@ -6010,6 +6207,7 @@ function renderShowcaseInspector() {
         <label style="margin-left:8px;">太字</label>
         <input type="checkbox" ${st.bold ? 'checked' : ''} onchange="updateShowcaseEl('style.bold', this.checked)">
       </div>
+      ${(obj.decor === 'band' || obj.decor === 'ribbon') ? `
       <div class="field-row">
         <label>帯の色</label>
         <input type="color" value="${escapeHtml(obj.bandColor || '#ffffff')}" onchange="updateShowcaseEl('bandColor', this.value)">
@@ -6017,7 +6215,22 @@ function renderShowcaseInspector() {
       <div class="field-row">
         <label>帯の濃さ</label>
         <input type="range" min="10" max="100" value="${Math.round((obj.bandOpacity != null ? obj.bandOpacity : 0.75) * 100)}" oninput="updateShowcaseEl('bandOpacity', Number(this.value) / 100)">
+      </div>` : ''}
+      ${isShowcaseFrameDecor(obj.decor) ? `
+      <div class="field-row">
+        <label>枠の色</label>
+        <input type="color" value="${escapeHtml(obj.frameColor || '#b98a2f')}" onchange="updateShowcaseEl('frameColor', this.value)">
+        <label style="margin-left:8px;">塗りの色</label>
+        <input type="color" value="${escapeHtml(obj.frameFillColor || '#fffdf5')}" onchange="updateShowcaseEl('frameFillColor', this.value)">
       </div>
+      <div class="field-row">
+        <label>塗りの濃さ</label>
+        <input type="range" min="0" max="100" value="${Math.round((obj.frameFillOpacity != null ? obj.frameFillOpacity : 0.92) * 100)}" oninput="updateShowcaseEl('frameFillOpacity', Number(this.value) / 100)">
+      </div>
+      <div class="field-row">
+        <label>枠線の太さ</label>
+        <input type="range" min="1" max="8" value="${obj.frameWidth != null ? obj.frameWidth : 2}" oninput="updateShowcaseEl('frameWidth', Number(this.value))">
+      </div>` : ''}
       <div class="field-row">
         <label>傾き</label>
         <input type="range" min="-30" max="30" value="${obj.rotation || 0}" oninput="updateShowcaseEl('rotation', Number(this.value))">

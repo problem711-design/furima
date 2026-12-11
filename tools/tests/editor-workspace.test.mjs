@@ -984,7 +984,9 @@ test('P7 §12: showcase 純粋関数 (cover/ジオメトリ/スナップ/自動�
         'function layoutLines',
         'function fontFamilyCss',
         'function measureTextBlock',
-        'function measureShowcaseTextHeight',
+        'function showcaseTextDecorPad',
+        'function isShowcaseFrameDecor',
+            'function measureShowcaseTextHeight',
         'function getElementRect',
         'function applyElementRect',
         'function computeSnapRect',
@@ -1196,7 +1198,9 @@ test('第3回レビュー M2: showcase のリサイズ (w/h 両方向) と回転
         'function layoutLines',
         'function fontFamilyCss',
         'function measureTextBlock',
-        'function measureShowcaseTextHeight',
+        'function showcaseTextDecorPad',
+        'function isShowcaseFrameDecor',
+            'function measureShowcaseTextHeight',
         'function getElementRect',
         'function applyElementRect',
         'function pointInElementRect',
@@ -1309,7 +1313,9 @@ test('第4回レビュー M4/L1: テキスト高さの測定ベース化とリ�
         'function layoutLines',
         'function fontFamilyCss',
         'function measureTextBlock',
-        'function measureShowcaseTextHeight',
+        'function showcaseTextDecorPad',
+        'function isShowcaseFrameDecor',
+            'function measureShowcaseTextHeight',
         'function getElementRect',
         'function applyElementRect',
         'function rotatedRectTopLeftCorner',
@@ -1498,7 +1504,9 @@ test('実機不具合: showcase 装飾テキストの揃えアンカー (左/右
         'function drawCrispText',
         'function showcaseTextAnchor',
         'function drawShowcaseText',
-        'function measureShowcaseTextHeight',
+        'function showcaseTextDecorPad',
+        'function isShowcaseFrameDecor',
+            'function measureShowcaseTextHeight',
         'function getElementRect'
     ].map(mk => extractFunction(js, mk)).join('\n');
 
@@ -1685,6 +1693,8 @@ test('全体レビュー全件修正: 無限ループ回避・cover・寸法ヒ�
             'function layoutLines',
             'function fontFamilyCss',
             'function measureTextBlock',
+            'function showcaseTextDecorPad',
+        'function isShowcaseFrameDecor',
             'function measureShowcaseTextHeight',
             'function getElementRect',
             'function rotatedRectTopLeftCorner',
@@ -1773,7 +1783,9 @@ test('追加レビュー修正: フォールバック無限ループ防止・横
         'function layoutLines',
         'function fontFamilyCss',
         'function measureTextBlock',
-        'function measureShowcaseTextHeight',
+        'function showcaseTextDecorPad',
+        'function isShowcaseFrameDecor',
+            'function measureShowcaseTextHeight',
         'function getElementRect',
         'function rotatedRectTopLeftCorner',
         'function anchorRotatedResizeTopLeft',
@@ -2015,4 +2027,132 @@ test('写真枠の縁ぼかし: 幅換算・描画経路・枠線と影の無効
     assert.ok(js.includes('slot.feather ? computeFeatherPx'), 'feather フラグで描画が切り替わっていない');
     assert.ok(html.includes('縁をぼかす') || js.includes('縁をぼかす'), 'インスペクタに縁ぼかしの切り替えがない');
     assert.ok(js.includes('feather: false, featherWidth: 0.15'), '新規スロットの縁ぼかし既定値がない');
+});
+
+test('テキスト枠スタイル: パディング・枠矩形・測定整合・インスペクタ配線', () => {
+    const html = readFileSync(path.join(repoRoot, 'tools', 'web', 'editor.html'), 'utf8');
+    const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+    const fns = [
+        'function showcaseTextDecorPad',
+        'function isShowcaseFrameDecor',
+        'function showcaseTextFrameRect'
+    ].map(m => extractFunction(js, m)).join('\n');
+    const ctx = vm.createContext({});
+    vm.runInContext(fns +
+        '\nglobalThis.__pad = showcaseTextDecorPad;' +
+        '\nglobalThis.__isFrame = isShowcaseFrameDecor;' +
+        '\nglobalThis.__rect = showcaseTextFrameRect;', ctx);
+
+    // 既存 decor のパディングは従来値のまま (帯 padX=0.5/padY=0.3)
+    assert.deepEqual({ ...ctx.__pad('band') }, { x: 0.5, y: 0.3 });
+    assert.deepEqual({ ...ctx.__pad('ribbon') }, { x: 0.5, y: 0.3 });
+    assert.deepEqual({ ...ctx.__pad('none') }, { x: 0, y: 0 });
+    assert.deepEqual({ ...ctx.__pad(undefined) }, { x: 0, y: 0 }, '旧データ (decor なし) でパディングが付いてしまう');
+    for (const d of ['frame-round', 'frame-double', 'frame-ornate', 'frame-ellipse']) {
+        assert.equal(ctx.__isFrame(d), true, d + ' が枠として判定されない');
+        assert.ok(ctx.__pad(d).y > 0, d + ' の上下パディングがない');
+    }
+    assert.equal(ctx.__isFrame('band'), false);
+    assert.equal(ctx.__isFrame('none'), false);
+
+    // 枠矩形: 要素幅いっぱい・中心基準・内側幅は左右パディング分だけ狭い
+    const fr = ctx.__rect('frame-round', 500, 400, 480, 90, 22);
+    assert.equal(fr.w, 480);
+    assert.equal(fr.x, 260);
+    assert.ok(Math.abs(fr.h - (90 + 22 * 0.38 * 2)) < 1e-9, '枠高さに上下パディングが入っていない');
+    assert.ok(Math.abs(fr.y - (400 - fr.h / 2)) < 1e-9);
+    assert.ok(Math.abs(fr.innerW - (480 - 22 * 0.55 * 2)) < 1e-9, '内側幅がパディング分狭くなっていない');
+    // 楕円は文字の角が内側に収まるよう左右パディングが広い
+    const fe = ctx.__rect('frame-ellipse', 500, 400, 480, 90, 22);
+    assert.ok(fe.innerW < fr.innerW, '楕円枠の内側幅が角丸枠より狭くない');
+    assert.equal(ctx.__rect('band', 500, 400, 480, 90, 22), null, '帯で枠矩形が返ってしまう');
+    assert.equal(ctx.__rect('none', 500, 400, 480, 90, 22), null);
+    // 極端に狭い要素でも内側幅はフォントサイズ未満にならない
+    assert.ok(ctx.__rect('frame-round', 0, 0, 10, 30, 34).innerW >= 34);
+
+    // 配線: 描画分岐・測定の内側幅・インスペクタ選択肢と設定行・既定値
+    assert.ok(js.includes('function drawTextFrameStyle'), '枠描画の関数がない');
+    assert.ok(js.includes('ctx.ellipse('), '楕円枠の描画がない');
+    assert.ok(js.includes("updateShowcaseEl('frameColor'"), '枠の色の設定行がない');
+    assert.ok(js.includes("updateShowcaseEl('frameFillColor'"), '塗りの色の設定行がない');
+    assert.ok(js.includes("updateShowcaseEl('frameFillOpacity'"), '塗りの濃さの設定行がない');
+    assert.ok(js.includes("updateShowcaseEl('frameWidth'"), '枠線の太さの設定行がない');
+    for (const d of ['frame-round', 'frame-double', 'frame-ornate', 'frame-ellipse']) {
+        assert.ok(js.includes('value="' + d + '"'), '飾り選択肢に ' + d + ' がない');
+    }
+    assert.ok(js.includes("frameColor: '#b98a2f'"), '新規テキストの枠既定値がない');
+    assert.ok(js.includes("if (field === 'decor') renderShowcaseInspector();"),
+        '飾り変更でインスペクタが描き直されない (帯/枠の設定行が切り替わらない)');
+});
+
+test('スターター追加と写真枠ドラッグ入れ替え: 型の構成・Alt パン・ヒント', () => {
+    const html = readFileSync(path.join(repoRoot, 'tools', 'web', 'editor.html'), 'utf8');
+    const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+    const fns = [
+        'function showcaseUid',
+        'function createDefaultShowcase',
+        'function makeShowcaseSlot',
+        'function makeShowcaseText',
+        'function makeShowcaseBadge',
+        'function createShowcaseStarter'
+    ].map(m => extractFunction(js, m)).join('\n');
+    const ctx = vm.createContext({});
+    vm.runInContext('let showcaseUidCounter = 1;\n' + fns +
+        '\nglobalThis.__starter = createShowcaseStarter;', ctx);
+
+    // 既存2種は維持
+    assert.equal(ctx.__starter('hero').slots.length, 1);
+    assert.equal(ctx.__starter('multi').slots.length, 5);
+
+    // 石カード型: 左写真1枠＋石カード4枚 (枠付き・左揃え・列幅が揃う)
+    const cards = ctx.__starter('cards');
+    assert.equal(cards.slots.length, 1);
+    const stoneCards = cards.texts.filter(t => t.text.startsWith('石の名前'));
+    assert.equal(stoneCards.length, 4, '石カードが4枚ない');
+    assert.ok(stoneCards.every(t => t.decor === 'frame-round' && t.style.align === 'left'));
+    assert.ok(stoneCards.every(t => t.w === stoneCards[0].w && t.x === stoneCards[0].x), '石カードの列が揃っていない');
+    assert.ok(cards.texts.some(t => t.decor === 'frame-double'), 'タイトルの二重枠がない');
+    assert.ok(cards.slots.every(sl => !sl.photoMd5 && !sl.assetId), 'スターターの写真枠が空でない');
+
+    // 全面写真ラベル型: 背景は編集中写真、楕円＋装飾枠ラベル＋リボン＋下部枠
+    const fb = ctx.__starter('fullbleed');
+    assert.equal(fb.background.type, 'active_photo');
+    assert.ok(fb.texts.some(t => t.decor === 'frame-ellipse'), '楕円メッセージがない');
+    assert.equal(fb.texts.filter(t => t.decor === 'frame-ornate').length, 4, '装飾枠ラベルが4枚ない');
+    assert.ok(fb.texts.some(t => t.decor === 'ribbon'), 'おすすめリボンがない');
+    assert.ok(fb.texts.some(t => t.decor === 'frame-double'), '下部メッセージ枠がない');
+
+    // 左右分割型・円形メッセージ型
+    const split = ctx.__starter('split');
+    assert.equal(split.slots.length, 1);
+    assert.ok(split.texts.some(t => t.decor === 'frame-double'));
+    const cm = ctx.__starter('circle-msg');
+    assert.equal(cm.slots.length, 1);
+    assert.equal(cm.slots[0].shape, 'circle');
+    assert.ok(cm.texts.some(t => t.decor === 'frame-ellipse'));
+
+    // 全スターターの部品がアートボード内に収まる (中心座標と幅の範囲)
+    for (const kind of ['hero', 'multi', 'cards', 'fullbleed', 'split', 'circle-msg']) {
+        const sc = ctx.__starter(kind);
+        for (const sl of sc.slots) {
+            assert.ok(sl.x >= 0 && sl.y >= 0 && sl.x + sl.w <= 1.001 && sl.y + sl.h <= 1.001,
+                kind + ' の写真枠がはみ出している');
+        }
+        for (const t of sc.texts) {
+            assert.ok(t.x - t.w / 2 >= -0.001 && t.x + t.w / 2 <= 1.001 && t.y >= 0 && t.y <= 1,
+                kind + ' のテキストがはみ出している: ' + t.text.split('\n')[0]);
+        }
+    }
+
+    // ボタン配線 (折り返し可能な列に7種)
+    for (const kind of ['hero', 'multi', 'cards', 'fullbleed', 'split', 'circle-msg', 'blank']) {
+        assert.ok(html.includes("applyShowcaseStarter('" + kind + "')"), 'スターターボタンがない: ' + kind);
+    }
+
+    // ドラッグ入れ替え: 通常ドラッグ=枠移動、Alt+ドラッグ=枠内パン
+    assert.ok(js.includes("(scHit.obj.photoMd5 || scHit.obj.assetId) && e.altKey"),
+        'Alt+ドラッグで枠内パンになっていない');
+    assert.ok(!js.includes("(scHit.obj.photoMd5 || scHit.obj.assetId) && !e.altKey"),
+        '旧操作 (通常ドラッグでパン) が残っている');
+    assert.ok(html.includes('Alt+ドラッグで枠内の写真の位置が動きます'), 'ヒント文が新しい操作に合っていない');
 });
