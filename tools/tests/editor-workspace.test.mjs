@@ -1808,3 +1808,68 @@ test('追加レビュー修正: フォールバック無限ループ防止・横
     assert.ok(js.includes('deleteSelectedShowcaseEl()') && js.includes('removeSelectedStamp()'), 'Delete キーの showcase/スタンプ削除配線がない');
     assert.ok(editorCs.includes('テンプレートIDが指定されていません'), 'Editor.cs に空 templateId の 400 ガードがない');
 });
+
+test('寸法線の水平/垂直制約: Shift固定・軸近傍スナップ・引き出し線Shift', () => {
+    const html = readFileSync(path.join(repoRoot, 'tools', 'web', 'editor.html'), 'utf8');
+    const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+
+    const ctx = vm.createContext({});
+    vm.runInContext(extractFunction(js, 'function constrainAxisPoint') + '\nglobalThis.__c = constrainAxisPoint;', ctx);
+    const c = ctx.__c;
+
+    // Shift: 近い方の軸に固定される (横寄りは水平、縦寄りは垂直、ちょうど45°は水平)
+    let r = c(0.2, 0.3, 0.7, 0.38, 1, true, 3);
+    assert.equal(r.axis, 'h', '横寄りドラッグが水平固定になっていない');
+    assert.equal(r.y, 0.3, '水平固定で y が始点に揃っていない');
+    assert.equal(r.x, 0.7, '水平固定で x が現在点のままになっていない');
+    r = c(0.2, 0.3, 0.28, 0.8, 1, true, 3);
+    assert.equal(r.axis, 'v', '縦寄りドラッグが垂直固定になっていない');
+    assert.equal(r.x, 0.2, '垂直固定で x が始点に揃っていない');
+    assert.equal(r.y, 0.8, '垂直固定で y が現在点のままになっていない');
+    r = c(0.2, 0.2, 0.5, 0.5, 1, true, 3);
+    assert.equal(r.axis, 'h', '45°ちょうどは水平に倒れるべき');
+    // Shift はドラッグ途中の押下/解除に追従する (毎回現在状態で判定する純粋関数)
+    r = c(0.2, 0.3, 0.7, 0.38, 1, false, 3);
+    assert.equal(r.axis, null, 'Shift なし・軸から離れているのに制約が効いている');
+    assert.equal(r.y, 0.38, '制約なしで現在点が変わっている');
+
+    // 軸近傍スナップ: 3°以内は吸着し、それを超えると吸着しない
+    const rad = d => d * Math.PI / 180;
+    r = c(0.5, 0.5, 0.5 + 0.3 * Math.cos(rad(2)), 0.5 + 0.3 * Math.sin(rad(2)), 1, false, 3);
+    assert.equal(r.axis, 'h', '水平から2°で吸着していない');
+    assert.equal(r.y, 0.5, '水平吸着で y が始点に揃っていない');
+    r = c(0.5, 0.5, 0.5 + 0.3 * Math.sin(rad(2)), 0.5 + 0.3 * Math.cos(rad(2)), 1, false, 3);
+    assert.equal(r.axis, 'v', '垂直から2°で吸着していない');
+    assert.equal(r.x, 0.5, '垂直吸着で x が始点に揃っていない');
+    r = c(0.5, 0.5, 0.5 + 0.3 * Math.cos(rad(10)), 0.5 + 0.3 * Math.sin(rad(10)), 1, false, 3);
+    assert.equal(r.axis, null, '水平から10°で吸着してしまっている');
+
+    // 角度はアートボードの縦横比で実寸換算される (正規化座標の歪みを補正)
+    // 横長 (aspect=2) では dx=0.1, dy=0.01 は実寸約2.9°で吸着するが、正方形では約5.7°で吸着しない
+    r = c(0.2, 0.5, 0.3, 0.51, 2, false, 3);
+    assert.equal(r.axis, 'h', '横長アートボードで実寸換算の吸着が効いていない');
+    r = c(0.2, 0.5, 0.3, 0.51, 1, false, 3);
+    assert.equal(r.axis, null, '正方形で吸着してしまっている (換算が効いていない)');
+
+    // snapDeg=0 (引き出し線): Shift なしでは軸の近くでも吸着しない。Shift では固定される
+    r = c(0.5, 0.5, 0.8, 0.505, 1, false, 0);
+    assert.equal(r.axis, null, '引き出し線で自動吸着が効いてしまっている');
+    r = c(0.5, 0.5, 0.8, 0.505, 1, true, 0);
+    assert.equal(r.axis, 'h', '引き出し線で Shift 固定が効いていない');
+    assert.equal(r.y, 0.5, '引き出し線の Shift 固定で y が揃っていない');
+
+    // 長さ0は制約なしでそのまま返る
+    r = c(0.4, 0.4, 0.4, 0.4, 1, true, 3);
+    assert.equal(r.axis, null, '長さ0で軸が返っている');
+    assert.equal(r.x, 0.4);
+    assert.equal(r.y, 0.4);
+
+    // 配線: 新規寸法線・端点ドラッグ・引き出し線 (新規/ラベル/アンカー) の全経路に組み込まれている
+    const uses = (js.match(/constrainAxisPoint\(/g) || []).length;
+    assert.ok(uses >= 7, 'constrainAxisPoint の呼び出しが足りない (定義+6経路): ' + uses);
+    assert.ok(js.includes('DIMENSION_AXIS_SNAP_DEG'), '吸着しきい値の定数がない');
+    assert.ok(js.includes('axisSnapActive = c.axis'), '吸着状態がプレビュー表示へ渡っていない');
+    assert.ok(js.includes("snapAxis && !forExport"), '吸着中の色分けが描画に入っていない');
+    assert.ok(js.includes('Shiftで水平・垂直に固定'), '寸法線ツールのヒントに Shift の説明がない');
+    assert.ok(js.includes('Shiftで水平・垂直に揃います'), '引き出し線ツールのヒントに Shift の説明がない');
+});
