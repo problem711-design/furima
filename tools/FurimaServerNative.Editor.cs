@@ -51,7 +51,8 @@ internal partial class FurimaServerNative
     internal static bool IsValidEditorAssetKind(string kind)
     {
         return string.Equals(kind, "bg_refs", StringComparison.Ordinal) ||
-               string.Equals(kind, "stamps", StringComparison.Ordinal);
+               string.Equals(kind, "stamps", StringComparison.Ordinal) ||
+               string.Equals(kind, "backgrounds", StringComparison.Ordinal);
     }
 
     internal static bool IsValidEditorAssetId(string id)
@@ -480,10 +481,12 @@ internal partial class FurimaServerNative
         {
             var bgRefs = ReadEditorAssetIndexLocked("bg_refs");
             var stamps = ReadEditorAssetIndexLocked("stamps");
+            var backgrounds = ReadEditorAssetIndexLocked("backgrounds");
             return new Dictionary<string, object>
             {
                 { "bg_refs", bgRefs },
-                { "stamps", stamps }
+                { "stamps", stamps },
+                { "backgrounds", backgrounds }
             };
         }
     }
@@ -512,7 +515,7 @@ internal partial class FurimaServerNative
         if (cleanName.Length > 80) cleanName = cleanName.Substring(0, 80);
         if (string.IsNullOrEmpty(cleanName))
         {
-            cleanName = kind == "bg_refs" ? "基準白背景" : "共通スタンプ";
+            cleanName = kind == "bg_refs" ? "基準白背景" : (kind == "backgrounds" ? "背景画像" : "共通スタンプ");
         }
         string id = kind + "_" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + "_" + Guid.NewGuid().ToString("N").Substring(0, 6);
         string fileName = id + ext;

@@ -1873,3 +1873,146 @@ test('寸法線の水平/垂直制約: Shift固定・軸近傍スナップ・引
     assert.ok(js.includes('Shiftで水平・垂直に固定'), '寸法線ツールのヒントに Shift の説明がない');
     assert.ok(js.includes('Shiftで水平・垂直に揃います'), '引き出し線ツールのヒントに Shift の説明がない');
 });
+
+test('背景画像ライブラリと背景種別 image: 解決・フォールバック・テンプレート保持', () => {
+    const html = readFileSync(path.join(repoRoot, 'tools', 'web', 'editor.html'), 'utf8');
+    const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+    const editorCs = readFileSync(path.join(repoRoot, 'tools', 'FurimaServerNative.Editor.cs'), 'utf8');
+
+    const ctx = vm.createContext({});
+    vm.runInContext(
+        extractFunction(js, 'function resolveBackgroundType') +
+        extractFunction(js, 'function createDefaultShowcase') +
+        extractFunction(js, 'function buildUserTemplateFromProject') +
+        '\nglobalThis.__resolve = resolveBackgroundType;' +
+        '\nglobalThis.__buildTpl = buildUserTemplateFromProject;',
+        ctx
+    );
+    const resolve = ctx.__resolve;
+    assert.equal(resolve({ type: 'image' }, true), 'image', '画像ありで image になっていない');
+    assert.equal(resolve({ type: 'image' }, false), 'solid', '削除済み背景が単色へフォールバックしていない');
+    assert.equal(resolve({ type: 'solid' }, false), 'solid');
+    assert.equal(resolve({ type: 'gradient' }, false), 'gradient');
+    assert.equal(resolve({ type: 'active_photo' }, false), 'active_photo');
+    assert.equal(resolve(null, false), 'active_photo', '背景なしの既定が active_photo でない');
+    assert.equal(resolve({}, true), 'active_photo');
+
+    // ユーザーテンプレート保存: 背景 assetId と縁ぼかし設定は既定値として保持され、写真だけ空になる
+    const proj = {
+        artboardPreset: 'native',
+        templateData: {
+            showcase: {
+                background: { type: 'image', assetId: 'bg_abc', color: '#ffffff', washSide: 'left', washOpacity: 0.5 },
+                slots: [{ id: 's1', photoMd5: 'deadbeef', assignedBy: 'manual', feather: true, featherWidth: 0.2 }],
+                texts: [{ id: 't1', text: '見出し' }], badges: [], decors: []
+            }
+        }
+    };
+    const tpl = ctx.__buildTpl(proj, 'テスト', false);
+    assert.equal(tpl.showcase.background.type, 'image');
+    assert.equal(tpl.showcase.background.assetId, 'bg_abc', 'テンプレート保存で背景 assetId が保持されていない');
+    assert.equal(tpl.showcase.slots[0].photoMd5, '', 'テンプレート保存で写真が空になっていない');
+    assert.equal(tpl.showcase.slots[0].feather, true, 'テンプレート保存で縁ぼかし設定が保持されていない');
+    assert.equal(tpl.showcase.slots[0].featherWidth, 0.2);
+
+    // 配線: ライブラリUI・素材API・固定テンプレート描画・書き出し前プリロード
+    assert.ok(html.includes('id="background-asset-grid"'), '背景画像ライブラリのグリッドがない');
+    assert.ok(html.includes('<option value="image">登録した背景画像</option>'), '背景種別に「登録した背景画像」がない');
+    assert.ok(html.includes('id="sc-bg-asset"'), '背景画像の選択セレクトがない');
+    assert.ok(js.includes("kind: 'backgrounds'"), '背景画像の登録が backgrounds kind で送られていない');
+    assert.ok(js.includes('/api/editor/assets/backgrounds/'), '背景画像の取得/削除URLがない');
+    assert.ok(js.includes('function applyBackgroundAsset'), '背景適用の関数がない');
+    assert.ok(js.includes('function deleteBackgroundAsset'), '背景削除の関数がない');
+    assert.ok(js.includes('function clearBackgroundAsset'), '背景を外す関数がない');
+    assert.ok(js.includes('function updateShowcaseBackgroundAsset'), '背景セレクトのハンドラがない');
+    assert.ok(js.includes('td.bgAssetId'), '固定テンプレートの背景画像描画がない');
+    assert.ok(js.includes('backgroundImageCache'), '背景画像キャッシュがない');
+    assert.ok(/await preloadProjectExtraImages\(\);\s*const dims = getTargetArtboardSize\(\);/.test(js),
+        '書き出し前に背景等の先読みが保証されていない');
+
+    // 固定テンプレートの bgAssetId: 下書き保存・復元 (JSON往復) で保持される
+    const draft = { templateType: 'info', templateData: { bgAssetId: 'bg_fixed', showcase: tpl.showcase } };
+    const restored = JSON.parse(JSON.stringify(draft));
+    assert.equal(restored.templateData.bgAssetId, 'bg_fixed', '固定テンプレートの背景指定が保存・復元で失われている');
+    // 紹介シートの背景指定もテンプレート適用時の深いコピーで復元される
+    const applied = JSON.parse(JSON.stringify(tpl.showcase));
+    assert.equal(applied.background.assetId, 'bg_abc', 'テンプレート復元で背景 assetId が失われている');
+
+    // レビュー B2/B3/B5/B6 の回帰防止
+    assert.ok(js.includes('（背景を選択）'), '背景セレクトに空オプションがない');
+    assert.ok(js.includes("bgAssetSel.value = (bg.assetId && bgs.some(a => a.id === bg.assetId)) ? bg.assetId : '';"),
+        '削除済みIDのときにセレクトが空選択になっていない');
+    assert.ok(js.includes("showToast('背景画像の読み込みに失敗しました', true)"),
+        '背景読込失敗時のトーストがない');
+    assert.ok(/sc\.background\.assetId = '';/.test(js),
+        '背景を外したときに assetId がリセットされていない');
+    assert.ok(js.includes('参照切れの背景設定を解除'), '参照切れ時の解除ボタン文言がない');
+
+    // 実関数での検証: currentBackgroundAssetId / clearBackgroundAsset の状態変化
+    const ctx3 = vm.createContext({
+        project: null,
+        pushUndoState: () => {}, renderShowcasePanel: () => {}, renderBackgroundLibrary: () => {},
+        markDirty: () => {}, scheduleRender: () => {}
+    });
+    vm.runInContext(
+        extractFunction(js, 'function currentBackgroundAssetId') +
+        extractFunction(js, 'function ensureShowcase') +
+        extractFunction(js, 'function createDefaultShowcase') +
+        extractFunction(js, 'function clearBackgroundAsset') +
+        '\nglobalThis.__cur = currentBackgroundAssetId;' +
+        '\nglobalThis.__clear = clearBackgroundAsset;',
+        ctx3
+    );
+    ctx3.project = { templateType: 'showcase', templateData: { showcase: { background: { type: 'image', assetId: 'bg_x' } } } };
+    assert.equal(ctx3.__cur(), 'bg_x', '紹介シートの背景IDが取れていない');
+    ctx3.__clear();
+    assert.equal(ctx3.project.templateData.showcase.background.type, 'active_photo', '背景を外しても種別が戻っていない');
+    assert.equal(ctx3.project.templateData.showcase.background.assetId, '', '背景を外しても assetId が残っている');
+    assert.equal(ctx3.__cur(), '', '背景を外した後も現在の背景IDが残っている');
+    ctx3.project = { templateType: 'info', templateData: { bgAssetId: 'bg_fixed' } };
+    assert.equal(ctx3.__cur(), 'bg_fixed', '固定テンプレートの背景IDが取れていない');
+    ctx3.__clear();
+    assert.equal(ctx3.project.templateData.bgAssetId, '', '固定テンプレートの背景指定が解除されていない');
+
+    // C#: backgrounds kind が許可され、一覧にも含まれる
+    assert.ok(editorCs.includes('string.Equals(kind, "backgrounds", StringComparison.Ordinal)'),
+        'Editor.cs が backgrounds kind を許可していない');
+    assert.ok(editorCs.includes('ReadEditorAssetIndexLocked("backgrounds")'),
+        'Editor.cs の素材一覧に backgrounds が含まれていない');
+});
+
+test('写真枠の縁ぼかし: 幅換算・描画経路・枠線と影の無効化', () => {
+    const html = readFileSync(path.join(repoRoot, 'tools', 'web', 'editor.html'), 'utf8');
+    const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+
+    const ctx = vm.createContext({});
+    vm.runInContext(extractFunction(js, 'function computeFeatherPx') + '\nglobalThis.__f = computeFeatherPx;', ctx);
+    const f = ctx.__f;
+    assert.equal(f(400, 200, 0.15), 30, '短辺に対する比率で換算されていない');
+    assert.equal(f(200, 400, 0.15), 30, '縦長でも短辺基準になっていない');
+    assert.equal(f(300, 300, 0.5), 150);
+    assert.equal(f(300, 300, 0.9), 150, '比率が 0.5 で頭打ちになっていない');
+    assert.equal(f(300, 300, 0), 0);
+    assert.equal(f(300, 300, undefined), 0, '旧データ (featherWidth なし) で 0 になっていない');
+    assert.equal(f(300, 300, -0.2), 0, '負の比率で 0 になっていない');
+    assert.equal(f(0, 300, 0.15), 0);
+
+    // 配線: マスクぼかし描画、ぼかし中の枠線・影オフ、インスペクタ、既定値
+    assert.ok(js.includes('function drawFeatheredSlotImage'), '縁ぼかし描画の関数がない');
+    assert.ok(js.includes("'destination-in'"), 'マスク合成 (destination-in) がない');
+    assert.ok(js.includes("'blur(' + featherPx + 'px)'"), 'マスクのぼかしが入っていない');
+    assert.ok(js.includes('Math.ceil(featherPx * 3)'), 'ぼかしの裾を収める余白 (3σ) になっていない');
+    // 端ピクセル延長 (レビュー B1): 本体は枠内クリップ、内側1px辺を枠外へ延長
+    assert.ok(js.includes('octx.rect(pad, pad, rw, rh)'), '本体描画の枠内クリップがない');
+    assert.ok(js.includes('octx.drawImage(off, pad, pad, rw, 1, pad, 0, rw, pad)'),
+        '上辺の端ピクセル延長がない');
+    assert.ok(js.includes('octx.drawImage(off, pad, pad + rh - 1, rw, 1, pad, pad + rh, rw, pad)'),
+        '下辺の端ピクセル延長がない');
+    assert.ok(js.includes('Math.round(featherPx * 10)'), 'キャッシュキーのぼかし幅粒度が粗い');
+    assert.ok(js.includes('const rw = Math.max(1, Math.round(w));'), 'オフスクリーン描画が整数サイズに統一されていない');
+    const guards = (js.match(/!slot\.feather/g) || []).length;
+    assert.ok(guards >= 2, 'ぼかし中の影・枠線オフのガードが足りない: ' + guards);
+    assert.ok(js.includes('slot.feather ? computeFeatherPx'), 'feather フラグで描画が切り替わっていない');
+    assert.ok(html.includes('縁をぼかす') || js.includes('縁をぼかす'), 'インスペクタに縁ぼかしの切り替えがない');
+    assert.ok(js.includes('feather: false, featherWidth: 0.15'), '新規スロットの縁ぼかし既定値がない');
+});

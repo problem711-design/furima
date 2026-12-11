@@ -510,6 +510,7 @@
     margin-top: 6px;
   }
   .asset-tile {
+    position: relative;
     border: 1px solid var(--border);
     border-radius: 6px;
     padding: 4px;
@@ -531,6 +532,21 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     margin-top: 2px;
+  }
+  .asset-del {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 18px;
+    height: 18px;
+    line-height: 16px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: rgba(255,255,255,0.92);
+    color: #b91c1c;
+    font-size: 11px;
+    cursor: pointer;
   }
   .charm-slot-card {
     border: 1px solid var(--border);
@@ -1148,6 +1164,7 @@
                 <label style="font-size:10px;font-weight:700;">背景の種類</label>
                 <select id="sc-bg-type" class="select-ctrl" onchange="updateShowcaseBackground('type', this.value)">
                   <option value="active_photo">編集中の写真を全面に</option>
+                  <option value="image">登録した背景画像</option>
                   <option value="solid">単色</option>
                   <option value="gradient">グラデーション</option>
                 </select>
@@ -1172,6 +1189,10 @@
                   <option value="bottom">下側</option>
                 </select>
               </div>
+            </div>
+            <div class="field-row">
+              <label>背景画像</label>
+              <select id="sc-bg-asset" class="select-ctrl" style="flex:1;" onchange="updateShowcaseBackgroundAsset(this.value)"></select>
             </div>
             <div class="field-row">
               <label>ぼかしの色</label>
@@ -1233,6 +1254,20 @@
                 <button type="button" class="btn btn-danger btn-xs" onclick="removeSelectedStamp()">解除</button>
               </div>
             </div>
+          </div>
+
+          <!-- Background Image Library -->
+          <div class="section-box">
+            <div class="section-title">
+              <span>背景画像</span>
+              <label class="btn btn-xs" style="margin:0;">
+                背景追加
+                <input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="uploadBackgroundFile(this.files[0]);this.value='';">
+              </label>
+            </div>
+            <div style="font-size:10px;color:#475569;margin-bottom:4px;">あらかじめ用意した背景を登録しておき、クリックで今のテンプレートの背景に設定できます（全面に敷き詰め）。紹介シートでは背景の種類「登録した背景画像」からも選べます。</div>
+            <div id="background-asset-grid" class="asset-grid"></div>
+            <button type="button" id="background-clear-btn" class="btn btn-xs hidden" style="margin-top:6px;" onclick="clearBackgroundAsset()">背景画像を外す</button>
           </div>
         </div>
 
@@ -2153,7 +2188,7 @@ let allItems = [];
 let appSettings = { promptTemplates: [] };
 let savedProjectsList = [];
 let savedProjectKeysSet = new Set();
-let editorAssets = { bg_refs: [], stamps: [] };
+let editorAssets = { bg_refs: [], stamps: [], backgrounds: [] };
 let museJobs = [];
 
 let currentItemFilter = 'ACTIVE';
@@ -2169,6 +2204,7 @@ let maskCanvas = document.createElement('canvas'); // R=white/erase, G=restore (
 let cachedProcessedPreview = null; // offscreen canvas of processed subject at preview resolution
 let cachedProcessedKey = '';
 let stampImageCache = new Map(); // id -> HTMLImageElement
+let backgroundImageCache = new Map(); // 背景画像 id -> HTMLImageElement
 let itemPhotoImageCache = new Map(); // md5 -> HTMLImageElement
 let baseImageCache = new Map(); // md5 -> HTMLImageElement (土台画像のメモリキャッシュ: 差し戻し・Undo の即時切替用)
 let currentBaseMd5 = ''; // 実際に読み込み済みの土台画像の md5 (project.activeBaseMd5 と食い違う場合はこちらが表示実態)
@@ -2610,7 +2646,7 @@ async function reloadWorkspaceData() {
     }
     if (assetsRes.ok) {
       const aj = await assetsRes.json();
-      editorAssets = { bg_refs: aj.bg_refs || [], stamps: aj.stamps || [] };
+      editorAssets = { bg_refs: aj.bg_refs || [], stamps: aj.stamps || [], backgrounds: aj.backgrounds || [] };
     }
     if (jobsRes.ok) {
       const jj = await jobsRes.json();
@@ -3063,6 +3099,18 @@ async function ensureRefAssetImage(assetId) {
   }
 }
 
+async function ensureBackgroundImage(assetId) {
+  if (!assetId) return null;
+  if (backgroundImageCache.has(assetId)) return backgroundImageCache.get(assetId);
+  try {
+    const im = await loadImageUrl('/api/editor/assets/backgrounds/' + encodeURIComponent(assetId));
+    backgroundImageCache.set(assetId, im);
+    return im;
+  } catch {
+    return null; // 削除済みの背景は安全にフォールバックする
+  }
+}
+
 async function preloadProjectExtraImages() {
   for (const st of (project.stamps || [])) {
     if (st.assetId && !stampImageCache.has(st.assetId)) {
@@ -3086,6 +3134,12 @@ async function preloadProjectExtraImages() {
         stampImageCache.set(sl.assetId, im);
       } catch {}
     }
+  }
+  // 背景画像 (紹介シート / 固定テンプレート共通) を先読みする
+  const tdAll = project.templateData || {};
+  if (tdAll.bgAssetId) await ensureBackgroundImage(tdAll.bgAssetId);
+  if (tdAll.showcase && tdAll.showcase.background && tdAll.showcase.background.type === 'image' && tdAll.showcase.background.assetId) {
+    await ensureBackgroundImage(tdAll.showcase.background.assetId);
   }
   const scData = (project.templateData && project.templateData.showcase) || null;
   if (scData) {
@@ -3262,6 +3316,8 @@ function getTargetArtboardSize() {
 }
 
 async function renderFinalExportBlob(mimeType) {
+  // 背景画像・枠写真などが未読込のまま書き出されないよう先読みを保証する
+  await preloadProjectExtraImages();
   const dims = getTargetArtboardSize();
   const outCanvas = document.createElement('canvas');
   outCanvas.width = dims.w;
@@ -3998,6 +4054,20 @@ function computeCoverFit(imgW, imgH, frameW, frameH, offsetX, offsetY, userScale
   return { dx, dy, dw, dh, sx, sy, sw, sh, scale: f };
 }
 
+// 背景種別の解決: 'image' でも画像が読めていない (削除済み等) 場合は単色へ安全に落とす
+function resolveBackgroundType(bg, hasBgImage) {
+  const t = (bg && bg.type) || 'active_photo';
+  if (t === 'image' && !hasBgImage) return 'solid';
+  return t;
+}
+
+// 写真枠の縁ぼかし幅 (px)。featherWidth は枠の短辺に対する比率 (0〜0.5)
+function computeFeatherPx(slotW, slotH, featherWidth) {
+  const ratio = Math.max(0, Math.min(0.5, Number(featherWidth) || 0));
+  return ratio * Math.max(0, Math.min(slotW || 0, slotH || 0));
+}
+
+
 // --- データ既定値とスターター型 (§12.9-6: P7a に2種同梱) ---
 let showcaseUidCounter = 0;
 function showcaseUid(prefix) {
@@ -4006,7 +4076,7 @@ function showcaseUid(prefix) {
 
 function createDefaultShowcase() {
   return {
-    background: { type: 'active_photo', color: '#ffffff', color2: '#f3e9d2', washSide: 'none', washColor: '#ffffff', washOpacity: 0.55 },
+    background: { type: 'active_photo', assetId: '', color: '#ffffff', color2: '#f3e9d2', washSide: 'none', washColor: '#ffffff', washOpacity: 0.55 },
     slots: [], texts: [], badges: [], decors: []
   };
 }
@@ -4028,6 +4098,7 @@ function makeShowcaseSlot(x, y, w, h, shape) {
     id: showcaseUid('slot'), x, y, w, h, shape: shape || 'round', radius: 0.02,
     photoMd5: '', assetId: '', offsetX: 0, offsetY: 0, scale: 1,
     borderWidth: 3, borderColor: '#c5ad73', shadow: true,
+    feather: false, featherWidth: 0.15,
     caption: '', captionStyle: 'none', assignedBy: ''
   };
 }
@@ -4381,10 +4452,86 @@ function traceSlotPath(ctx, x, y, w, h, shape, radiusPx) {
   }
 }
 
+// 縁ぼかし済みスロット画像のキャッシュ (プレビュー/書き出し共通の描画経路)。
+// キーに寸法と写真の同一性を含めるので、解像度が変われば作り直す
+let featheredSlotCache = new Map();
+
+function drawFeatheredSlotImage(ctx, slot, img, x, y, w, h, radiusPx, featherPx, sf) {
+  const pad = Math.ceil(featherPx * 3); // ガウスぼかしの裾 (3σ) が切れて輪郭が残らないよう余白を取る
+  const key = [slot.id, slot.assetId || slot.photoMd5 || '', Math.round(w), Math.round(h),
+    slot.shape || 'rect', Math.round(radiusPx), Math.round(featherPx * 10),
+    slot.offsetX || 0, slot.offsetY || 0, slot.scale || 1,
+    slot.captionStyle || 'none', slot.caption || '', Math.round(sf * 100)].join('|');
+  let entry = featheredSlotCache.get(key);
+  if (!entry) {
+    // オフスクリーン描画は整数サイズに統一する。非整数 w/h のまま描くと
+    // キャンバス寸法 (整数) と食い違い、端に隙間や半透明シームが出る
+    const rw = Math.max(1, Math.round(w));
+    const rh = Math.max(1, Math.round(h));
+    const cw = rw + pad * 2;
+    const ch = rh + pad * 2;
+    const off = document.createElement('canvas');
+    off.width = cw; off.height = ch;
+    const octx = off.getContext('2d');
+    const fit = computeCoverFit(img.naturalWidth, img.naturalHeight, rw, rh, slot.offsetX, slot.offsetY, slot.scale);
+    // 本体 (写真＋下帯) は枠内にクリップして描く。枠外へはみ出した分は
+    // この後の端ピクセル延長が受け持つ (はみ出し位置での不連続を防ぐ)
+    octx.save();
+    octx.beginPath();
+    octx.rect(pad, pad, rw, rh);
+    octx.clip();
+    octx.drawImage(img, pad + fit.dx, pad + fit.dy, fit.dw, fit.dh);
+    if (slot.caption && slot.captionStyle === 'bottom-band') {
+      const bh = rh * 0.2;
+      octx.fillStyle = 'rgba(0,0,0,0.45)';
+      octx.fillRect(pad, pad + rh - bh, rw, bh);
+    }
+    octx.restore();
+    // 描画済み枠の内側1px辺と四隅を枠外 (pad 領域) へ引き伸ばす。枠ぴったりの
+    // 辺でもマスクのアルファが下がり切るまで色が続くので50%の位置で途切れず、
+    // 本体と画素位置が一致するのでシームも出ない。枠辺が透明 (scale<1 等) なら
+    // pad 領域も透明のまま保たれる。転送元と転送先は重ならない
+    octx.drawImage(off, pad, pad, rw, 1, pad, 0, rw, pad);
+    octx.drawImage(off, pad, pad + rh - 1, rw, 1, pad, pad + rh, rw, pad);
+    octx.drawImage(off, pad, pad, 1, rh, 0, pad, pad, rh);
+    octx.drawImage(off, pad + rw - 1, pad, 1, rh, pad + rw, pad, pad, rh);
+    octx.drawImage(off, pad, pad, 1, 1, 0, 0, pad, pad);
+    octx.drawImage(off, pad + rw - 1, pad, 1, 1, pad + rw, 0, pad, pad);
+    octx.drawImage(off, pad, pad + rh - 1, 1, 1, 0, pad + rh, pad, pad);
+    octx.drawImage(off, pad + rw - 1, pad + rh - 1, 1, 1, pad + rw, pad + rh, pad, pad);
+    // 枠形状のマスクをぼかして destination-in で縁を溶かす
+    const mask = document.createElement('canvas');
+    mask.width = cw; mask.height = ch;
+    const mctx = mask.getContext('2d');
+    traceSlotPath(mctx, pad, pad, rw, rh, slot.shape, radiusPx);
+    mctx.fillStyle = '#ffffff';
+    mctx.fill();
+    octx.globalCompositeOperation = 'destination-in';
+    try { octx.filter = 'blur(' + featherPx + 'px)'; } catch (e) { /* 非対応環境は硬い縁のまま */ }
+    octx.drawImage(mask, 0, 0);
+    try { octx.filter = 'none'; } catch (e) {}
+    octx.globalCompositeOperation = 'source-over';
+    if (featheredSlotCache.size > 48) featheredSlotCache.clear();
+    entry = { canvas: off, pad: pad };
+    featheredSlotCache.set(key, entry);
+  }
+  ctx.drawImage(entry.canvas, x - entry.pad, y - entry.pad);
+  // キャプション文字はぼかさず鮮明に重ねる (帯だけが縁で溶ける)
+  if (slot.caption && slot.captionStyle === 'bottom-band') {
+    const bh = h * 0.2;
+    drawCrispText(ctx, slot.caption, x + w / 2, y + h - bh / 2, {
+      fontSize: Math.round(22 * sf), fontFamily: 'serif', color: '#ffffff', haloWidth: 0, align: 'center', maxWidth: w * 0.92
+    });
+  }
+}
+
 function drawShowcaseSlot(ctx, slot, artW, artH, sf) {
   const x = slot.x * artW, y = slot.y * artH, w = slot.w * artW, h = slot.h * artH;
   const radiusPx = (slot.radius || 0) * artW;
-  if (slot.shadow) {
+  // 縁ぼかし中は硬い輪郭の影・枠線が浮くため描かない
+  const featherPx = slot.feather ? computeFeatherPx(w, h, slot.featherWidth) : 0;
+  // 枠線・影の無効化は幅ではなく feather フラグで判定する (幅0でも注記どおり描かない)
+  if (slot.shadow && !slot.feather) {
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.3)';
     ctx.shadowBlur = 12 * sf;
@@ -4396,7 +4543,9 @@ function drawShowcaseSlot(ctx, slot, artW, artH, sf) {
   }
   const img = slot.assetId ? stampImageCache.get(slot.assetId)
     : (slot.photoMd5 ? itemPhotoImageCache.get(slot.photoMd5) : null);
-  if (img) {
+  if (img && featherPx > 0) {
+    drawFeatheredSlotImage(ctx, slot, img, x, y, w, h, radiusPx, featherPx, sf);
+  } else if (img) {
     const fit = computeCoverFit(img.naturalWidth, img.naturalHeight, w, h, slot.offsetX, slot.offsetY, slot.scale);
     ctx.save();
     traceSlotPath(ctx, x, y, w, h, slot.shape, radiusPx);
@@ -4425,7 +4574,7 @@ function drawShowcaseSlot(ctx, slot, artW, artH, sf) {
       fontSize: Math.round(20 * sf), fontFamily: 'sans', color: '#94a3b8', haloWidth: 0, align: 'center'
     });
   }
-  if (slot.borderWidth > 0) {
+  if (slot.borderWidth > 0 && !slot.feather) {
     ctx.save();
     traceSlotPath(ctx, x, y, w, h, slot.shape, radiusPx);
     ctx.strokeStyle = slot.borderColor || '#ffffff';
@@ -4616,10 +4765,15 @@ function drawShowcase(ctx, artW, artH, sf, processedSubjectCanvas, options) {
   const sc = ensureShowcase();
   currentArtAspect = artW / Math.max(1, artH);
   const bg = sc.background || {};
-  if (bg.type === 'solid') {
+  const bgImg = bg.assetId ? backgroundImageCache.get(bg.assetId) : null;
+  const bgType = resolveBackgroundType(bg, !!bgImg);
+  if (bgType === 'image') {
+    const fit = computeCoverFit(bgImg.naturalWidth, bgImg.naturalHeight, artW, artH, 0, 0, 1);
+    ctx.drawImage(bgImg, fit.dx, fit.dy, fit.dw, fit.dh);
+  } else if (bgType === 'solid') {
     ctx.fillStyle = bg.color || '#ffffff';
     ctx.fillRect(0, 0, artW, artH);
-  } else if (bg.type === 'gradient') {
+  } else if (bgType === 'gradient') {
     const g = ctx.createLinearGradient(0, 0, 0, artH);
     g.addColorStop(0, bg.color || '#ffffff');
     g.addColorStop(1, bg.color2 || '#f3e9d2');
@@ -4688,6 +4842,16 @@ async function composeArtboard(ctx, artW, artH, processedSubjectCanvas, opts) {
 
   const td = project.templateData || {};
   const tpl = project.templateType || 'bracelet';
+
+  // 固定テンプレート (ブレスレット図解 / チャーム一覧 / 付属品・案内) の背景画像。
+  // 紹介シートは drawShowcase 側で敷く。削除済み素材はキャッシュに無く白地のまま
+  if (tpl !== 'showcase' && td.bgAssetId) {
+    const bgImg = backgroundImageCache.get(td.bgAssetId);
+    if (bgImg) {
+      const fit = computeCoverFit(bgImg.naturalWidth, bgImg.naturalHeight, artW, artH, 0, 0, 1);
+      ctx.drawImage(bgImg, fit.dx, fit.dy, fit.dw, fit.dh);
+    }
+  }
 
   if (tpl === 'bracelet') {
     if (processedSubjectCanvas) {
@@ -5660,16 +5824,49 @@ function renderShowcasePanel() {
   set('sc-wash-side', bg.washSide || 'none');
   set('sc-wash-color', bg.washColor || '#ffffff');
   set('sc-wash-opacity', Math.round((bg.washOpacity != null ? bg.washOpacity : 0.55) * 100));
+  const bgAssetSel = document.getElementById('sc-bg-asset');
+  if (bgAssetSel) {
+    const bgs = editorAssets.backgrounds || [];
+    // 空オプションを常置し、未選択・削除済みIDのときに表示とモデルが食い違わないようにする
+    bgAssetSel.innerHTML =
+      '<option value="">' + (bgs.length ? '（背景を選択）' : '（未登録：下の「背景画像」から追加）') + '</option>' +
+      bgs.map(a => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)}</option>`).join('');
+    bgAssetSel.value = (bg.assetId && bgs.some(a => a.id === bg.assetId)) ? bg.assetId : '';
+  }
   renderShowcaseBulkForm();
   renderShowcaseInspector();
   renderUserTemplateList();
+  renderBackgroundLibrary();
 }
 
 function updateShowcaseBackground(field, val) {
   pushPanelUndoState('scbg:' + field);
   const sc = ensureShowcase();
   sc.background[field] = val;
+  if (field === 'type' && val === 'image') {
+    // 未選択・削除済みIDなら登録済みの先頭を自動で選ぶ (空の背景で迷わせない)
+    const bgs = editorAssets.backgrounds || [];
+    if (bgs.length && !bgs.some(a => a.id === sc.background.assetId)) {
+      sc.background.assetId = bgs[0].id;
+    }
+    ensureBackgroundImage(sc.background.assetId).then(() => scheduleRender());
+    renderShowcasePanel();
+  }
   markDirty(true);
+  renderBackgroundLibrary();
+  scheduleRender();
+}
+
+function updateShowcaseBackgroundAsset(assetId) {
+  pushPanelUndoState('scbg:assetId');
+  const sc = ensureShowcase();
+  sc.background.assetId = assetId || '';
+  if (assetId) sc.background.type = 'image';
+  ensureBackgroundImage(sc.background.assetId).then(() => scheduleRender());
+  const typeSel = document.getElementById('sc-bg-type');
+  if (typeSel) typeSel.value = sc.background.type;
+  markDirty(true);
+  renderBackgroundLibrary();
   scheduleRender();
 }
 
@@ -5753,6 +5950,15 @@ function renderShowcaseInspector() {
         <label>影を付ける</label>
         <input type="checkbox" ${obj.shadow ? 'checked' : ''} onchange="updateShowcaseEl('shadow', this.checked)">
       </div>
+      <div class="field-row">
+        <label>縁をぼかす</label>
+        <input type="checkbox" ${obj.feather ? 'checked' : ''} onchange="updateShowcaseEl('feather', this.checked)">
+      </div>
+      <div class="field-row">
+        <label>ぼかし幅</label>
+        <input type="range" min="0" max="50" value="${Math.round((obj.featherWidth != null ? obj.featherWidth : 0.15) * 100)}" oninput="updateShowcaseEl('featherWidth', Number(this.value) / 100)">
+      </div>
+      <div style="font-size:10px;color:#475569;margin:2px 0 4px;">縁ぼかし中は枠線と影は描かれません（背景と馴染ませるため）。</div>
       <div class="field-row">
         <label>写真の拡大</label>
         <input type="range" min="50" max="250" value="${Math.round((obj.scale || 1) * 100)}" oninput="updateShowcaseEl('scale', Number(this.value) / 100)">
@@ -6790,6 +6996,7 @@ function renderAssetSelectors() {
       <div class="asset-name">${escapeHtml(a.name)}</div>
     </div>`).join('');
   }
+  renderBackgroundLibrary();
   renderCharmSlotsEditor();
 }
 
@@ -6816,6 +7023,130 @@ async function uploadStampFile(file) {
     }
   };
   reader.readAsDataURL(file);
+}
+
+// ===== 背景画像ライブラリ =====
+function currentBackgroundAssetId() {
+  if (!project) return '';
+  if (project.templateType === 'showcase') {
+    const sc = (project.templateData && project.templateData.showcase) || null;
+    const bg = (sc && sc.background) || {};
+    return bg.type === 'image' ? (bg.assetId || '') : '';
+  }
+  return (project.templateData && project.templateData.bgAssetId) || '';
+}
+
+function renderBackgroundLibrary() {
+  const grid = document.getElementById('background-asset-grid');
+  if (!grid) return;
+  const currentId = currentBackgroundAssetId();
+  const bgs = editorAssets.backgrounds || [];
+  if (!bgs.length) {
+    grid.innerHTML = '<div style="grid-column:1/-1;font-size:11px;color:#64748b;padding:6px 0;">まだ背景画像がありません。「背景追加」から用意した背景を登録してください。</div>';
+  } else {
+    grid.innerHTML = bgs.map(a => `<div class="asset-tile${a.id === currentId ? ' selected' : ''}" onclick="applyBackgroundAsset('${escapeHtml(a.id)}')" title="${escapeHtml(a.name)} を背景に設定">
+      <img src="${escapeHtml(a.url)}" alt="">
+      <div class="asset-name">${escapeHtml(a.name)}</div>
+      <button type="button" class="asset-del" title="この背景画像を削除" onclick="deleteBackgroundAsset('${escapeHtml(a.id)}', event)">×</button>
+    </div>`).join('');
+  }
+  const clearBtn = document.getElementById('background-clear-btn');
+  if (clearBtn) {
+    clearBtn.classList.toggle('hidden', !currentId);
+    // 参照先が削除済みのときは、そのことが分かる文言で解除ボタンを出す
+    clearBtn.textContent = (currentId && !bgs.some(a => a.id === currentId))
+      ? '参照切れの背景設定を解除' : '背景画像を外す';
+  }
+}
+
+async function uploadBackgroundFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = async () => {
+    try {
+      const dataUrl = String(reader.result || '');
+      const im = await loadImageUrl(dataUrl);
+      const name = file.name.replace(/\.[^.]+$/, '').slice(0, 40) || '背景画像';
+      const res = await apiFetch('/api/editor/assets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: 'backgrounds', name: name, dataUrl: dataUrl, width: im.naturalWidth, height: im.naturalHeight })
+      });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.message || '背景画像の登録エラー');
+      editorAssets.backgrounds.unshift(j.asset);
+      backgroundImageCache.set(j.asset.id, im);
+      renderBackgroundLibrary();
+      if (project && project.templateType === 'showcase') renderShowcasePanel();
+      showToast('背景画像を登録しました。クリックで背景に設定できます');
+    } catch (e) {
+      showToast(e.message, true);
+    }
+  };
+  reader.readAsDataURL(file);
+}
+
+async function applyBackgroundAsset(assetId) {
+  if (!activeBaseImage) {
+    showToast('先に編集対象の商品写真を開いてください', true);
+    return;
+  }
+  const targetProject = project;
+  const im = await ensureBackgroundImage(assetId);
+  if (project !== targetProject) return;
+  if (!im) {
+    // 読込失敗時は設定も履歴も更新しない (見た目が変わらないのに適用済みにしない)
+    showToast('背景画像の読み込みに失敗しました', true);
+    return;
+  }
+  pushUndoState();
+  if (project.templateType === 'showcase') {
+    const sc = ensureShowcase();
+    sc.background.type = 'image';
+    sc.background.assetId = assetId;
+    renderShowcasePanel();
+  } else {
+    project.templateData = project.templateData || {};
+    project.templateData.bgAssetId = assetId;
+  }
+  renderBackgroundLibrary();
+  markDirty(true);
+  scheduleRender();
+}
+
+function clearBackgroundAsset() {
+  if (!currentBackgroundAssetId()) return;
+  pushUndoState();
+  if (project.templateType === 'showcase') {
+    const sc = ensureShowcase();
+    sc.background.type = 'active_photo';
+    sc.background.assetId = ''; // 外した背景のIDを残さない (先読み404・セレクト残留の防止)
+    renderShowcasePanel();
+  } else if (project.templateData) {
+    project.templateData.bgAssetId = '';
+  }
+  renderBackgroundLibrary();
+  markDirty(true);
+  scheduleRender();
+}
+
+async function deleteBackgroundAsset(assetId, ev) {
+  if (ev) ev.stopPropagation();
+  const asset = (editorAssets.backgrounds || []).find(a => a.id === assetId);
+  const name = asset ? asset.name : assetId;
+  if (!confirm('背景画像「' + name + '」を削除しますか？\n使用中の下書き・テンプレートでは単色（白地）表示に切り替わります。')) return;
+  try {
+    const res = await apiFetch('/api/editor/assets/backgrounds/' + encodeURIComponent(assetId), { method: 'DELETE' });
+    if (!res.ok) throw new Error('削除に失敗しました');
+    editorAssets.backgrounds = (editorAssets.backgrounds || []).filter(a => a.id !== assetId);
+    backgroundImageCache.delete(assetId);
+    renderBackgroundLibrary();
+    if (project && project.templateType === 'showcase') renderShowcasePanel();
+    scheduleRender();
+    showToast('背景画像を削除しました');
+  } catch (e) {
+    showToast(e.message, true);
+  }
 }
 
 async function placeStampAsset(assetId) {
@@ -7085,6 +7416,7 @@ function syncControlsFromProject() {
   renderCharmSlotsEditor();
   renderAnnotationControls();
   renderStampControls();
+  renderBackgroundLibrary();
   syncBaseIndicator();
   maybeSuggestAdditive();
   applyGuideMode();
