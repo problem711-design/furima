@@ -293,7 +293,7 @@ fun SalesAnalysisScreen(
             items = itemsWithPhotos,
             registeredStoreIds = defaultSettings.stores.map { it.id }.toSet(),
             selectedStoreSet = salesOptions.selectedStoreFilters,
-            includeListed = false
+            includeListed = true
         )
     }
     val selectedStoreLabel = ItemFilterSorter.storeFilterSummaryLabel(

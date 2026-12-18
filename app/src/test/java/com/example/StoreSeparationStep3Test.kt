@@ -291,12 +291,19 @@ class StoreSeparationStep3Test {
                 feeRatePercent = 5, shippingCost = 160, expenseCost = 20,
                 isStore = false, storeId = "yahoo_furima"
             ),
-            // 親を変更した元ストアプリセット (stale な isStore が残っている)
+            // 親を他ストアへ変更した同名IDプリセット (案A: 整合で戻される)
             FeePreset(
                 id = "mercari", name = "メルカリ (ネコポス)",
                 feeRatePercent = 10, shippingCost = 210, expenseCost = 55,
+                isStore = false, storeId = "rakuma",
+                storeColor = "#000000", csvFormatHint = "stale"
+            ),
+            // 他ストア配下の通常発送プリセット (同名でない)
+            FeePreset(
+                id = "rakuma_large", name = "ラクマ大型",
+                feeRatePercent = 10, shippingCost = 750, expenseCost = 55,
                 isStore = true, storeId = "rakuma",
-                storeColor = "#DC2626", csvFormatHint = "mercari"
+                storeColor = "#2563EB", csvFormatHint = "rakuma"
             ),
             // 親なし
             FeePreset(
@@ -315,18 +322,54 @@ class StoreSeparationStep3Test {
         assertFalse(yupaket.isStore)
         assertEquals("yahoo_furima", yupaket.storeId)
 
-        // 親を他ストアへ変えたプリセットは発送プリセット化し、legacy を残さない
+        // 同名IDプリセットは他ストア配下化できず、ストアプリセットに固定される
+        // (色・CSVヒントもストア側の値へ揃う)
         val mercariPreset = aligned.first { it.id == "mercari" }
-        assertFalse(mercariPreset.isStore)
-        assertEquals("rakuma", mercariPreset.storeId)
-        assertEquals("", mercariPreset.storeColor)
+        assertTrue(mercariPreset.isStore)
+        assertEquals("mercari", mercariPreset.storeId)
+        assertEquals("#DC2626", mercariPreset.storeColor)
         assertEquals("", mercariPreset.csvFormatHint)
         // ストア自体は消えていない
         assertTrue(stores.any { it.id == "mercari" })
 
+        // 同名でない通常プリセットは他ストア配下の発送プリセット化でき、
+        // legacy を残さない (storeId は保持)
+        val rakumaLarge = aligned.first { it.id == "rakuma_large" }
+        assertFalse(rakumaLarge.isStore)
+        assertEquals("rakuma", rakumaLarge.storeId)
+        assertEquals("", rakumaLarge.storeColor)
+        assertEquals("", rakumaLarge.csvFormatHint)
+
         val custom = aligned.first { it.id == "custom_1" }
         assertFalse(custom.isStore)
         assertEquals("", custom.storeId)
+    }
+
+    @Test
+    fun alignPresetsWithStores_clearsDanglingParentStoreId() {
+        val stores = DefaultSettings.defaultStores
+        val presets = listOf(
+            // 親ストアが削除済み (stores に存在しない) の発送プリセット
+            FeePreset(
+                id = "orphan_preset", name = "親なし化した発送",
+                feeRatePercent = 10, shippingCost = 210, expenseCost = 55,
+                isStore = false, storeId = "deleted_store"
+            ),
+            // 親ストアが実在する発送プリセット (保持される)
+            FeePreset(
+                id = "yupaket_mini", name = "ゆうパケットポストmini",
+                feeRatePercent = 5, shippingCost = 160, expenseCost = 20,
+                isStore = false, storeId = "yahoo_furima"
+            )
+        )
+
+        val aligned = alignPresetsWithStores(presets, stores)
+        val orphan = aligned.first { it.id == "orphan_preset" }
+        assertFalse(orphan.isStore)
+        assertEquals("", orphan.storeId)
+
+        val yupaket = aligned.first { it.id == "yupaket_mini" }
+        assertEquals("yahoo_furima", yupaket.storeId)
     }
 
     @Test

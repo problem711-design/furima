@@ -408,3 +408,24 @@ test('レビューHigh1: ストア色変更→プリセット再保存で色が�
     assert.equal(synced.find(s => s.id === 'yahoo_furima').storeColor, '#00AA55',
         'プリセット再保存でストア色が旧色へ巻き戻った');
 });
+
+// ===== ストア分離ステップ2+3 Hydrogen再レビュー修正 ([中]): プリセット切替時のカード再描画 =====
+test('再レビュー中: プリセットドロップダウン切替で選択カードも再描画される', () => {
+    const { script } = step2Context();
+    // DOM 契約: 切替ハンドラはフォーム充填だけでなく選択状態を更新して再描画する
+    // (再描画しないとカードの「標準にする」「削除」が旧プリセットに作用する)
+    const block = extractJsBlock(script, 'function onSettingsPresetSelectChange');
+    assert.ok(block.includes('settingsPresetFormNew = false;'),
+        'onSettingsPresetSelectChange が新規フォーム状態を解除していない');
+    assert.ok(block.includes('settingsSelectedPresetId = presetId;'),
+        'onSettingsPresetSelectChange が選択プリセットIDを更新していない');
+    assert.ok(block.includes("settingsLastFilledPresetId = '';"),
+        'onSettingsPresetSelectChange がフォーム再充填を強制していない');
+    assert.ok(block.includes('renderSettingsModalLists();'),
+        'onSettingsPresetSelectChange が設定リストを再描画していない');
+    // ストア側ハンドラと同じパターンであること
+    const storeBlock = extractJsBlock(script, 'function onSettingsStoreSelectChange');
+    assert.ok(storeBlock.includes('settingsSelectedStoreId = storeId;')
+        && storeBlock.includes('renderSettingsStoreSection();'),
+        'ストア側切替ハンドラのパターンが想定と違う');
+});

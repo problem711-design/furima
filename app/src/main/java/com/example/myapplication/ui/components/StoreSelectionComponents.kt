@@ -153,6 +153,7 @@ internal fun StoreMultiSelectDropdown(
             )
             HorizontalDivider()
             stores.forEach { store ->
+                if (store.id.isBlank()) return@forEach
                 StoreFilterCheckboxRow(
                     label = store.name.ifBlank { store.id },
                     checked = store.id in selected,

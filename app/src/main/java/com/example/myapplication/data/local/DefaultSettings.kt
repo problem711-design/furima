@@ -216,22 +216,33 @@ fun deriveLegacyPresetStoreFields(
 }
 
 // ストア分離ステップ3: ストア一覧を正としてプリセット側を整合させる。
-// - 親ストア (storeId) が自身の id でないプリセットは発送プリセット扱いにし、
-//   legacy の isStore / storeColor / csvFormatHint を残さない
+// - 自身の id が登録ストアと一致するプリセットは常にストアプリセットとし、
+//   isStore=true / storeId=自身の id に固定する (案A「親ストア変更不可」を
+//   UI だけでなくデータ整合でも担保。他ストア配下への変更はここで戻す)。
+//   色・CSVヒントは derive 側でストアから導出される。
+// - それ以外で親ストア (storeId) が自身の id でないプリセットは発送プリセット
+//   扱いにし、legacy の isStore / storeColor / csvFormatHint を残さない
 //   (deriveLegacyPresetStoreFields は「自身の id と一致するストアがあるが
 //   storeId が他を指す」ケースでは何もしないため、ここで先に掃除する)。
-// - 自身の id と一致するストアがあるプリセットは derive 側で isStore 化され、
-//   色・CSVヒントがストアから導出される。
 fun alignPresetsWithStores(
     presets: List<FeePreset>,
     stores: List<StoreDefinition>
 ): List<FeePreset> {
+    val storeIds = stores.map { it.id.orEmptySafe() }.toSet()
     val cleaned = presets.map { preset ->
         val presetId = preset.id.orEmptySafe()
         val storeId = preset.storeId.orEmptySafe()
-        if (storeId.isNotBlank() && storeId != presetId) {
-            // 親ストアを持つ発送プリセット (storeId は保持する)
-            preset.copy(isStore = false, storeColor = "", csvFormatHint = "")
+        if (presetId.isNotBlank() && presetId in storeIds) {
+            // 同名IDプリセットはストアプリセットに固定 (他ストア配下化を戻す)
+            preset.copy(isStore = true, storeId = presetId)
+        } else if (storeId.isNotBlank() && storeId != presetId) {
+            if (storeId in storeIds) {
+                // 親ストアを持つ発送プリセット (storeId は保持する)
+                preset.copy(isStore = false, storeColor = "", csvFormatHint = "")
+            } else {
+                // 親ストアが存在しない (削除済み等) ダングリング参照は掃除する
+                preset.copy(isStore = false, storeId = "", storeColor = "", csvFormatHint = "")
+            }
         } else if (stores.none { it.id.orEmptySafe() == presetId }) {
             // 自身と一致するストアが無い (削除済み含む) なら自己参照も残さない
             preset.copy(isStore = false, storeId = "", storeColor = "", csvFormatHint = "")

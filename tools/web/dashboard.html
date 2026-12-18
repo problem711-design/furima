@@ -3522,7 +3522,12 @@
                 return;
             }
             const idx = (pcSettings.presets || []).findIndex(p => p.id === presetId);
-            if (idx >= 0) editPresetByIndex(idx);
+            if (idx >= 0) {
+                settingsPresetFormNew = false;
+                settingsSelectedPresetId = presetId;
+                settingsLastFilledPresetId = '';
+                renderSettingsModalLists();
+            }
         }
 
         function onSettingsTemplateSelectChange(category, templateId) {

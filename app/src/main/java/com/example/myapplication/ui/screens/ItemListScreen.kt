@@ -673,7 +673,7 @@ fun ItemListScreen(
                     onSelectionChange = { viewModel.setListStoreFilters(it) },
                     resolveStoreName = { storeId -> defaultSettings.resolveStoreName(storeId) },
                     testTag = "list_store_filter_dropdown",
-                    modifier = Modifier.weight(1.2f)
+                    modifier = Modifier.weight(1.1f)
                 )
                 SingleSelectDropdown(
                     options = listOf(
@@ -699,7 +699,7 @@ fun ItemListScreen(
                         viewModel.setSearchScope(SearchScope.valueOf(scopeName))
                     },
                     testTag = "list_search_scope_dropdown",
-                    modifier = Modifier.weight(0.8f)
+                    modifier = Modifier.weight(0.9f)
                 )
                 Text(
                     text = "${visibleItems.size} / ${filteredItems.size}件",
