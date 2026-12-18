@@ -120,7 +120,7 @@ test('§52 項目1: #toast が z-[200] 最前面で _hideTimer により連打�
     assert.ok(classSet.has('translate-y-20'));
 });
 
-test('§52 項目2: 全 19 モーダル背景が bindSafeBackdropClose 経由となりドラッグアウトで閉じない', () => {
+test('§52 項目2: 全 20 モーダル背景が bindSafeBackdropClose 経由となりドラッグアウトで閉じない', () => {
     const html = readFileSync(htmlPath, 'utf8');
     const modalIds = [
         'batch-edit-modal',
@@ -141,7 +141,8 @@ test('§52 項目2: 全 19 モーダル背景が bindSafeBackdropClose 経由と
         'template-editor-modal',
         'confirm-modal',
         'sales-breakdown-modal',
-        'tax-csv-modal'
+        'tax-csv-modal',
+        'csv-reconcile-modal'
     ];
     for (const id of modalIds) {
         const line = html.split('\n').find(l => l.includes(`id='${id}'`));
@@ -175,7 +176,7 @@ test('§52 項目2: 全 19 モーダル背景が bindSafeBackdropClose 経由と
         'closePhotoTrashModal', 'closePhotoTrashPreview', 'closeClaudeJobsModal',
         'closeCleanupModal', 'closeAddModal', 'closeEditModal', 'closeSettingsModal',
         'closeTemplateEditorModal', 'closeConfirmDialog',
-        'closeSalesBreakdownModal', 'closeTaxCsvModal'
+        'closeSalesBreakdownModal', 'closeTaxCsvModal', 'closeCsvReconcileModal'
     ];
     const sandbox = {
         document: {
@@ -367,7 +368,7 @@ test('Phase 2: 集計コントロール・集計表モーダル・確定申告CS
     assert.ok(html.includes('確定申告用売上CSV出力'), '確定申告CSVボタンがない');
     assert.ok(html.includes('function downloadTaxCsv('), 'downloadTaxCsv がない');
     assert.ok(html.includes('function downloadPcCsv()'), '既存 downloadPcCsv が消えている');
-    assert.ok(html.includes('v1.7 (Build 9)'), 'バージョン表記が Build 9 でない');
+    assert.ok(html.includes('v1.7 (Build 10)'), 'バージョン表記が Build 10 でない');
     // カードのストアバッジ・取下げ確認チップ
     assert.ok(html.includes('data-store-badges='), 'カードのストアバッジ枠がない');
     assert.ok(html.includes('他ストア取下げ確認'), '他ストア取下げ確認チップがない');

@@ -342,6 +342,17 @@
 
 ## 5. Phase 3: Yahoo!フリマ等 公式 CSV 突き合わせ機能（PC Web ＋ C# API）
 
+- 状態: **Phase 3 実装中（Build 10）**
+
+### 実 CSV 形式（Yahoo!フリマ `saleslist_*.csv`、実ファイル検証済み）
+
+- 列は **10 列**: `取扱内容,商品ID,取扱日,状態,売上,決済金額,落札システム利用料,販売手数料,送料,受取金額`（`落札システム利用料`・`受取金額` は通常 `"-"` で無視可）。
+- 商品タイトル（`取扱内容`）の切り詰めは **42 文字**（旧記述の 40 文字は誤り）。
+- **`売上` = 振込額 = `決済金額` − `販売手数料` − `送料`**（突き合わせ時の検算に使える。合わない行は要確認として扱える）。
+- **`決済金額` が `soldPrice` の源泉**。`販売手数料` が `"-"` の行は手数料 **0 円**（`actualFeeCost = 0` として反映する。`null` ではない）。
+- `状態 === '受取連絡待ち'` の行は決済金額・販売手数料・送料・受取金額が**全て `"-"`** で、`売上` 欄に価格が入る（確定前。`soldPrice` の源泉にはしない）。
+- 行末の末尾カンマは**実ファイルには無い**（パーサーは末尾カンマ有無の両対応にする）。
+
 ### Step 3-1: C# 一括突合反映 API (`POST /api/items/batch-reconcile`)
 `tools/FurimaServerNative.Core.cs` にルートを追加し、`FurimaServerNative.Items.cs` に `HandleBatchReconcileItems` を実装する。
 
@@ -382,29 +393,30 @@
   ```
 - **処理内容（`lock (lockObj)` 内で原子的に実行）**:
   - `updates` の各件に対し:
-    - `itemsDb` から `id == itemId`（非ゴミ箱・非 `MERGED`）を取得。
-    - `status`（`IsValidItemStatus` 検証）、`soldAt`、`soldPrice`、`actualFeeCost`（非null時 `>= 0`）、`shippingCost`（非null時 `useCustomSettings = true` にして更新）、`soldStore`、`externalOrderId` を更新。
+    - `itemsDb` から `id == itemId`（非ゴミ箱・非 `MERGED`）を取得。不在・ゴミ箱・`MERGED`・不正ステータスの件は全体を落とさずスキップ件数に数える。
+    - `status`（`IsValidItemStatus` 検証）、`soldAt`、`soldPrice`、`actualFeeCost`（非null時 `>= 0` に丸めて更新）、`shippingCost`（非null時 `useCustomSettings = true` にして更新）、`soldStore`、`externalOrderId` を更新。**全フィールド共通で「キー無し / `null` = 変更なし」**（`actualFeeCost` の明示 `null` もリセットではなく既存実績値の維持。CSV 側未確定項目で実績を消さないため。単体編集 `HandleUpdateItem` の明示 null リセットとは意図的に異なる）。`soldStore` 未指定時はトップレベル `storeId` を補完する。
     - `listedStores` に `soldStore` が含まれていなければ追記（既存値維持）。
-    - `profit` を再計算（`actualFeeCost` 反映）、`updatedAt = nowMs`、`syncedToPhone = false`、`EnsureItemSyncUuid(item)`、まとめ親なら子 `statusLabel` も連動、`title` が非nullかつ非空ならフォルダ内 `商品情報_説明文.txt` も更新。
+    - `profit` を再計算（`actualFeeCost` 反映）、`updatedAt = nowMs`、`syncedToPhone = false`、`EnsureItemSyncUuid(item)`、まとめ親なら子 `statusLabel` も連動、`title` が非nullかつ非空なら商品タイトルとフォルダ内 `商品情報_説明文.txt` も更新。
+    - 非売却系ステータスで来た場合は注記 9 に従い `soldPrice = 0` / `soldAt = null` / `soldStore = ""` / `actualFeeCost = null` / `externalOrderId = ""` にクリアする（`listedStores`・`costPrice` は残す）。
   - `creates` の各件（アプリ未登録だった売却品を新規作成する場合）:
-    - 新規 ID・UUID を採番して `itemsDb` へ追加、`createdAt = soldAt`（出品日不明のため売却日を初期値）、`updatedAt = nowMs`、`syncedToPhone = false`。
-  - 最後に `BumpDataRevision()` と `SaveItemsDbToDisk()` を 1 回だけ呼び、更新件数・新規件数を返却。
+    - 新規 ID・UUID を採番して `itemsDb` へ追加、`createdAt = soldAt`（出品日不明のため売却日を初期値。`soldAt` 未指定なら `nowMs`）、`updatedAt = nowMs`、`syncedToPhone = false`。`listedStores` / `soldStore` 未指定時はトップレベル `storeId` を補完し、フォルダと `商品情報_説明文.txt` も作成する。不正ステータスの件はスキップ件数に数える。
+  - 最後に `BumpDataRevision()` と `SaveItemsDbToDisk()` を 1 回だけ呼び（適用 0 件時は呼ばない）、`updatedCount` / `createdCount` / `skippedCount` / `affectedCount` / `createdIds` / `dataRevision` を返却。
 
 ### Step 3-2: PC Web CSV 突き合わせモーダル (`tools/web/dashboard.html`)
 1. **文字コード自動判別 ＆ RFC4180 CSV パーサー（純 JS、外部ライブラリ不要）**
    - `<input type='file' accept='.csv,text/csv'>` から `file.arrayBuffer()` で読み込み:
      - 先頭 3 バイトが UTF-8 BOM (`EF BB BF`)、または `new TextDecoder('utf-8', { fatal: true }).decode(buf)` が成功したら UTF-8。
      - それ以外は `new TextDecoder('shift_jis').decode(buf)` でデコード（Yahoo!フリマの CP932 に対応）。
-   - パーサーはクォート内改行・`""` エスケープ・行末の余剰カンマ（Yahoo! CSV 特有の末尾 `,`）を正しく処理する。
+   - パーサーはクォート内改行・`""` エスケープを正しく処理し、行末の末尾カンマは実ファイルには無いが有無どちらでも処理できるようにする。
 2. **Yahoo!フリマフォーマット正規化（`parseYahooFurimaCsvRows`）**
-   - 必須ヘッダ検出：`取扱内容`, `商品ID`, `取扱日`, `状態`, `売上`, `決済金額`, `販売手数料`, `送料`（`商品ID` 列が無い他ストア形式が来た場合でも空文字として処理し、**エラーで落とさない**）。
+   - 必須ヘッダ検出：`取扱内容`, `商品ID`, `取扱日`, `状態`, `売上`, `決済金額`, `販売手数料`, `送料`（実ファイルは上記「実 CSV 形式」の 10 列。`落札システム利用料`・`受取金額` は通常 `"-"` で無視可。`商品ID` 列が無い他ストア形式が来た場合でも空文字として処理し、**エラーで落とさない**）。
    - 日時パース：`"2026年12月17日 11時09分"` → `YYYY年M月D日 H時M分` 正規表現でローカル時刻 (`Asia/Tokyo` 前提のブラウザ `new Date(y, m-1, d, hh, mm)`) の epoch ms に変換。`YYYY/MM/DD HH:mm` / `YYYY-MM-DD` 形式にも対応。
-   - 数値パース：`"-"` や空文字やカンマ付き `"1,200"` を安全に処理（`"-"` → 手数料/送料なら `0`、決済金額が `"-"` の `受取連絡待ち` 行は `settlementAmount = null` とし、画面上で「確定前」と表示）。
+   - 数値パース：`"-"` や空文字やカンマ付き `"1,200"` を安全に処理（`販売手数料` が `"-"` なら 0 円＝`actualFeeCost = 0`、送料 `"-"` も `0`。`決済金額` が `soldPrice` の源泉で、`受取連絡待ち` 行は決済/手数料/送料/受取が全て `"-"`・`売上` 欄に価格が入るため `settlementAmount = null` とし、画面上で「確定前」と表示。確定行は `売上 = 決済金額 − 販売手数料 − 送料` の検算に使える）。
 3. **マッチングアルゴリズム（安全重視・重複消費防止）**
    - 対象外の除外：ゴミ箱、`MERGED` 子商品は候補プールから除外。
    - 各 CSV 行について以下の順で最適候補を 1 つ割り当てる（同じアプリ内 `item.id` が複数の CSV 行に二重割り当てされないよう `usedItemIds = new Set()` で管理）：
      1. **Tier 1（確定一致）**: CSV の `商品ID` が非空かつ `item.externalOrderId === csv.externalOrderId` に一致（再インポート時も同じ商品に当たる）。
-     2. **Tier 2（高精度候補）**: タイトル正規化文字列（全角英数・空白・記号除去・小文字化）の **先頭 35 文字が一致、またはアプリ側タイトルが CSV 40文字タイトルを前方包含** し、かつ **決済金額 (`settlementAmount`) と `soldPrice` または `price` が一致**。売却系アイテムや日付の近いものを優先。
+     2. **Tier 2（高精度候補）**: タイトル正規化文字列（全角英数・空白・記号除去・小文字化）の **先頭 35 文字が一致（CSV タイトルは 42 文字切り詰めのため先頭部分は残る）、またはアプリ側タイトルが CSV 側 42 文字タイトルを前方包含** し、かつ **決済金額 (`settlementAmount`) と `soldPrice` または `price` が一致**。売却系アイテムや日付の近いものを優先。
      3. **Tier 3（低精度候補・要確認）**: 上記に当てはまらない場合、タイトル類似（先頭12文字一致または主要単語一致）または価格一致のみを候補提示し、**デフォルトはチェック OFF** にしてユーザーがドロップダウンで正しい商品を選べるようにする。
      4. **未一致**: 「アプリ内未登録」として表示（必要ならチェックして新規 `SOLD` 作成を選べる、デフォルト OFF）。
    - **重要フィルタ**:
@@ -440,7 +452,7 @@
    - `dashboard-ui-phase6-16.test.mjs`:
      - 既存契約が壊れていないこと + inline `<script>` 構文チェック通過。
    - 新規 `csv-reconcile.test.mjs`（`node --test`）:
-     - Yahoo!フリマ実フォーマット（Shift-JIS / 末尾余剰カンマ / `"-"` 値 / 40文字切り詰めタイトル / 重複タイトル＋異なる `商品ID` / 手数料 0 円・59 円）のパースとマッチングロジック検証（JS 関数をテスト可能な形で抽出または VM 評価）。
+     - Yahoo!フリマ実フォーマット（Shift-JIS / 10 列 / 末尾カンマ無し（有無両対応） / `"-"` 値 / 42文字切り詰めタイトル / 重複タイトル＋異なる `商品ID` / 手数料 0 円・59 円）のパースとマッチングロジック検証（JS 関数をテスト可能な形で抽出または VM 評価）。
 
 ### 検証コマンド（CI 相当）
 - **PC C# ビルド & テスト**（Windows / CI で実行）:

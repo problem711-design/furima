@@ -925,6 +925,181 @@ internal partial class FurimaServerNative
         }
     }
 
+    // Phase 3 (Step 3-1): 公式 CSV 突き合わせの一括反映。
+    // updates (既存商品への売却実績反映) と creates (未登録売却品の新規作成) を
+    // lock 内で原子的に適用し、BumpDataRevision / SaveItemsDbToDisk は最後に 1 回だけ。
+    // 個別の不正・不在は全体を落とさずスキップ件数に数える。全フィールド完全任意 (注記8)。
+    private static void HandleBatchReconcileItems(HttpListenerRequest req, HttpListenerResponse res)
+    {
+        try
+        {
+            string jsonStr;
+            using (var reader = new StreamReader(req.InputStream, Encoding.UTF8))
+            {
+                jsonStr = reader.ReadToEnd();
+            }
+            JObject json = string.IsNullOrWhiteSpace(jsonStr) ? new JObject() : JObject.Parse(jsonStr);
+
+            string fallbackStoreId = HasNonNullToken(json, "storeId") ? json["storeId"].ToString().Trim() : "";
+            var defaults = SyncStore.GetDefaultSettings();
+
+            int updatedCount = 0;
+            int createdCount = 0;
+            int skippedCount = 0;
+            var createdIds = new List<int>();
+            var pendingTxtWrites = new List<KeyValuePair<string, string>>();
+
+            lock (lockObj)
+            {
+                long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+                JArray updates = json["updates"] as JArray;
+                if (updates != null)
+                {
+                    foreach (JToken tok in updates)
+                    {
+                        JObject entry = tok as JObject;
+                        if (entry == null) { skippedCount++; continue; }
+                        int itemId = ParseIntSafe(entry["itemId"], 0);
+                        if (itemId <= 0) { skippedCount++; continue; }
+
+                        var item = itemsDb.Find(i => i != null && i.ContainsKey("id") && ParseIntSafe(i["id"], 0) == itemId);
+                        if (item == null || IsItemTrashed(item)) { skippedCount++; continue; }
+                        string curStatus = GetItemStringSafe(item, "status").Trim();
+                        int mergedParentId = item.ContainsKey("mergedParentId") ? ParseIntSafe(item["mergedParentId"], 0) : 0;
+                        if (curStatus == "MERGED" || mergedParentId > 0) { skippedCount++; continue; }
+
+                        if (!ApplyReconcileUpdateToItem(item, entry, fallbackStoreId, nowMs))
+                        {
+                            skippedCount++;
+                            continue;
+                        }
+                        EnsureItemSyncUuid(item);
+                        updatedCount++;
+
+                        // まとめ親なら子 statusLabel を連動させる (HandleUpdateItem と同じ流儀)
+                        int childCount = item.ContainsKey("mergedChildCount") ? ParseIntSafe(item["mergedChildCount"], 0) : 0;
+                        if (childCount > 0)
+                        {
+                            string nextStatus = GetItemStringSafe(item, "status");
+                            foreach (var child in itemsDb)
+                            {
+                                if (child != null && child.ContainsKey("mergedParentId") && ParseIntSafe(child["mergedParentId"], 0) == itemId)
+                                {
+                                    child["statusLabel"] = GetMergedChildStatusLabel(nextStatus);
+                                    child["updatedAt"] = nowMs;
+                                    child["syncedToPhone"] = false;
+                                }
+                            }
+                        }
+
+                        // title が明示された場合のみ説明文 txt を更新する
+                        if (HasNonNullToken(entry, "title") && !string.IsNullOrWhiteSpace(entry["title"].ToString()))
+                        {
+                            try
+                            {
+                                string title = GetItemStringSafe(item, "title");
+                                string description = GetItemStringSafe(item, "description");
+                                int price = Math.Max(0, ParseIntSafe(item.ContainsKey("price") ? item["price"] : null, 0));
+                                int profit = ParseIntSafe(item.ContainsKey("profit") ? item["profit"] : null, 0);
+                                string statusLabel = GetItemStringSafe(item, "statusLabel");
+                                string targetDir = ResolveOrCreateItemFolder(itemId, title);
+                                string txtPath = Path.Combine(targetDir, "商品情報_説明文.txt");
+                                string txtContent = "【商品ID】 " + itemId + "\r\n" +
+                                    "【タイトル】 " + title + "\r\n" +
+                                    "【販売価格】 ¥" + price.ToString("N0") + "\r\n" +
+                                    "【純利益】 ¥" + profit.ToString("N0") + "\r\n" +
+                                    "【ステータス】 " + statusLabel + "\r\n\r\n" +
+                                    "--- 商品説明 ---\r\n" + description;
+                                pendingTxtWrites.Add(new KeyValuePair<string, string>(txtPath, txtContent));
+                            }
+                            catch (Exception tex)
+                            {
+                                Console.WriteLine("突き合わせ更新 説明文txt例外: " + tex.Message);
+                            }
+                        }
+                    }
+                }
+
+                JArray creates = json["creates"] as JArray;
+                if (creates != null)
+                {
+                    foreach (JToken tok in creates)
+                    {
+                        JObject entry = tok as JObject;
+                        if (entry == null) { skippedCount++; continue; }
+
+                        int newId = 1;
+                        foreach (var i in itemsDb)
+                        {
+                            if (i == null || !i.ContainsKey("id")) continue;
+                            int id = ParseIntSafe(i["id"], 0);
+                            if (id >= newId) newId = id + 1;
+                        }
+
+                        var newItem = BuildReconcileCreatedItem(
+                            entry, newId, Guid.NewGuid().ToString(), nowMs, fallbackStoreId,
+                            defaults.defaultFeeRatePercent, defaults.defaultShippingCost, defaults.defaultExpenseCost);
+                        if (newItem == null) { skippedCount++; continue; }
+
+                        itemsDb.Add(newItem);
+                        createdCount++;
+                        createdIds.Add(newId);
+
+                        try
+                        {
+                            string title = GetItemStringSafe(newItem, "title");
+                            string description = GetItemStringSafe(newItem, "description");
+                            int price = Math.Max(0, ParseIntSafe(newItem["price"], 0));
+                            int profit = ParseIntSafe(newItem["profit"], 0);
+                            string statusLabel = GetItemStringSafe(newItem, "statusLabel");
+                            string targetDir = ResolveOrCreateItemFolder(newId, title);
+                            string txtPath = Path.Combine(targetDir, "商品情報_説明文.txt");
+                            string txtContent = "【商品ID】 " + newId + "\r\n" +
+                                "【タイトル】 " + title + "\r\n" +
+                                "【販売価格】 ¥" + price.ToString("N0") + "\r\n" +
+                                "【純利益】 ¥" + profit.ToString("N0") + "\r\n" +
+                                "【ステータス】 " + statusLabel + "\r\n\r\n" +
+                                "--- 商品説明 ---\r\n" + description;
+                            pendingTxtWrites.Add(new KeyValuePair<string, string>(txtPath, txtContent));
+                        }
+                        catch (Exception tex)
+                        {
+                            Console.WriteLine("突き合わせ新規 説明文txt例外: " + tex.Message);
+                        }
+                    }
+                }
+            }
+
+            foreach (var tw in pendingTxtWrites)
+            {
+                try { File.WriteAllText(tw.Key, tw.Value, Encoding.UTF8); } catch { }
+            }
+
+            if (updatedCount + createdCount > 0)
+            {
+                BumpDataRevision();
+                SaveItemsDbToDisk();
+            }
+            SendJson(res, new Dictionary<string, object>
+            {
+                { "status", "ok" },
+                { "updatedCount", updatedCount },
+                { "createdCount", createdCount },
+                { "skippedCount", skippedCount },
+                { "affectedCount", updatedCount + createdCount },
+                { "createdIds", createdIds },
+                { "dataRevision", GetDataRevision() }
+            });
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("BatchReconcileItems エラー: " + ex.Message);
+            res.StatusCode = 500;
+            SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", ex.Message } });
+        }
+    }
+
     private static void HandleEmptyTrash(HttpListenerResponse res)
     {
         try
@@ -1306,6 +1481,248 @@ internal partial class FurimaServerNative
     {
         int fee = actualFeeCost.HasValue ? actualFeeCost.Value : (calcPrice * feeRatePercent / 100);
         return Math.Max(0, calcPrice - fee - shippingCost - expenseCost);
+    }
+
+    // Phase 3: listedStores へストアIDを追記する (既存値維持・重複排除・空は無操作)。
+    internal static string AppendListedStore(string listedStores, string storeId)
+    {
+        string normalized = NormalizeListedStores(listedStores);
+        string s = storeId == null ? "" : storeId.Trim();
+        if (s.Length == 0) return normalized;
+        if (normalized.Length == 0) return NormalizeListedStores(s);
+        return NormalizeListedStores(normalized + "," + s);
+    }
+
+    // Phase 3: JSON キーが存在し、かつ明示 null でないこと。
+    // batch-reconcile では「キー無し / null = 変更なし」を全フィールド共通の規則とする
+    // (HandleUpdateItem の actualFeeCost 明示 null リセットとは意図的に異なる。
+    //  CSV 側で未確定の項目が既存の実績値を消さないため)。
+    private static bool HasNonNullToken(JObject json, string key)
+    {
+        return json != null && json[key] != null && json[key].Type != JTokenType.Null;
+    }
+
+    // Phase 3: batch-reconcile の updates 1 件をアイテム辞書へ適用する核ロジック。
+    // 不正ステータス・MERGED 等で適用できない場合は false を返し、辞書は変更しない。
+    // ファイル IO (説明文 txt) と子 statusLabel 連動は呼び出し側が行う。
+    internal static bool ApplyReconcileUpdateToItem(Dictionary<string, object> item, JObject entry, string fallbackStoreId, long nowMs)
+    {
+        if (item == null || entry == null) return false;
+
+        string curStatus = GetItemStringSafe(item, "status").Trim();
+        if (curStatus.Length == 0) curStatus = "LISTED";
+        if (curStatus == "MERGED") return false;
+
+        string nextStatus = curStatus;
+        if (HasNonNullToken(entry, "status"))
+        {
+            string requestedStatus = entry["status"].ToString().Trim();
+            if (requestedStatus.Length > 0)
+            {
+                if (!IsValidItemStatus(requestedStatus)) return false;
+                nextStatus = requestedStatus;
+            }
+        }
+        if (!IsValidItemStatus(nextStatus)) return false;
+        bool soldFamily = IsSoldFamily(nextStatus);
+
+        string title = GetItemStringSafe(item, "title");
+        if (HasNonNullToken(entry, "title") && !string.IsNullOrWhiteSpace(entry["title"].ToString()))
+        {
+            title = entry["title"].ToString();
+        }
+        string description = GetItemStringSafe(item, "description");
+        if (HasNonNullToken(entry, "description")) description = entry["description"].ToString();
+
+        int price = Math.Max(0, ParseIntSafe(item.ContainsKey("price") ? item["price"] : null, 0));
+        if (HasNonNullToken(entry, "price")) price = Math.Max(0, ParseIntSafe(entry["price"], price));
+        int soldPrice = Math.Max(0, ParseIntSafe(item.ContainsKey("soldPrice") ? item["soldPrice"] : null, 0));
+        if (HasNonNullToken(entry, "soldPrice")) soldPrice = Math.Max(0, ParseIntSafe(entry["soldPrice"], soldPrice));
+        if (soldFamily && soldPrice <= 0) soldPrice = price;
+
+        int shipping = item.ContainsKey("shippingCost") && item["shippingCost"] != null ? ParseIntSafe(item["shippingCost"], 210) : 210;
+        int feeRate = item.ContainsKey("feeRatePercent") && item["feeRatePercent"] != null ? ParseIntSafe(item["feeRatePercent"], 5) : 5;
+        int expense = item.ContainsKey("expenseCost") && item["expenseCost"] != null ? ParseIntSafe(item["expenseCost"], 55) : 55;
+        bool useCustom = item.ContainsKey("useCustomSettings") && ParseBoolSafe(item["useCustomSettings"], false);
+        if (HasNonNullToken(entry, "shippingCost"))
+        {
+            shipping = Math.Max(0, ParseIntSafe(entry["shippingCost"], shipping));
+            useCustom = true;
+        }
+        if (HasNonNullToken(entry, "expenseCost"))
+        {
+            expense = Math.Max(0, ParseIntSafe(entry["expenseCost"], expense));
+            useCustom = true;
+        }
+        if (HasNonNullToken(entry, "feeRatePercent"))
+        {
+            feeRate = Math.Max(0, ParseIntSafe(entry["feeRatePercent"], feeRate));
+            useCustom = true;
+        }
+        if (HasNonNullToken(entry, "useCustomSettings") && ParseBoolSafe(entry["useCustomSettings"], false)) useCustom = true;
+
+        string listedStores = NormalizeListedStores(GetItemStringSafe(item, "listedStores"));
+        if (HasNonNullToken(entry, "listedStores")) listedStores = NormalizeListedStores(entry["listedStores"].ToString());
+        string soldStore = GetItemStringSafe(item, "soldStore").Trim();
+        if (HasNonNullToken(entry, "soldStore")) soldStore = entry["soldStore"].ToString().Trim();
+        else if (soldFamily && !string.IsNullOrWhiteSpace(fallbackStoreId)) soldStore = fallbackStoreId.Trim();
+        string externalOrderId = GetItemStringSafe(item, "externalOrderId").Trim();
+        if (HasNonNullToken(entry, "externalOrderId")) externalOrderId = entry["externalOrderId"].ToString().Trim();
+        int costPrice = Math.Max(0, ParseIntSafe(item.ContainsKey("costPrice") ? item["costPrice"] : null, 0));
+        if (HasNonNullToken(entry, "costPrice")) costPrice = Math.Max(0, ParseIntSafe(entry["costPrice"], costPrice));
+
+        // actualFeeCost: 非 null 時のみ更新 (>= 0 に丸め)。null / キー無し / 変換不能は既存値維持。
+        int? actualFeeCost = GetItemActualFeeCostSafe(item);
+        if (HasNonNullToken(entry, "actualFeeCost"))
+        {
+            int? parsedFee = ParseNullableIntSafe(entry["actualFeeCost"]);
+            if (parsedFee.HasValue) actualFeeCost = Math.Max(0, parsedFee.Value);
+        }
+
+        long existingSoldAt = item.ContainsKey("soldAt") && item["soldAt"] != null ? ParseLongSafe(item["soldAt"], 0) : 0;
+        long requestedSoldAt = HasNonNullToken(entry, "soldAt") ? ParseLongSafe(entry["soldAt"], 0) : 0;
+
+        // 注記9: 非売却系では売却系項目をクリアする (listedStores / costPrice は残す)
+        if (!soldFamily)
+        {
+            soldPrice = 0;
+            soldStore = "";
+            actualFeeCost = null;
+            externalOrderId = "";
+        }
+        else
+        {
+            listedStores = AppendListedStore(listedStores, soldStore);
+        }
+
+        int calcPrice = (soldFamily && soldPrice > 0) ? soldPrice : price;
+        int profit = CalcProfitWithActualFee(calcPrice, feeRate, shipping, expense, actualFeeCost);
+
+        item["title"] = title;
+        item["description"] = description;
+        item["price"] = price;
+        item["soldPrice"] = soldFamily ? soldPrice : 0;
+        item["status"] = nextStatus;
+        item["statusLabel"] = GetStatusLabel(nextStatus);
+        item["shippingCost"] = shipping;
+        item["feeRatePercent"] = feeRate;
+        item["expenseCost"] = expense;
+        item["useCustomSettings"] = useCustom;
+        item["profit"] = profit;
+        item["listedStores"] = listedStores;
+        item["soldStore"] = soldStore;
+        item["costPrice"] = costPrice;
+        item["actualFeeCost"] = actualFeeCost;
+        item["externalOrderId"] = externalOrderId;
+        item["soldAt"] = soldFamily ? (object)(requestedSoldAt > 0 ? requestedSoldAt : (existingSoldAt > 0 ? existingSoldAt : nowMs)) : null;
+        item["updatedAt"] = nowMs;
+        item["syncedToPhone"] = false;
+        return true;
+    }
+
+    // Phase 3: batch-reconcile の creates 1 件から新規アイテム辞書を組み立てる。
+    // 不正ステータスの場合は null を返す。全フィールド任意 (注記8)。
+    internal static Dictionary<string, object> BuildReconcileCreatedItem(
+        JObject entry, int newId, string newUuid, long nowMs, string fallbackStoreId,
+        int defaultFeeRatePercent, int defaultShippingCost, int defaultExpenseCost)
+    {
+        if (entry == null) return null;
+
+        string status = "SOLD";
+        if (HasNonNullToken(entry, "status") && !string.IsNullOrWhiteSpace(entry["status"].ToString()))
+        {
+            status = entry["status"].ToString().Trim();
+            if (!IsValidItemStatus(status)) return null;
+        }
+        bool soldFamily = IsSoldFamily(status);
+
+        string title = HasNonNullToken(entry, "title") && !string.IsNullOrWhiteSpace(entry["title"].ToString())
+            ? entry["title"].ToString() : "新規商品";
+        string description = HasNonNullToken(entry, "description") ? entry["description"].ToString() : "";
+
+        int price = HasNonNullToken(entry, "price") ? Math.Max(0, ParseIntSafe(entry["price"], 0)) : 0;
+        int soldPrice = HasNonNullToken(entry, "soldPrice") ? Math.Max(0, ParseIntSafe(entry["soldPrice"], 0)) : 0;
+        if (price <= 0) price = soldPrice;
+        if (soldFamily && soldPrice <= 0) soldPrice = price;
+
+        int shippingCost = HasNonNullToken(entry, "shippingCost")
+            ? Math.Max(0, ParseIntSafe(entry["shippingCost"], defaultShippingCost)) : defaultShippingCost;
+        int feeRatePercent = HasNonNullToken(entry, "feeRatePercent")
+            ? Math.Max(0, ParseIntSafe(entry["feeRatePercent"], defaultFeeRatePercent)) : defaultFeeRatePercent;
+        int expenseCost = HasNonNullToken(entry, "expenseCost")
+            ? Math.Max(0, ParseIntSafe(entry["expenseCost"], defaultExpenseCost)) : defaultExpenseCost;
+        bool useCustomSettings = HasNonNullToken(entry, "shippingCost")
+            || HasNonNullToken(entry, "expenseCost")
+            || HasNonNullToken(entry, "feeRatePercent")
+            || (HasNonNullToken(entry, "useCustomSettings") && ParseBoolSafe(entry["useCustomSettings"], false));
+
+        string soldStore = HasNonNullToken(entry, "soldStore")
+            ? entry["soldStore"].ToString().Trim()
+            : (fallbackStoreId == null ? "" : fallbackStoreId.Trim());
+        string listedStores = HasNonNullToken(entry, "listedStores")
+            ? NormalizeListedStores(entry["listedStores"].ToString())
+            : NormalizeListedStores(fallbackStoreId);
+        string externalOrderId = HasNonNullToken(entry, "externalOrderId") ? entry["externalOrderId"].ToString().Trim() : "";
+        int costPrice = HasNonNullToken(entry, "costPrice") ? Math.Max(0, ParseIntSafe(entry["costPrice"], 0)) : 0;
+        int? actualFeeCost = null;
+        if (HasNonNullToken(entry, "actualFeeCost"))
+        {
+            int? parsedFee = ParseNullableIntSafe(entry["actualFeeCost"]);
+            if (parsedFee.HasValue) actualFeeCost = Math.Max(0, parsedFee.Value);
+        }
+        long requestedSoldAt = HasNonNullToken(entry, "soldAt") ? ParseLongSafe(entry["soldAt"], 0) : 0;
+
+        // 注記9: 非売却系では売却系項目をクリアする (listedStores / costPrice は残す)
+        if (!soldFamily)
+        {
+            soldPrice = 0;
+            soldStore = "";
+            actualFeeCost = null;
+            externalOrderId = "";
+        }
+        else
+        {
+            listedStores = AppendListedStore(listedStores, soldStore);
+        }
+
+        int calcPrice = (soldFamily && soldPrice > 0) ? soldPrice : price;
+        int profit = CalcProfitWithActualFee(calcPrice, feeRatePercent, shippingCost, expenseCost, actualFeeCost);
+        long createdAt = (soldFamily && requestedSoldAt > 0) ? requestedSoldAt : nowMs;
+
+        return new Dictionary<string, object>
+        {
+            { "id", newId },
+            { "syncUuid", newUuid },
+            { "deletedAt", null },
+            { "title", title },
+            { "description", description },
+            { "status", status },
+            { "statusLabel", GetStatusLabel(status) },
+            { "price", price },
+            { "soldPrice", soldFamily ? soldPrice : 0 },
+            { "profit", profit },
+            { "shippingCost", shippingCost },
+            { "feeRatePercent", feeRatePercent },
+            { "expenseCost", expenseCost },
+            { "useCustomSettings", useCustomSettings },
+            { "listedStores", listedStores },
+            { "soldStore", soldStore },
+            { "costPrice", costPrice },
+            { "actualFeeCost", actualFeeCost },
+            { "externalOrderId", externalOrderId },
+            { "mergedChildCount", 0 },
+            { "mergedChildTitles", "" },
+            { "originalTotalBundlePrice", 0 },
+            { "discountAmount", 0 },
+            { "bundleLevel", 0 },
+            { "isShared", true },
+            { "isDeleted", false },
+            { "syncedToPhone", false },
+            { "createdAt", createdAt },
+            { "updatedAt", nowMs },
+            { "soldAt", soldFamily ? (object)(requestedSoldAt > 0 ? requestedSoldAt : nowMs) : null },
+            { "photos", new List<Dictionary<string, object>>() }
+        };
     }
 
     private static void ExtractPhotosSafe(object photosObj, int parentId, int childId, string childTitle, ref int photoOrder, List<Dictionary<string, object>> parentPhotos)

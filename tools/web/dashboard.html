@@ -253,6 +253,10 @@
                             <button type='button' onclick='downloadTaxCsv()' class='w-full bg-teal-700 hover:bg-teal-800 text-white font-medium py-1.5 px-2.5 rounded-lg text-xs flex items-center justify-center gap-1.5 transition'>
                                 <i class='fa-solid fa-file-csv text-xs'></i> 確定申告用売上CSV出力
                             </button>
+                            <button type='button' onclick='openCsvReconcileFilePicker()' class='w-full bg-teal-700 hover:bg-teal-800 text-white font-medium py-1.5 px-2.5 rounded-lg text-xs flex items-center justify-center gap-1.5 transition'>
+                                <i class='fa-solid fa-file-import text-xs'></i> 売上CSV突き合わせ
+                            </button>
+                            <input type='file' id='csv-reconcile-file-input' accept='.csv,text/csv' onchange='handleCsvReconcileFileSelect(event)' class='hidden'>
                         </div>
                     </div>
                 </div>
@@ -346,7 +350,7 @@
                     </div>
                     <div class='bg-slate-50 p-2 rounded border border-slate-100 flex items-center justify-between text-[11px]'>
                         <span class='text-slate-600 font-medium'>バージョン</span>
-                        <span class='font-mono font-bold text-slate-700'>v1.7 (Build 9)</span>
+                        <span class='font-mono font-bold text-slate-700'>v1.7 (Build 10)</span>
                     </div>
                     <button onclick='openCleanupModal()' class='w-full bg-amber-700 hover:bg-amber-800 text-white font-medium py-1.5 px-2.5 rounded-lg text-xs flex items-center justify-center gap-1.5 transition'>
                         <i class='fa-solid fa-broom text-xs'></i> 売却30日経過写真の整理
@@ -1592,6 +1596,37 @@
         </div>
     </div>
 
+    <!-- Phase 3 (Build 10): 公式売上CSV突き合わせプレビューモーダル -->
+    <div id='csv-reconcile-modal' role='dialog' aria-modal='true' aria-label='売上CSV突き合わせ' class='fixed inset-0 bg-black/60 z-[160] hidden flex items-center justify-center p-4'>
+        <div class='bg-white rounded-xl max-w-4xl w-full max-h-[92vh] shadow-2xl flex flex-col overflow-hidden border border-slate-200' onclick='event.stopPropagation()'>
+            <div class='bg-teal-800 text-white px-5 py-3.5 flex items-center justify-between shrink-0'>
+                <div>
+                    <h3 class='font-bold text-sm tracking-tight'>売上CSV突き合わせ</h3>
+                    <p id='csv-reconcile-summary' class='text-[11px] text-teal-100'></p>
+                </div>
+                <button aria-label='閉じる' onclick='closeCsvReconcileModal()' class='text-teal-100 hover:text-white text-lg font-bold p-1 transition'><i class='fa-solid fa-xmark'></i></button>
+            </div>
+            <div class='px-4 pt-3 pb-2 shrink-0 space-y-2'>
+                <div class='flex flex-wrap items-center gap-x-4 gap-y-2'>
+                    <label class='flex items-center gap-1.5 text-xs font-bold text-slate-700'>
+                        販売ストア
+                        <select id='csv-reconcile-store-select' onchange='onCsvReconcileStoreChange()' class='text-xs font-bold bg-white border border-slate-300 rounded-md px-1.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-teal-600 cursor-pointer'></select>
+                    </label>
+                    <label class='flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer'>
+                        <input type='checkbox' id='csv-reconcile-align-title' onchange='onCsvReconcileAlignTitleChange()' class='w-4 h-4 cursor-pointer'>
+                        タイトルもCSV表記に揃える
+                    </label>
+                </div>
+                <p class='text-[11px] text-slate-500 leading-relaxed'>売上金行の確定一致・高精度候補だけを既定でチェックします。受取連絡待ち・要確認候補・アプリ内未登録・同期済みは既定OFFです。対象商品はドロップダウンで変更できます。</p>
+            </div>
+            <div id='csv-reconcile-rows' class='px-4 pb-3 flex-1 overflow-y-auto custom-scroll space-y-2'></div>
+            <div class='bg-slate-100 px-5 py-3 border-t border-slate-200 flex items-center justify-end gap-2 shrink-0'>
+                <button type='button' onclick='closeCsvReconcileModal()' class='px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-200 rounded-lg transition'>キャンセル</button>
+                <button type='button' id='csv-reconcile-apply-btn' onclick='applyCsvReconcile()' class='px-5 py-2 text-xs font-bold bg-teal-700 hover:bg-teal-800 disabled:bg-slate-400 disabled:cursor-not-allowed text-white rounded-lg shadow-sm transition'>一括反映（0件）</button>
+            </div>
+        </div>
+    </div>
+
     <!-- メインスクリプト -->
     <script>
         const AUTH_TOKEN = '__AUTH_TOKEN__';
@@ -2157,7 +2192,8 @@
                 ['template-editor-modal', closeTemplateEditorModal],
                 ['confirm-modal', () => closeConfirmDialog(false)],
                 ['sales-breakdown-modal', closeSalesBreakdownModal],
-                ['tax-csv-modal', closeTaxCsvModal]
+                ['tax-csv-modal', closeTaxCsvModal],
+                ['csv-reconcile-modal', closeCsvReconcileModal]
             ];
             modalBackdropBindings.forEach(([id, fn]) => bindSafeBackdropClose(id, fn));
         }
@@ -2165,7 +2201,7 @@
         // モーダルのフォーカス管理: 開いたらモーダル内へ移動し、閉じたら元の要素へ戻す。開いている間は Tab をモーダル内に留める
         const modalFocusStack = [];
         function initModalFocusManagement() {
-            const modalIds = ['batch-edit-modal', 'merge-modal', 'photo-viewer-modal', 'photo-lightbox-modal', 'claude-references-modal', 'claude-reference-picker-modal', 'claude-reference-preview-modal', 'claude-custom-register-modal', 'photo-trash-modal', 'photo-trash-preview-modal', 'claude-jobs-modal', 'cleanup-modal', 'add-modal', 'edit-modal', 'settings-modal', 'template-editor-modal', 'confirm-modal', 'sales-breakdown-modal', 'tax-csv-modal'];
+            const modalIds = ['batch-edit-modal', 'merge-modal', 'photo-viewer-modal', 'photo-lightbox-modal', 'claude-references-modal', 'claude-reference-picker-modal', 'claude-reference-preview-modal', 'claude-custom-register-modal', 'photo-trash-modal', 'photo-trash-preview-modal', 'claude-jobs-modal', 'cleanup-modal', 'add-modal', 'edit-modal', 'settings-modal', 'template-editor-modal', 'confirm-modal', 'sales-breakdown-modal', 'tax-csv-modal', 'csv-reconcile-modal'];
             const focusableSel = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
             const visibleFocusables = (root) => Array.from(root.querySelectorAll(focusableSel)).filter((n) => !n.disabled && n.type !== 'hidden' && n.offsetParent !== null);
             modalIds.forEach((id) => {
@@ -2321,6 +2357,7 @@
                 }
                 if (e.key === 'Escape') {
                     const fallbackModals = [
+                        ['csv-reconcile-modal', closeCsvReconcileModal],
                         ['tax-csv-modal', closeTaxCsvModal],
                         ['sales-breakdown-modal', closeSalesBreakdownModal],
                         ['template-editor-modal', closeTemplateEditorModal],
@@ -4073,6 +4110,790 @@
             document.body.removeChild(a);
             setTimeout(() => URL.revokeObjectURL(url), 1000);
             showToast('確定申告用売上CSVをダウンロードしました (' + result.count + '件)');
+        }
+
+        // ===== Phase 3 (Build 10): Yahoo!フリマ等 公式売上CSV突き合わせ =====
+        // 計画書 §5 Step 3-2・§1 注記7/8。単一 script 内に置き、CSV由来文字列は
+        // 必ず textContent で表示する。externalOrderId / ストアは完全任意で、
+        // 未入力でもエラーにしない (空の外部IDで既存IDを上書きしない)。
+        let csvReconcileState = null;
+
+        // 文字コード判定: UTF-8 BOM または UTF-8 fatal デコード成功なら UTF-8、
+        // それ以外は Shift-JIS (Yahoo!フリマ実ファイルの CP932) として読む。
+        function decodeCsvArrayBuffer(buffer) {
+            const bytes = new Uint8Array(buffer || []);
+            let text = null;
+            if (bytes.length >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) {
+                text = new TextDecoder('utf-8').decode(bytes);
+            } else {
+                try {
+                    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+                } catch (e) {
+                    text = new TextDecoder('shift_jis').decode(bytes);
+                }
+            }
+            return text.replace(/^\uFEFF/, '');
+        }
+
+        // RFC4180 パーサ (純JS): クォート内改行・二重クォートエスケープ・
+        // CRLF/LF/CR・末尾余剰カンマに対応する。閉じクォートが無い末尾も落とさない。
+        function parseCsvText(text) {
+            const src = String(text == null ? '' : text).replace(/^\uFEFF/, '');
+            const rows = [];
+            let row = [];
+            let field = '';
+            let fieldStarted = false;
+            let inQuotes = false;
+            for (let i = 0; i < src.length; i++) {
+                const ch = src[i];
+                if (inQuotes) {
+                    if (ch === '"') {
+                        if (src[i + 1] === '"') { field += '"'; i++; }
+                        else inQuotes = false;
+                    } else {
+                        field += ch;
+                    }
+                    continue;
+                }
+                if (ch === '"' && !fieldStarted) {
+                    inQuotes = true;
+                    fieldStarted = true;
+                } else if (ch === ',') {
+                    row.push(field);
+                    field = '';
+                    fieldStarted = false;
+                } else if (ch === '\r' || ch === '\n') {
+                    if (ch === '\r' && src[i + 1] === '\n') i++;
+                    row.push(field);
+                    rows.push(row);
+                    row = [];
+                    field = '';
+                    fieldStarted = false;
+                } else {
+                    field += ch;
+                    fieldStarted = true;
+                }
+            }
+            if (fieldStarted || field !== '' || row.length > 0) {
+                row.push(field);
+                rows.push(row);
+            }
+            return rows;
+        }
+
+        // 金額セル: カンマ・円記号・空白を除去。ダッシュ・空・変換不能は null。
+        function parseCsvMoneyOrNull(raw) {
+            const cleaned = String(raw == null ? '' : raw).trim()
+                .replace(/[\s,，¥￥円]/g, '');
+            if (cleaned === '' || cleaned === '-' || cleaned === '－' || cleaned === '—') return null;
+            if (!/^-?\d+(\.\d+)?$/.test(cleaned)) return null;
+            const n = Number(cleaned);
+            return isFinite(n) ? Math.round(n) : null;
+        }
+
+        function isCsvDashCell(raw) {
+            const v = String(raw == null ? '' : raw).trim();
+            return v === '-' || v === '－' || v === '—';
+        }
+
+        // 取扱日: 日本語表記 / スラッシュ / ハイフン形式をローカル時刻の epoch ms へ。
+        function parseCsvDateTimeToMs(raw) {
+            const v = String(raw == null ? '' : raw).trim();
+            if (!v) return null;
+            let m = v.match(/^(\d{4})年(\d{1,2})月(\d{1,2})日(?:\s*(\d{1,2})時(\d{1,2})分(?:(\d{1,2})秒)?)?$/);
+            if (!m) m = v.match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})(?:[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?$/);
+            if (!m) return null;
+            const y = parseInt(m[1], 10);
+            const mo = parseInt(m[2], 10);
+            const d = parseInt(m[3], 10);
+            const hh = m[4] ? parseInt(m[4], 10) : 0;
+            const mm = m[5] ? parseInt(m[5], 10) : 0;
+            const ss = m[6] ? parseInt(m[6], 10) : 0;
+            const date = new Date(y, mo - 1, d, hh, mm, ss);
+            if (date.getFullYear() !== y || date.getMonth() !== mo - 1 || date.getDate() !== d
+                || date.getHours() !== hh || date.getMinutes() !== mm || date.getSeconds() !== ss) return null;
+            return date.getTime();
+        }
+
+        function formatCsvReconcileDateTime(ms) {
+            if (!ms || ms <= 0) return '取扱日不明';
+            const d = new Date(ms);
+            if (isNaN(d.getTime())) return '取扱日不明';
+            const pad = (n) => String(n).padStart(2, '0');
+            return d.getFullYear() + '/' + pad(d.getMonth() + 1) + '/' + pad(d.getDate())
+                + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+        }
+
+        // Yahoo!フリマ実形式 (10列) の正規化。商品ID列が無い形式でも落とさず
+        // externalOrderId を空文字にする (注記8: 識別子は完全任意)。
+        // 手数料・送料のダッシュは 0 円、決済金額のダッシュは null (確定前)。
+        // 空欄は未知として null のままにし、反映時に既存値を消さない。
+        function parseYahooFurimaCsvRows(input) {
+            const rows = Array.isArray(input) ? input : parseCsvText(input);
+            let headerIndex = -1;
+            let headers = [];
+            for (let i = 0; i < rows.length; i++) {
+                const cells = (rows[i] || []).map(c => String(c == null ? '' : c).trim().replace(/^\uFEFF/, ''));
+                if (cells.includes('取扱内容') && cells.includes('取扱日')) {
+                    headerIndex = i;
+                    headers = cells;
+                    break;
+                }
+            }
+            if (headerIndex < 0) {
+                throw new Error('売上CSVのヘッダー（取扱内容・取扱日など）が見つかりません');
+            }
+            const required = ['取扱内容', '取扱日', '状態', '売上', '決済金額', '販売手数料', '送料'];
+            const missing = required.filter(name => !headers.includes(name));
+            if (missing.length > 0) {
+                throw new Error('売上CSVに必要な列がありません: ' + missing.join('・'));
+            }
+            const col = (name) => headers.indexOf(name);
+            const cell = (row, name) => {
+                const idx = col(name);
+                if (idx < 0 || idx >= row.length) return '';
+                return String(row[idx] == null ? '' : row[idx]);
+            };
+            const result = [];
+            for (let i = headerIndex + 1; i < rows.length; i++) {
+                const row = rows[i] || [];
+                if (row.every(c => String(c == null ? '' : c).trim() === '')) continue;
+                const statusText = cell(row, '状態').trim();
+                const salesAmount = parseCsvMoneyOrNull(cell(row, '売上'));
+                const settlementAmount = parseCsvMoneyOrNull(cell(row, '決済金額'));
+                const feeRaw = cell(row, '販売手数料');
+                const shippingRaw = cell(row, '送料');
+                const feeAmount = isCsvDashCell(feeRaw) ? 0 : parseCsvMoneyOrNull(feeRaw);
+                const shippingAmount = isCsvDashCell(shippingRaw) ? 0 : parseCsvMoneyOrNull(shippingRaw);
+                let payoutCheckOk = null;
+                if (salesAmount != null && settlementAmount != null && feeAmount != null && shippingAmount != null) {
+                    payoutCheckOk = (salesAmount === settlementAmount - feeAmount - shippingAmount);
+                }
+                result.push({
+                    index: result.length + 1,
+                    title: cell(row, '取扱内容').trim(),
+                    externalOrderId: cell(row, '商品ID').trim(),
+                    soldAtMs: parseCsvDateTimeToMs(cell(row, '取扱日')),
+                    statusText: statusText,
+                    isSettled: statusText === '売上金',
+                    isPendingReceipt: statusText === '受取連絡待ち',
+                    salesAmount: salesAmount,
+                    settlementAmount: settlementAmount,
+                    feeAmount: feeAmount,
+                    shippingAmount: shippingAmount,
+                    priceHintAmount: settlementAmount != null ? settlementAmount : salesAmount,
+                    payoutCheckOk: payoutCheckOk
+                });
+            }
+            return result;
+        }
+
+        // マッチング用タイトル正規化: 全角英数等を NFKC で寄せ、小文字化して
+        // 空白・記号を除去する (CSV側は42文字切り詰めのため前方一致で見る)。
+        function normalizeCsvTitleForMatch(title) {
+            return String(title == null ? '' : title)
+                .normalize('NFKC')
+                .toLowerCase()
+                .replace(/[^a-z0-9\u3040-\u30fa\u30fc-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/g, '');
+        }
+
+        function csvTitleCommonPrefixLength(a, b) {
+            const limit = Math.min(a.length, b.length);
+            let n = 0;
+            while (n < limit && a[n] === b[n]) n++;
+            return n;
+        }
+
+        function isCsvReconcileCandidateItem(item) {
+            return !!item && !isItemTrashed(item) && item.status !== 'MERGED'
+                && !(item.mergedParentId && item.mergedParentId > 0);
+        }
+
+        // 既にCSVと完全一致しているか (同期済み)。決済金額が確定していない行は対象外。
+        function isCsvRowSyncedWithItem(csvRow, item) {
+            if (!csvRow || !item || item.status !== 'SOLD') return false;
+            if (csvRow.settlementAmount == null || csvRow.feeAmount == null || csvRow.shippingAmount == null) return false;
+            if (!csvRow.soldAtMs || Number(item.soldAt) !== csvRow.soldAtMs) return false;
+            if (csvRow.externalOrderId && String(item.externalOrderId || '') !== csvRow.externalOrderId) return false;
+            if (Number(item.soldPrice) !== csvRow.settlementAmount) return false;
+            if (item.actualFeeCost == null || Number(item.actualFeeCost) !== csvRow.feeAmount) return false;
+            if (Number(item.shippingCost) !== csvRow.shippingAmount) return false;
+            return true;
+        }
+
+        function csvReconcileCandidateScore(csvRow, item, csvNorm, itemNorm) {
+            let score = 0;
+            if (isSoldFamilyStatus(item.status)) score += 10000;
+            if (item.status === 'SOLD') score += 1000;
+            else if (item.status === 'LISTED') score += 100;
+            const priceHint = csvRow.priceHintAmount;
+            if (priceHint != null && priceHint > 0) {
+                if (Number(item.soldPrice) === priceHint) score += 500;
+                else if (Number(item.price) === priceHint) score += 300;
+            }
+            if (csvRow.externalOrderId && String(item.externalOrderId || '') === csvRow.externalOrderId) score += 5000;
+            else if (!String(item.externalOrderId || '')) score += 50;
+            score += Math.min(csvTitleCommonPrefixLength(csvNorm, itemNorm), 42) * 10;
+            const itemDateMs = Number(item.soldAt) > 0 ? Number(item.soldAt) : (Number(item.createdAt) || 0);
+            if (csvRow.soldAtMs && itemDateMs > 0) {
+                const diffDays = Math.abs(csvRow.soldAtMs - itemDateMs) / (24 * 60 * 60 * 1000);
+                score -= Math.min(diffDays, 3650);
+            }
+            return score;
+        }
+
+        // マッチング本体。Tier 1 (商品ID) を全行先に確定させてから Tier 2 / 3 を
+        // 割り当てることで、タイトル一致の行が後続行のID一致商品を奪わない。
+        // usedItemIds で同じ商品の二重割り当てを防ぐ。既に別IDが付いた商品は
+        // Tier 2/3 の自動候補から外す (手動選択では選べる)。
+        function matchCsvReconcileRows(csvRows, items) {
+            const candidates = (items || []).filter(isCsvReconcileCandidateItem).map(item => ({
+                item: item,
+                norm: normalizeCsvTitleForMatch(item.title)
+            }));
+            const entries = (csvRows || []).map(csvRow => ({
+                csvRow: csvRow,
+                csvNorm: normalizeCsvTitleForMatch(csvRow.title),
+                tier: 'NONE',
+                itemId: null,
+                selectedValue: '__CREATE__',
+                checked: false,
+                synced: false,
+                badgeLabel: 'アプリ内未登録',
+                matchReason: '一致する商品が見つかりません'
+            }));
+            const usedItemIds = new Set();
+            const hasDifferentExternalId = (csvRow, item) => !!csvRow.externalOrderId
+                && !!String(item.externalOrderId || '')
+                && String(item.externalOrderId || '') !== csvRow.externalOrderId;
+            const isTier2 = (entry, cand) => {
+                if (hasDifferentExternalId(entry.csvRow, cand.item)) return false;
+                if (entry.csvRow.settlementAmount == null) return false;
+                const settlement = entry.csvRow.settlementAmount;
+                if (Number(cand.item.soldPrice) !== settlement && Number(cand.item.price) !== settlement) return false;
+                const common = csvTitleCommonPrefixLength(entry.csvNorm, cand.norm);
+                if (common >= 35) return true;
+                if (entry.csvNorm === cand.norm && entry.csvNorm.length >= 4) return true;
+                const shorter = Math.min(entry.csvNorm.length, cand.norm.length);
+                return shorter >= 12 && common === shorter;
+            };
+            const isTier3 = (entry, cand) => {
+                if (hasDifferentExternalId(entry.csvRow, cand.item)) return false;
+                const common = csvTitleCommonPrefixLength(entry.csvNorm, cand.norm);
+                if (common >= 12) return true;
+                const shorter = Math.min(entry.csvNorm.length, cand.norm.length);
+                if (shorter >= 8 && common === shorter) return true;
+                const priceHint = entry.csvRow.priceHintAmount;
+                return priceHint != null && priceHint > 0
+                    && (Number(cand.item.soldPrice) === priceHint || Number(cand.item.price) === priceHint);
+            };
+            const tierDefs = [
+                {
+                    tier: 'TIER1', badgeLabel: '確定一致（商品ID）', matchReason: '商品IDが完全一致',
+                    eligible: (entry, cand) => !!entry.csvRow.externalOrderId
+                        && String(cand.item.externalOrderId || '') === entry.csvRow.externalOrderId
+                },
+                {
+                    tier: 'TIER2', badgeLabel: '高精度候補', matchReason: 'タイトル前方一致＋決済金額一致',
+                    eligible: isTier2
+                },
+                {
+                    tier: 'TIER3', badgeLabel: '要確認候補', matchReason: 'タイトル類似または価格一致のみ',
+                    eligible: isTier3
+                }
+            ];
+            tierDefs.forEach(def => {
+                entries.forEach(entry => {
+                    if (entry.tier !== 'NONE') return;
+                    let best = null;
+                    let bestScore = null;
+                    candidates.forEach(cand => {
+                        if (usedItemIds.has(cand.item.id)) return;
+                        if (!def.eligible(entry, cand)) return;
+                        const score = csvReconcileCandidateScore(entry.csvRow, cand.item, entry.csvNorm, cand.norm);
+                        if (best === null || score > bestScore
+                            || (score === bestScore && cand.item.id < best.item.id)) {
+                            best = cand;
+                            bestScore = score;
+                        }
+                    });
+                    if (best) {
+                        entry.tier = def.tier;
+                        entry.itemId = best.item.id;
+                        entry.selectedValue = String(best.item.id);
+                        entry.badgeLabel = def.badgeLabel;
+                        entry.matchReason = def.matchReason;
+                        usedItemIds.add(best.item.id);
+                    }
+                });
+            });
+            const itemById = new Map(candidates.map(cand => [cand.item.id, cand.item]));
+            entries.forEach(entry => {
+                const item = entry.itemId != null ? itemById.get(entry.itemId) : null;
+                entry.synced = !!item && isCsvRowSyncedWithItem(entry.csvRow, item);
+                if (entry.synced) entry.badgeLabel = '同期済み';
+                entry.autoSelectedValue = entry.selectedValue;
+                entry.checked = entry.csvRow.isSettled
+                    && (entry.tier === 'TIER1' || entry.tier === 'TIER2')
+                    && !entry.synced
+                    && entry.csvRow.payoutCheckOk !== false
+                    && !!entry.csvRow.soldAtMs;
+                delete entry.csvNorm;
+            });
+            return entries;
+        }
+
+        // チェック済み行の重複・対象未選択を検証する。問題があれば文言を返す。
+        function validateCsvReconcileSelection(entries, items) {
+            const seenItemIds = new Set();
+            const seenCreateExternalIds = new Set();
+            const existingExternalIds = new Set((items || [])
+                .filter(isCsvReconcileCandidateItem)
+                .map(item => String(item.externalOrderId || ''))
+                .filter(id => !!id));
+            for (const entry of (entries || [])) {
+                if (!entry.checked) continue;
+                if (!entry.selectedValue) {
+                    return 'チェック済みの行に対象商品が未選択のものがあります（商品を選ぶか、新規作成を選んでください）';
+                }
+                if (entry.selectedValue === '__CREATE__') {
+                    const extId = entry.csvRow.externalOrderId;
+                    if (extId && seenCreateExternalIds.has(extId)) {
+                        return '新規作成する商品IDが重複しています: ' + extId;
+                    }
+                    if (extId && existingExternalIds.has(extId)) {
+                        return '商品ID ' + extId + ' は既にアプリ内にあります。新規作成ではなく対象商品を選んでください';
+                    }
+                    if (extId) seenCreateExternalIds.add(extId);
+                } else {
+                    if (seenItemIds.has(entry.selectedValue)) {
+                        return '同じ商品が複数のCSV行の反映対象になっています（商品ID ' + entry.selectedValue + '）';
+                    }
+                    seenItemIds.add(entry.selectedValue);
+                }
+            }
+            return '';
+        }
+
+        // batch-reconcile への送信ペイロード構築。キー無し = 変更なしの契約に合わせ、
+        // 未確定 (決済金額 null) の行では売却額・手数料・送料を送らない。
+        // 手数料ダッシュの確定行は actualFeeCost: 0 を明示送信する。
+        function buildCsvReconcilePayload(entries, opts) {
+            opts = opts || {};
+            const storeId = opts.storeId || '';
+            const itemById = opts.itemById || null;
+            const updates = [];
+            const creates = [];
+            (entries || []).forEach(entry => {
+                if (!entry.checked || !entry.selectedValue) return;
+                const csvRow = entry.csvRow;
+                if (entry.selectedValue === '__CREATE__') {
+                    const price = csvRow.settlementAmount != null ? csvRow.settlementAmount
+                        : (csvRow.salesAmount != null ? csvRow.salesAmount : 0);
+                    const create = {
+                        title: csvRow.title || '新規商品',
+                        status: 'SOLD',
+                        price: price,
+                        soldPrice: price,
+                        costPrice: 0
+                    };
+                    if (csvRow.soldAtMs) create.soldAt = csvRow.soldAtMs;
+                    if (csvRow.settlementAmount != null && csvRow.feeAmount != null) create.actualFeeCost = csvRow.feeAmount;
+                    if (csvRow.settlementAmount != null && csvRow.shippingAmount != null) create.shippingCost = csvRow.shippingAmount;
+                    if (opts.expenseCost != null) create.expenseCost = opts.expenseCost;
+                    if (csvRow.externalOrderId) create.externalOrderId = csvRow.externalOrderId;
+                    if (storeId) {
+                        create.soldStore = storeId;
+                        create.listedStores = storeId;
+                    }
+                    creates.push(create);
+                    return;
+                }
+                const itemId = parseInt(entry.selectedValue, 10);
+                if (!itemId || itemId <= 0) return;
+                const update = { itemId: itemId, status: 'SOLD' };
+                if (csvRow.soldAtMs) update.soldAt = csvRow.soldAtMs;
+                if (csvRow.settlementAmount != null) {
+                    update.soldPrice = csvRow.settlementAmount;
+                    if (csvRow.feeAmount != null) update.actualFeeCost = csvRow.feeAmount;
+                    if (csvRow.shippingAmount != null) update.shippingCost = csvRow.shippingAmount;
+                }
+                if (csvRow.externalOrderId) update.externalOrderId = csvRow.externalOrderId;
+                if (storeId) update.soldStore = storeId;
+                if (opts.alignTitle && csvRow.title) {
+                    const item = itemById ? itemById.get(itemId) : null;
+                    if (!item || item.title !== csvRow.title) update.title = csvRow.title;
+                }
+                updates.push(update);
+            });
+            return { storeId: storeId, updates: updates, creates: creates };
+        }
+
+        // 各行の変更プレビュー文言 (CSV由来文字列は呼び出し側で textContent 表示)。
+        function buildCsvReconcilePreviewText(entry, item, opts) {
+            opts = opts || {};
+            const csvRow = entry.csvRow;
+            const lines = [];
+            if (csvRow.isPendingReceipt) lines.push('受取連絡待ち（確定前・既定OFFの参考表示）');
+            if (csvRow.payoutCheckOk === false) lines.push('⚠ 売上検算が合いません（売上 ≠ 決済金額 − 手数料 − 送料）。既定OFF');
+            if (!csvRow.soldAtMs) lines.push('⚠ 取扱日を読み取れませんでした。既定OFF');
+            if (entry.selectedValue === '__CREATE__') {
+                const price = csvRow.settlementAmount != null ? csvRow.settlementAmount : csvRow.salesAmount;
+                lines.push('新規SOLD商品として作成: ' + (price != null ? formatYen(price) : '価格不明'));
+                if (csvRow.settlementAmount != null) {
+                    lines.push('手数料 ' + (csvRow.feeAmount != null ? formatYen(csvRow.feeAmount) : '—')
+                        + ' / 送料 ' + (csvRow.shippingAmount != null ? formatYen(csvRow.shippingAmount) : '—'));
+                } else {
+                    lines.push('決済金額は確定前のため、手数料・送料は既定値で作成します');
+                }
+                return lines.join('\n');
+            }
+            if (!item) {
+                lines.push('対象商品が未選択です（ドロップダウンで選ぶか、新規作成を選んでください）');
+                return lines.join('\n');
+            }
+            const changes = [];
+            if (item.status !== 'SOLD') changes.push('ステータス ' + (item.status || '不明') + ' → SOLD');
+            if (csvRow.soldAtMs && Number(item.soldAt) !== csvRow.soldAtMs) {
+                changes.push('売却日 ' + (Number(item.soldAt) > 0 ? formatCsvReconcileDateTime(Number(item.soldAt)) : '未設定')
+                    + ' → ' + formatCsvReconcileDateTime(csvRow.soldAtMs));
+            }
+            if (csvRow.settlementAmount == null) {
+                changes.push('決済金額は確定前（売却額・手数料・送料は変更なし）');
+            } else {
+                if (Number(item.soldPrice) !== csvRow.settlementAmount) {
+                    changes.push('売却額 ' + (Number(item.soldPrice) > 0 ? formatYen(Number(item.soldPrice)) : '未設定')
+                        + ' → ' + formatYen(csvRow.settlementAmount));
+                }
+                if (csvRow.feeAmount != null && (item.actualFeeCost == null || Number(item.actualFeeCost) !== csvRow.feeAmount)) {
+                    const currentFee = item.actualFeeCost != null
+                        ? formatYen(Number(item.actualFeeCost))
+                        : '料率' + (item.useCustomSettings && item.feeRatePercent != null
+                            ? item.feeRatePercent : (opts.defaultFeeRatePercent != null ? opts.defaultFeeRatePercent : 5)) + '%';
+                    changes.push('手数料 ' + currentFee + ' → ' + formatYen(csvRow.feeAmount));
+                }
+                if (csvRow.shippingAmount != null && Number(item.shippingCost) !== csvRow.shippingAmount) {
+                    changes.push('送料 ' + formatYen(Number(item.shippingCost) || 0) + ' → ' + formatYen(csvRow.shippingAmount));
+                }
+            }
+            if (csvRow.externalOrderId && String(item.externalOrderId || '') !== csvRow.externalOrderId) {
+                changes.push('外部商品ID ' + (item.externalOrderId || '未設定') + ' → ' + csvRow.externalOrderId);
+            }
+            if (opts.storeId && String(item.soldStore || '') !== opts.storeId) {
+                changes.push('販売ストア ' + (item.soldStore || '未設定') + ' → ' + (opts.storeName || opts.storeId));
+            }
+            if (opts.alignTitle && csvRow.title && item.title !== csvRow.title) {
+                changes.push('タイトルをCSV表記に揃えます');
+            }
+            if (changes.length === 0) lines.push('変更なし（同期済み）');
+            else lines.push(changes.join(' / '));
+            return lines.join('\n');
+        }
+
+        function openCsvReconcileFilePicker() {
+            const input = document.getElementById('csv-reconcile-file-input');
+            if (!input) return;
+            input.value = '';
+            input.click();
+        }
+
+        function closeCsvReconcileModal() {
+            const modal = document.getElementById('csv-reconcile-modal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        async function handleCsvReconcileFileSelect(event) {
+            const input = event && event.target ? event.target : null;
+            const file = input && input.files && input.files.length > 0 ? input.files[0] : null;
+            if (input) input.value = '';
+            if (!file) return;
+            try {
+                showToast('売上CSVを読み込んでいます...');
+                const buffer = await file.arrayBuffer();
+                const text = decodeCsvArrayBuffer(buffer);
+                const csvRows = parseYahooFurimaCsvRows(text);
+                if (csvRows.length === 0) {
+                    notifyError('売上CSVにデータ行がありませんでした');
+                    return;
+                }
+                // 最新の商品・プリセットで突き合わせる
+                await fetchSettings();
+                await fetchItemsOnly();
+                const entries = matchCsvReconcileRows(csvRows, allItems);
+                csvReconcileState = {
+                    fileName: file.name || '',
+                    entries: entries,
+                    storeId: 'yahoo_furima',
+                    alignTitle: false
+                };
+                renderCsvReconcileModal();
+                document.getElementById('csv-reconcile-modal').classList.remove('hidden');
+            } catch (e) {
+                notifyError('売上CSVの読み込みに失敗しました: ' + e.message);
+            }
+        }
+
+        function csvReconcileStoreEntries() {
+            const entries = [];
+            const seen = new Set();
+            getStorePresets().forEach(p => {
+                const id = presetStoreId(p);
+                if (id && !seen.has(id)) {
+                    seen.add(id);
+                    entries.push({ id: id, name: p.name || id, expenseCost: p.expenseCost });
+                }
+            });
+            if (!seen.has('yahoo_furima')) {
+                entries.unshift({ id: 'yahoo_furima', name: 'Yahoo!フリマ', expenseCost: null });
+            }
+            return entries;
+        }
+
+        function csvReconcileItemOptionLabel(item) {
+            const price = Number(item.soldPrice) > 0 ? Number(item.soldPrice) : (Number(item.price) || 0);
+            return '#' + item.id + ' [' + statusLabelOf(item.status) + '] ' + (item.title || '無題')
+                + ' / ' + formatYen(price)
+                + (item.externalOrderId ? ' / ' + item.externalOrderId : '');
+        }
+
+        function appendCsvReconcileSelectOption(select, value, label) {
+            const opt = document.createElement('option');
+            opt.value = value;
+            opt.textContent = label;
+            select.appendChild(opt);
+        }
+
+        // 対象商品ドロップダウンの全候補投入。行数×商品数が多い場合は
+        // 初回フォーカス時まで遅延してDOM肥大を避ける。
+        function populateCsvReconcileItemSelect(select, entry) {
+            if (!select || select.dataset.populated === '1') return;
+            const current = entry.selectedValue || '';
+            select.innerHTML = '';
+            appendCsvReconcileSelectOption(select, '', '対象なし（適用しない）');
+            appendCsvReconcileSelectOption(select, '__CREATE__', '新規SOLD商品として作成');
+            const candidates = allItems.filter(isCsvReconcileCandidateItem).slice().sort((a, b) => {
+                const aSold = isSoldFamilyStatus(a.status) ? 0 : 1;
+                const bSold = isSoldFamilyStatus(b.status) ? 0 : 1;
+                if (aSold !== bSold) return aSold - bSold;
+                return (b.id || 0) - (a.id || 0);
+            });
+            candidates.forEach(item => {
+                appendCsvReconcileSelectOption(select, String(item.id), csvReconcileItemOptionLabel(item));
+            });
+            select.value = current;
+            select.dataset.populated = '1';
+        }
+
+        function csvReconcileBadgeClass(entry) {
+            if (entry.synced && entry.selectedValue === entry.autoSelectedValue) {
+                return 'bg-emerald-100 text-emerald-800 border-emerald-300';
+            }
+            switch (entry.tier) {
+                case 'TIER1': return 'bg-emerald-600 text-white border-emerald-600';
+                case 'TIER2': return 'bg-indigo-600 text-white border-indigo-600';
+                case 'TIER3': return 'bg-amber-100 text-amber-900 border-amber-400';
+                default: return 'bg-slate-100 text-slate-700 border-slate-300';
+            }
+        }
+
+        function refreshCsvReconcileRow(entry) {
+            if (!entry._previewEl) return;
+            const itemById = new Map(allItems.map(item => [item.id, item]));
+            const itemId = parseInt(entry.selectedValue, 10);
+            const item = itemId > 0 ? (itemById.get(itemId) || null) : null;
+            entry._previewEl.textContent = buildCsvReconcilePreviewText(entry, item, {
+                storeId: csvReconcileState ? csvReconcileState.storeId : '',
+                storeName: csvReconcileState ? resolveStoreName(csvReconcileState.storeId) : '',
+                alignTitle: csvReconcileState ? csvReconcileState.alignTitle : false,
+                defaultFeeRatePercent: pcSettings.defaultFeeRatePercent
+            });
+            if (entry._badgeEl) {
+                const manual = entry.selectedValue !== entry.autoSelectedValue;
+                entry._badgeEl.textContent = manual ? '手動選択' : entry.badgeLabel;
+                entry._badgeEl.className = 'inline-flex items-center px-1.5 py-px rounded-full border text-[11px] font-bold '
+                    + (manual ? 'bg-violet-600 text-white border-violet-600' : csvReconcileBadgeClass(entry));
+            }
+        }
+
+        function updateCsvReconcileSummary() {
+            if (!csvReconcileState) return;
+            const entries = csvReconcileState.entries;
+            const checked = entries.filter(e => e.checked);
+            const checkedCreates = checked.filter(e => e.selectedValue === '__CREATE__').length;
+            const syncedCount = entries.filter(e => e.synced).length;
+            const pendingCount = entries.filter(e => e.csvRow.isPendingReceipt).length;
+            const unmatchedCount = entries.filter(e => e.tier === 'NONE').length;
+            const summaryEl = document.getElementById('csv-reconcile-summary');
+            if (summaryEl) {
+                summaryEl.textContent = (csvReconcileState.fileName ? csvReconcileState.fileName + ' / ' : '')
+                    + '全' + entries.length + '行・反映対象 ' + checked.length + '件'
+                    + '（新規作成 ' + checkedCreates + '件）'
+                    + ' / 同期済み ' + syncedCount + '件 / 受取連絡待ち ' + pendingCount + '件'
+                    + ' / アプリ内未登録 ' + unmatchedCount + '件';
+            }
+            const applyBtn = document.getElementById('csv-reconcile-apply-btn');
+            if (applyBtn) {
+                applyBtn.disabled = checked.length === 0;
+                applyBtn.textContent = '一括反映（' + checked.length + '件）';
+            }
+        }
+
+        function renderCsvReconcileModal() {
+            if (!csvReconcileState) return;
+            const storeSelect = document.getElementById('csv-reconcile-store-select');
+            if (storeSelect) {
+                storeSelect.innerHTML = '';
+                csvReconcileStoreEntries().forEach(entry => {
+                    appendCsvReconcileSelectOption(storeSelect, entry.id, entry.name);
+                });
+                storeSelect.value = csvReconcileState.storeId;
+                if (storeSelect.value !== csvReconcileState.storeId) {
+                    csvReconcileState.storeId = storeSelect.value || 'yahoo_furima';
+                }
+            }
+            const alignCheckbox = document.getElementById('csv-reconcile-align-title');
+            if (alignCheckbox) alignCheckbox.checked = !!csvReconcileState.alignTitle;
+
+            const rowsEl = document.getElementById('csv-reconcile-rows');
+            if (!rowsEl) return;
+            rowsEl.innerHTML = '';
+            const candidateCount = allItems.filter(isCsvReconcileCandidateItem).length;
+            const populateImmediately = csvReconcileState.entries.length * Math.max(candidateCount, 1) <= 30000;
+            const itemById = new Map(allItems.map(item => [item.id, item]));
+
+            csvReconcileState.entries.forEach(entry => {
+                const csvRow = entry.csvRow;
+                const rowEl = document.createElement('div');
+                rowEl.className = 'flex items-start gap-2.5 border border-slate-200 rounded-lg p-2.5 bg-white';
+
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.checked = !!entry.checked;
+                checkbox.className = 'mt-1 w-4 h-4 shrink-0 cursor-pointer';
+                checkbox.setAttribute('aria-label', 'この行を反映対象にする');
+                checkbox.addEventListener('change', () => {
+                    entry.checked = checkbox.checked;
+                    updateCsvReconcileSummary();
+                });
+                rowEl.appendChild(checkbox);
+
+                const mainEl = document.createElement('div');
+                mainEl.className = 'flex-1 min-w-0 space-y-1';
+
+                const titleLine = document.createElement('div');
+                titleLine.className = 'flex items-start gap-1.5 flex-wrap';
+                const badge = document.createElement('span');
+                entry._badgeEl = badge;
+                titleLine.appendChild(badge);
+                const titleEl = document.createElement('span');
+                titleEl.className = 'text-xs font-bold text-slate-800 break-words min-w-0';
+                titleEl.textContent = csvRow.title || '（タイトルなし）';
+                titleLine.appendChild(titleEl);
+                mainEl.appendChild(titleLine);
+
+                const metaEl = document.createElement('p');
+                metaEl.className = 'text-[11px] text-slate-600 font-mono break-words';
+                metaEl.textContent = formatCsvReconcileDateTime(csvRow.soldAtMs)
+                    + ' / ' + (csvRow.statusText || '状態不明')
+                    + ' / 決済 ' + (csvRow.settlementAmount != null ? formatYen(csvRow.settlementAmount) : '確定前')
+                    + ' / 手数料 ' + (csvRow.feeAmount != null ? formatYen(csvRow.feeAmount) : '—')
+                    + ' / 送料 ' + (csvRow.shippingAmount != null ? formatYen(csvRow.shippingAmount) : '—')
+                    + ' / 売上 ' + (csvRow.salesAmount != null ? formatYen(csvRow.salesAmount) : '—')
+                    + ' / ' + (csvRow.externalOrderId || 'IDなし');
+                mainEl.appendChild(metaEl);
+
+                const select = document.createElement('select');
+                select.className = 'w-full text-xs bg-white border border-slate-300 rounded-md px-1.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-teal-600 cursor-pointer';
+                select.setAttribute('aria-label', '反映対象の商品');
+                appendCsvReconcileSelectOption(select, '', '対象なし（適用しない）');
+                appendCsvReconcileSelectOption(select, '__CREATE__', '新規SOLD商品として作成');
+                const autoItemId = parseInt(entry.selectedValue, 10);
+                if (autoItemId > 0 && itemById.has(autoItemId)) {
+                    appendCsvReconcileSelectOption(select, String(autoItemId), csvReconcileItemOptionLabel(itemById.get(autoItemId)));
+                }
+                select.value = entry.selectedValue || '';
+                if (populateImmediately) populateCsvReconcileItemSelect(select, entry);
+                else select.addEventListener('focus', () => populateCsvReconcileItemSelect(select, entry));
+                select.addEventListener('change', () => {
+                    entry.selectedValue = select.value;
+                    refreshCsvReconcileRow(entry);
+                    updateCsvReconcileSummary();
+                });
+                mainEl.appendChild(select);
+
+                const previewEl = document.createElement('p');
+                previewEl.className = 'text-[11px] text-slate-500 whitespace-pre-line leading-relaxed';
+                entry._previewEl = previewEl;
+                mainEl.appendChild(previewEl);
+
+                rowEl.appendChild(mainEl);
+                rowsEl.appendChild(rowEl);
+                refreshCsvReconcileRow(entry);
+            });
+            updateCsvReconcileSummary();
+        }
+
+        function onCsvReconcileStoreChange() {
+            if (!csvReconcileState) return;
+            const storeSelect = document.getElementById('csv-reconcile-store-select');
+            csvReconcileState.storeId = storeSelect ? storeSelect.value : 'yahoo_furima';
+            csvReconcileState.entries.forEach(refreshCsvReconcileRow);
+            updateCsvReconcileSummary();
+        }
+
+        function onCsvReconcileAlignTitleChange() {
+            if (!csvReconcileState) return;
+            const alignCheckbox = document.getElementById('csv-reconcile-align-title');
+            csvReconcileState.alignTitle = !!(alignCheckbox && alignCheckbox.checked);
+            csvReconcileState.entries.forEach(refreshCsvReconcileRow);
+        }
+
+        async function applyCsvReconcile() {
+            return guardedOp('csv-reconcile-apply', async () => {
+                if (!csvReconcileState) return;
+                const validationError = validateCsvReconcileSelection(csvReconcileState.entries, allItems);
+                if (validationError) {
+                    notifyError(validationError);
+                    return;
+                }
+                const storeEntry = csvReconcileStoreEntries().find(e => e.id === csvReconcileState.storeId);
+                const payload = buildCsvReconcilePayload(csvReconcileState.entries, {
+                    storeId: csvReconcileState.storeId,
+                    alignTitle: csvReconcileState.alignTitle,
+                    expenseCost: storeEntry && storeEntry.expenseCost != null
+                        ? storeEntry.expenseCost : pcSettings.defaultExpenseCost,
+                    itemById: new Map(allItems.map(item => [item.id, item]))
+                });
+                if (payload.updates.length === 0 && payload.creates.length === 0) {
+                    showToast('反映対象が選択されていません');
+                    return;
+                }
+                const applyBtn = document.getElementById('csv-reconcile-apply-btn');
+                if (applyBtn) {
+                    applyBtn.disabled = true;
+                    applyBtn.textContent = '反映中...';
+                }
+                try {
+                    const res = await fetch('/api/items/batch-reconcile', {
+                        method: 'POST',
+                        headers: getHeaders(),
+                        body: JSON.stringify(payload)
+                    });
+                    let data = null;
+                    try { data = await res.json(); } catch (e) { data = null; }
+                    if (!res.ok) {
+                        throw new Error((data && data.message) ? data.message : ('HTTP ' + res.status));
+                    }
+                    closeCsvReconcileModal();
+                    await fetchItems();
+                    showToast('CSV突き合わせ完了: 更新 ' + (data && data.updatedCount != null ? data.updatedCount : payload.updates.length)
+                        + '件 / 新規 ' + (data && data.createdCount != null ? data.createdCount : payload.creates.length)
+                        + '件 / スキップ ' + (data && data.skippedCount != null ? data.skippedCount : 0) + '件');
+                } catch (e) {
+                    notifyError('CSV突き合わせの反映に失敗しました: ' + e.message);
+                    updateCsvReconcileSummary();
+                }
+            });
         }
 
         function updateStats() {

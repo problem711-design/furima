@@ -681,6 +681,113 @@ public static class FurimaServerTests
                 AssertEquals("", FurimaServerNative.NormalizeListedStores(""), "empty listedStores");
                 AssertEquals("", FurimaServerNative.NormalizeListedStores(null), "null listedStores");
             });
+
+            RunTest("Phase3 reconcile update: sold apply, actualFeeCost null keeps, listedStores append, non-sold reset", () =>
+            {
+                // AppendListedStore: 追記・重複排除・空は無操作
+                AssertEquals("mercari,yahoo_furima", FurimaServerNative.AppendListedStore("mercari", "yahoo_furima"), "append store");
+                AssertEquals("yahoo_furima", FurimaServerNative.AppendListedStore("yahoo_furima", " yahoo_furima "), "append duplicate store");
+                AssertEquals("yahoo_furima", FurimaServerNative.AppendListedStore("yahoo_furima", ""), "append empty store");
+                AssertEquals("yahoo_furima", FurimaServerNative.AppendListedStore("", "yahoo_furima"), "append to empty listedStores");
+
+                var item = new Dictionary<string, object>
+                {
+                    { "id", 123 }, { "title", "旧タイトル" }, { "description", "説明" },
+                    { "status", "LISTED" }, { "statusLabel", "出品中" },
+                    { "price", 1200 }, { "soldPrice", 0 }, { "profit", 0 },
+                    { "shippingCost", 210 }, { "feeRatePercent", 5 }, { "expenseCost", 55 },
+                    { "useCustomSettings", false }, { "listedStores", "mercari" },
+                    { "soldStore", "" }, { "costPrice", 0 }, { "actualFeeCost", null },
+                    { "externalOrderId", "" }, { "soldAt", null },
+                    { "createdAt", 1000L }, { "updatedAt", 1000L }, { "syncedToPhone", true }
+                };
+                var entry = JObject.Parse(
+                    "{\"itemId\":123,\"status\":\"SOLD\",\"soldAt\":1797473340000,\"soldPrice\":1200," +
+                    "\"actualFeeCost\":59,\"shippingCost\":160,\"externalOrderId\":\"z724736152\"," +
+                    "\"soldStore\":\"yahoo_furima\",\"title\":null}");
+                AssertTrue(FurimaServerNative.ApplyReconcileUpdateToItem(item, entry, "yahoo_furima", 2000L), "reconcile update must apply");
+                AssertEquals("SOLD", (string)item["status"], "status must become SOLD");
+                AssertEquals("売却済み", (string)item["statusLabel"], "statusLabel must follow status");
+                AssertEquals("旧タイトル", (string)item["title"], "title null must keep existing title");
+                AssertTrue(Convert.ToInt64(item["soldAt"]) == 1797473340000L, "soldAt must be applied");
+                AssertTrue(Convert.ToInt32(item["soldPrice"]) == 1200, "soldPrice must be applied");
+                AssertTrue(Convert.ToInt32(item["actualFeeCost"]) == 59, "actualFeeCost 59 must be applied");
+                AssertTrue(Convert.ToInt32(item["shippingCost"]) == 160, "shippingCost must be applied");
+                AssertTrue(Convert.ToBoolean(item["useCustomSettings"]), "shippingCost must set useCustomSettings");
+                AssertEquals("mercari,yahoo_furima", (string)item["listedStores"], "soldStore must be appended to listedStores");
+                AssertEquals("z724736152", (string)item["externalOrderId"], "externalOrderId must be applied");
+                // profit = 1200 - 59 (実績) - 160 (送料) - 55 (経費) = 926
+                AssertTrue(Convert.ToInt32(item["profit"]) == 926, "profit must reflect actualFeeCost, got " + item["profit"]);
+                AssertTrue(Convert.ToInt64(item["updatedAt"]) == 2000L, "updatedAt must be nowMs");
+                AssertTrue(!Convert.ToBoolean(item["syncedToPhone"]), "syncedToPhone must become false");
+
+                // actualFeeCost null / キー無しは「変更なし」(既存実績を消さない)
+                var nullFee = JObject.Parse("{\"itemId\":123,\"status\":\"SOLD\",\"actualFeeCost\":null,\"shippingCost\":null}");
+                AssertTrue(FurimaServerNative.ApplyReconcileUpdateToItem(item, nullFee, "yahoo_furima", 3000L), "null fee update must apply");
+                AssertTrue(Convert.ToInt32(item["actualFeeCost"]) == 59, "actualFeeCost null must keep existing fee");
+                AssertTrue(Convert.ToInt32(item["shippingCost"]) == 160, "shippingCost null must keep existing shipping");
+                AssertTrue(Convert.ToInt64(item["soldAt"]) == 1797473340000L, "soldAt missing must keep existing soldAt");
+
+                // actualFeeCost 0 (無料) は保持し、負値は 0 に丸める
+                var zeroFee = JObject.Parse("{\"itemId\":123,\"status\":\"SOLD\",\"actualFeeCost\":0}");
+                AssertTrue(FurimaServerNative.ApplyReconcileUpdateToItem(item, zeroFee, "yahoo_furima", 4000L), "zero fee update must apply");
+                AssertTrue(Convert.ToInt32(item["actualFeeCost"]) == 0, "actualFeeCost 0 must be kept");
+                var negFee = JObject.Parse("{\"itemId\":123,\"status\":\"SOLD\",\"actualFeeCost\":-10}");
+                AssertTrue(FurimaServerNative.ApplyReconcileUpdateToItem(item, negFee, "yahoo_furima", 5000L), "negative fee update must apply");
+                AssertTrue(Convert.ToInt32(item["actualFeeCost"]) == 0, "negative actualFeeCost must clamp to 0");
+
+                // 不正ステータスは適用せず false (辞書不変)
+                var badStatus = JObject.Parse("{\"itemId\":123,\"status\":\"MERGED\"}");
+                AssertTrue(!FurimaServerNative.ApplyReconcileUpdateToItem(item, badStatus, "yahoo_furima", 6000L), "invalid status must be rejected");
+                AssertEquals("SOLD", (string)item["status"], "rejected update must not change status");
+
+                // 注記9: 非売却系へ戻すと売却系項目をクリアし、listedStores は残す
+                var relist = JObject.Parse("{\"itemId\":123,\"status\":\"LISTED\"}");
+                AssertTrue(FurimaServerNative.ApplyReconcileUpdateToItem(item, relist, "yahoo_furima", 7000L), "relist update must apply");
+                AssertTrue(Convert.ToInt32(item["soldPrice"]) == 0, "soldPrice must reset on relist");
+                AssertTrue(item["soldAt"] == null, "soldAt must reset on relist");
+                AssertEquals("", (string)item["soldStore"], "soldStore must reset on relist");
+                AssertTrue(item["actualFeeCost"] == null, "actualFeeCost must reset on relist");
+                AssertEquals("", (string)item["externalOrderId"], "externalOrderId must reset on relist");
+                AssertEquals("mercari,yahoo_furima", (string)item["listedStores"], "listedStores must survive relist");
+            });
+
+            RunTest("Phase3 reconcile create: defaults, createdAt=soldAt, profit, invalid status rejected", () =>
+            {
+                var entry = JObject.Parse(
+                    "{\"title\":\"未登録商品タイトル\",\"status\":\"SOLD\",\"soldAt\":1797473340000," +
+                    "\"price\":1200,\"soldPrice\":1200,\"actualFeeCost\":0,\"shippingCost\":210," +
+                    "\"expenseCost\":55,\"costPrice\":0,\"externalOrderId\":\"z727865006\"," +
+                    "\"soldStore\":\"yahoo_furima\",\"listedStores\":\"yahoo_furima\"}");
+                var created = FurimaServerNative.BuildReconcileCreatedItem(entry, 456, "uuid-456", 9000L, "yahoo_furima", 5, 210, 55);
+                AssertTrue(created != null, "reconcile create must build an item");
+                AssertTrue(Convert.ToInt32(created["id"]) == 456, "created id mismatch");
+                AssertEquals("uuid-456", (string)created["syncUuid"], "created syncUuid mismatch");
+                AssertEquals("SOLD", (string)created["status"], "created status mismatch");
+                AssertTrue(Convert.ToInt64(created["createdAt"]) == 1797473340000L, "createdAt must default to soldAt");
+                AssertTrue(Convert.ToInt64(created["soldAt"]) == 1797473340000L, "soldAt mismatch");
+                AssertTrue(Convert.ToInt64(created["updatedAt"]) == 9000L, "updatedAt must be nowMs");
+                AssertTrue(!Convert.ToBoolean(created["syncedToPhone"]), "created syncedToPhone must be false");
+                AssertTrue(Convert.ToBoolean(created["useCustomSettings"]), "explicit shipping/expense must set useCustomSettings");
+                AssertEquals("yahoo_furima", (string)created["listedStores"], "created listedStores mismatch");
+                AssertEquals("z727865006", (string)created["externalOrderId"], "created externalOrderId mismatch");
+                // profit = 1200 - 0 (実績無料) - 210 - 55 = 935
+                AssertTrue(Convert.ToInt32(created["profit"]) == 935, "created profit must reflect actualFeeCost=0, got " + created["profit"]);
+
+                // 全項目任意: 空エントリでもエラーにせず、既定値で SOLD 作成 (createdAt=now)
+                var empty = FurimaServerNative.BuildReconcileCreatedItem(new JObject(), 457, "uuid-457", 9500L, "yahoo_furima", 5, 210, 55);
+                AssertTrue(empty != null, "empty create entry must not error");
+                AssertEquals("SOLD", (string)empty["status"], "empty create must default to SOLD");
+                AssertTrue(Convert.ToInt64(empty["createdAt"]) == 9500L, "createdAt must fall back to nowMs without soldAt");
+                AssertEquals("yahoo_furima", (string)empty["soldStore"], "soldStore must fall back to storeId");
+                AssertEquals("yahoo_furima", (string)empty["listedStores"], "listedStores must fall back to storeId");
+                AssertTrue(empty["actualFeeCost"] == null, "actualFeeCost must stay null when unspecified");
+
+                // 不正ステータスは null (呼び出し側でスキップ件数に数える)
+                var bad = JObject.Parse("{\"title\":\"x\",\"status\":\"MERGED\"}");
+                AssertTrue(FurimaServerNative.BuildReconcileCreatedItem(bad, 458, "uuid-458", 9600L, "yahoo_furima", 5, 210, 55) == null,
+                    "invalid status create must be rejected");
+            });
         }
         finally
         {
