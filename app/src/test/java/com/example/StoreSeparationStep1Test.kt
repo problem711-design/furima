@@ -105,6 +105,27 @@ class StoreSeparationStep1Test {
     }
 
     @Test
+    fun normalizeStores_existingStoresDoNotResurrectDeletedStore() {
+        // stores が存在する場合は stores を正とし、isStore プリセットが
+        // 残っていても削除済みストア (rakuma) を復活させない
+        val presets = normalizeFeePresets(DefaultSettings.defaultPresets)
+        val stores = normalizeStores(
+            listOf(StoreDefinition(id = "mercari", name = "メルカリ", storeColor = "#DC2626")),
+            presets
+        )
+        assertEquals(listOf("mercari"), stores.map { it.id })
+        // legacy 導出で rakuma プリセットは発送プリセットへ戻る
+        val derived = deriveLegacyPresetStoreFields(presets, stores)
+        val rakuma = derived.first { it.id == "rakuma" }
+        assertFalse(rakuma.isStore)
+        assertEquals("", rakuma.storeId)
+        assertEquals("", rakuma.storeColor)
+        // stores が空のときだけマイグレーション復元する
+        val restored = normalizeStores(emptyList(), presets)
+        assertEquals(listOf("yahoo_furima", "mercari", "rakuma"), restored.map { it.id })
+    }
+
+    @Test
     fun deriveLegacyFields_storeIsAuthoritative() {
         val stores = listOf(
             StoreDefinition(id = "mercari", name = "メルカリ", storeColor = "#DC2626")
@@ -157,6 +178,34 @@ class StoreSeparationStep1Test {
         )
         val afterAdd = syncStoresWithPresetChanges(previous, added, stores)
         assertTrue(afterAdd.any { it.id == "custom_1" && it.name == "新規ストア" })
+
+        // 既存 isStore プリセットに対応ストアが無いだけでは復活させない
+        // (ストアだけ削除した後のプリセット保存を想定)
+        val withoutRakuma = stores.filter { it.id != "rakuma" }
+        val afterUnchangedSave = syncStoresWithPresetChanges(previous, previous, withoutRakuma)
+        assertEquals(listOf("yahoo_furima", "mercari"), afterUnchangedSave.map { it.id })
+    }
+
+    @Test
+    fun syncStoresWithPresetChanges_customStoreRenameFollowsPreset() {
+        val custom = FeePreset(
+            id = "custom_shop", name = "自前ショップ", feeRatePercent = 0,
+            shippingCost = 0, expenseCost = 0, isStore = true,
+            storeId = "custom_shop", storeColor = "#123456"
+        )
+        val previous = normalizeFeePresets(DefaultSettings.defaultPresets + custom)
+        val stores = migrateStoresFromPresets(previous)
+        // 独自ストアはプリセット側リネームに追随し、既定ストアは純粋名を保護する
+        val renamed = previous.map {
+            when (it.id) {
+                "custom_shop" -> it.copy(name = "自前ショップ改")
+                "yahoo_furima" -> it.copy(name = "Yahoo!フリマ (改名)")
+                else -> it
+            }
+        }
+        val after = syncStoresWithPresetChanges(previous, renamed, stores)
+        assertEquals("自前ショップ改", after.first { it.id == "custom_shop" }.name)
+        assertEquals("Yahoo!フリマ", after.first { it.id == "yahoo_furima" }.name)
     }
 
     @Test

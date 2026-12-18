@@ -130,8 +130,12 @@ public class DefaultSettingsConfig
 
     // stores とプリセット legacy フィールドの整合正規化 (Android 側と同じ意味論)。
     // - presets の isStore 自動昇格 (NormalizeFeePresets) を先に行う。
-    // - stores の null 文字列補正・空ID/重複除去、isStore プリセット分は欠けていれば補う。
-    // - 結果が0件ならマイグレーション、それでも0件なら既定ストアへ戻す (0件保護)。
+    // - stores の null 文字列補正・空ID/重複除去。
+    // - マイグレーション復元は stores が欠落 (null / 空) のときのみ。stores が
+    //   存在する場合は stores を正とし、isStore プリセットが残っていても
+    //   削除済みストアを復活させない (新規追加はクライアント側の
+    //   syncStoresWithPresetChanges が明示追加する。サーバーに同等処理は無い)。
+    // - それでも0件なら既定ストアへ戻す (0件保護)。
     // - stores を正としてプリセットの isStore / storeColor / csvFormatHint を導出する
     //   (旧クライアント・既存 UI の isStore 前提を壊さない互換層)。
     // 変更があった場合に true を返す (読込時の再保存判定用)。
@@ -149,7 +153,7 @@ public class DefaultSettingsConfig
                 string id = store.id ?? "";
                 if (string.IsNullOrWhiteSpace(id) || seen.Contains(id)) { changed = true; continue; }
                 seen.Add(id);
-                if (store.name == null || store.name.Length == 0) { store.name = id; changed = true; }
+                if (string.IsNullOrWhiteSpace(store.name)) { store.name = id; changed = true; }
                 if (store.storeColor == null) { store.storeColor = ""; changed = true; }
                 if (store.csvFormatHint == null) { store.csvFormatHint = ""; changed = true; }
                 normalized.Add(store);
@@ -159,13 +163,16 @@ public class DefaultSettingsConfig
         {
             changed = true;
         }
-        foreach (var migrated in MigrateStoresFromPresets(settings.presets))
+        if (normalized.Count == 0)
         {
-            if (!seen.Contains(migrated.id))
+            foreach (var migrated in MigrateStoresFromPresets(settings.presets))
             {
-                seen.Add(migrated.id);
-                normalized.Add(migrated);
-                changed = true;
+                if (!seen.Contains(migrated.id))
+                {
+                    seen.Add(migrated.id);
+                    normalized.Add(migrated);
+                    changed = true;
+                }
             }
         }
         if (normalized.Count == 0)

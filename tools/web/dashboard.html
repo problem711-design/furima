@@ -1725,8 +1725,9 @@
 
         function presetStoreId(preset) {
             if (!preset) return "";
-            if (preset.isStore) return preset.storeId || preset.id || "";
-            return preset.storeId || "";
+            const storeId = String(preset.storeId || "").trim();
+            if (storeId) return storeId;
+            return preset.isStore ? String(preset.id || "").trim() : "";
         }
 
         // ストア分離ステップ1: 独立ストア (stores) 基盤。
@@ -1761,7 +1762,7 @@
                 seen.add(storeId);
                 result.push({
                     id: storeId,
-                    name: PURE_STORE_NAMES[storeId] || p.name || storeId,
+                    name: PURE_STORE_NAMES[storeId] || String(p.name || "").trim() || storeId,
                     storeColor: p.storeColor || "",
                     csvFormatHint: p.csvFormatHint || ""
                 });
@@ -1769,27 +1770,30 @@
             return result;
         }
 
-        // stores の正規化。空ID・重複除去、isStore プリセット分の補完、
-        // 0件ならマイグレーション、それでも0件なら既定ストア (0件保護)。
+        // stores の正規化。空白のみを含む空ID・重複除去 (Kotlin isBlank /
+        // C# IsNullOrWhiteSpace と同じ意味論)。
+        // マイグレーション復元は stores が欠落 (空) のときのみ。stores が存在する
+        // 場合は stores を正とし、isStore プリセットが残っていても削除済み
+        // ストアを復活させない (新規追加は syncStoresWithPresetChanges が担う)。
+        // それでも0件なら既定ストア (0件保護)。
         function normalizeStoresForUi(stores, presets) {
             const seen = new Set();
             const result = [];
             (Array.isArray(stores) ? stores : []).forEach(store => {
-                if (!store || !store.id || seen.has(store.id)) return;
-                seen.add(store.id);
+                if (!store) return;
+                const id = String(store.id || "").trim();
+                if (!id || seen.has(id)) return;
+                seen.add(id);
                 result.push({
-                    id: store.id,
-                    name: store.name || store.id,
+                    id: id,
+                    name: String(store.name || "").trim() || id,
                     storeColor: store.storeColor || "",
                     csvFormatHint: store.csvFormatHint || ""
                 });
             });
-            migrateStoresFromPresets(presets).forEach(store => {
-                if (!seen.has(store.id)) {
-                    seen.add(store.id);
-                    result.push(store);
-                }
-            });
+            if (result.length === 0) {
+                migrateStoresFromPresets(presets).forEach(store => result.push(store));
+            }
             if (result.length === 0) return DEFAULT_STORES.map(store => ({ ...store }));
             return result;
         }
@@ -1817,6 +1821,9 @@
         }
 
         // 既存 UI のプリセット isStore 操作 (切替・削除・色変更) を stores へ反映する。
+        // 名称は既定3ストアの純粋名を保護し、独自ストアだけリネームに追随させる。
+        // 新規追加 / 新規 isStore 化したプリセットのストアだけを明示追加し、
+        // 既存 isStore プリセットに対応ストアが無いだけでは復活させない。
         function syncStoresWithPresetChanges(previousPresets, nextPresets, stores) {
             const nextStoreIds = new Set(
                 (nextPresets || []).filter(p => p.isStore).map(p => presetStoreId(p)).filter(Boolean)
@@ -1837,6 +1844,11 @@
                     if (!preset) return store;
                     const prev = prevById.get(preset.id);
                     let updated = store;
+                    if (prev && !Object.prototype.hasOwnProperty.call(PURE_STORE_NAMES, store.id)
+                        && String(preset.name || "") !== String(prev.name || "")
+                        && String(preset.name || "").trim()) {
+                        updated = { ...updated, name: preset.name };
+                    }
                     if (prev && (preset.storeColor || "") !== (prev.storeColor || "")) {
                         updated = { ...updated, storeColor: preset.storeColor || "" };
                     }
@@ -1845,6 +1857,19 @@
                     }
                     return updated;
                 });
+            const existingIds = new Set(result.map(store => store.id));
+            (nextPresets || []).forEach(preset => {
+                if (!preset || !preset.isStore) return;
+                const storeId = presetStoreId(preset);
+                if (!storeId || existingIds.has(storeId)) return;
+                const prev = prevById.get(preset.id);
+                const newlyStore = !prev || !prev.isStore || presetStoreId(prev) !== storeId;
+                if (!newlyStore) return;
+                const migrated = migrateStoresFromPresets([preset])[0];
+                if (!migrated) return;
+                existingIds.add(migrated.id);
+                result.push(migrated);
+            });
             return normalizeStoresForUi(result, nextPresets);
         }
 

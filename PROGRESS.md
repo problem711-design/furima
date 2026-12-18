@@ -58,7 +58,8 @@
 - マイグレーション: `stores` 欠落の旧 JSON（Android ローカル保存・PC `store.json`・同期受信）を検知したら、isStore プリセットの実効ストアIDをそのまま `stores[].id` へ継承して復元。初回移行時のみ既定3ストア名を純粋なサイト名（「Yahoo!フリマ」「メルカリ」「楽天ラクマ」）へ整理し、独自追加ストアは既存の名称・ID・色のまま移行。`listedStores` / `soldStore` は書き換えない
 - 双方向同期互換: プリセットの legacy フィールド（`isStore` / `storeColor` / `csvFormatHint`）は読み書きとも維持し、`stores` を正として導出する互換層を追加。既存 UI のプリセット isStore 切替・削除・色変更は保存時に `stores` へ反映され、最後の1件のストアは正規化でも0件にならない（0件保護）。旧クライアント送信（`stores` 無し）はサーバー側でマイグレーション復元、旧サーバー応答（`stores` キー無し）は Android 側で復元
 - 判定ヘルパー基盤: 状態連動ストア判定 `matchesStoreSetByStatus`（下書き・出品中は `listedStores` 基準、発送準備中・売却済は `soldStore` 基準、空集合＝全ストア、`__UNSET__` 判定）、売上判定 `matchesSalesTargetStores`、複数ストア選択の要約ラベル生成、検索対象 `searchScope`（ALL / TITLE / DESCRIPTION）の型定義を Android（Kotlin）と PC ダッシュボード（JS）の両方に用意（UI 組み込みはステップ2/3）
-- テスト: Android 単体テスト（マイグレーション・0件保護・legacy 導出・プリセット操作反映・判定ヘルパー・DTO 互換）、JS 契約テスト（`tools/tests/store-separation.test.mjs`）、C# テスト（マイグレーション・正規化・永続化）を追加。バージョン表記 4 か所を Build 11 / 1711 へ統一
+- テスト: Android 単体テスト（マイグレーション・0件保護・legacy 導出・プリセット操作反映・判定ヘルパー・DTO 互換）、JS 契約テスト（`tools/tests/store-separation.test.mjs`、CI の Node テスト一覧にも登録）、C# テスト（マイグレーション・正規化・永続化）を追加。バージョン表記 4 か所を Build 11 / 1711 へ統一
+- レビュー: 高1・中2・低2（確定申告 CSV テストの純粋ストア名期待値更新、独自ストアのリネーム追随、マイグレーション復元を `stores` 欠落/空時のみに限定して削除済みストア復活を防止し新規追加はプリセット変化同期で明示追加、JS の空白のみ ID/名称正規化、CI への JS テスト登録）を全件修正済み
 - **push 承認待ち（ユーザー承認後に 1 回だけ push）**
 
 ### `v1.7 (Build 10)` — 2026-12-18

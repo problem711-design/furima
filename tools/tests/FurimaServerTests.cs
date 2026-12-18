@@ -923,12 +923,16 @@ public static class FurimaServerTests
                 var mercariPreset = deriveSettings.presets.Find(x => x.id == "mercari");
                 AssertTrue(mercariPreset != null && mercariPreset.isStore, "mercari preset must derive isStore=true");
                 AssertEquals("#DC2626", mercariPreset.storeColor, "mercari preset color must derive from store");
-                // isStore プリセットに対応するストアが欠けていれば補完される (旧クライアント互換)
+                // stores が存在する場合は stores を正とし、isStore プリセットが
+                // 残っていても削除済みストアを復活させない (マイグレーション復元は
+                // stores 欠落 / 空のときのみ)
                 var rakumaStore = deriveSettings.stores.Find(x => x.id == "rakuma");
-                AssertTrue(rakumaStore != null, "rakuma store must be restored from isStore preset");
-                AssertEquals("楽天ラクマ", rakumaStore.name, "restored rakuma store name must be purified");
+                AssertTrue(rakumaStore == null, "deleted rakuma store must not be resurrected");
+                AssertTrue(deriveSettings.stores.Count == 1, "stores must stay authoritative, got " + deriveSettings.stores.Count);
                 var rakumaPreset = deriveSettings.presets.Find(x => x.id == "rakuma");
-                AssertTrue(rakumaPreset != null && rakumaPreset.isStore, "rakuma preset must stay isStore=true");
+                AssertTrue(rakumaPreset != null && !rakumaPreset.isStore, "rakuma preset must derive isStore=false");
+                AssertEquals("", rakumaPreset.storeId, "rakuma preset storeId must be cleared");
+                AssertEquals("", rakumaPreset.storeColor, "rakuma preset color must be cleared");
                 var yupaketPreset = deriveSettings.presets.Find(x => x.id == "yupaket_mini");
                 AssertTrue(yupaketPreset != null && !yupaketPreset.isStore, "yupaket_mini must stay shipping preset");
                 AssertEquals("mercari", yupaketPreset.storeId, "yupaket_mini parent store must be kept");
@@ -954,7 +958,8 @@ public static class FurimaServerTests
                 SyncStore.SaveDefaultSettings(settings);
 
                 var loaded = SyncStore.GetDefaultSettings();
-                AssertTrue(loaded.stores != null && loaded.stores.Count >= 2, "stores lost after save");
+                // stores が存在する場合は削除済みストア (mercari / rakuma) を復活させない
+                AssertTrue(loaded.stores != null && loaded.stores.Count == 2, "stores lost or resurrected after save");
                 var custom = loaded.stores.Find(x => x.id == "custom_shop");
                 AssertTrue(custom != null, "custom store missing after save");
                 AssertEquals("自前ショップ", custom.name, "custom store name mismatch after save");

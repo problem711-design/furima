@@ -274,7 +274,8 @@ class CsvExporterTest {
         assertTrue(csv.indexOf("日付あり商品") < csv.indexOf("日付なし商品"))
         // ストア名解決と外部ID
         assertTrue(csv.contains("z732628626"))
-        assertTrue(csv.contains("Yahoo!フリマ (基本)"))
+        // ストア分離ステップ1: ストア名は stores の純粋名 (「Yahoo!フリマ」) で解決される
+        assertTrue(csv.contains("z732628626,Yahoo!フリマ,日付あり商品"))
         // 未設定行: 売却日・販売ストアが「未設定」、メモに要確認箇所が並ぶ
         assertTrue(csv.contains("\r\n未設定,2026/01/01,11,uuid-11,,未設定,日付なし商品,売却済み,800,"))
         assertTrue(

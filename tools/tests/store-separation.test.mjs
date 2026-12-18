@@ -107,6 +107,40 @@ test('ステップ1: stores 0件保護と重複除去', () => {
         { id: 'mercari', name: '重複' }
     ], []);
     assert.deepEqual([...deduped.map(s => s.id)], ['mercari']);
+    // 空白のみ ID は除去され、空白のみ名称は ID へフォールバックする
+    const whitespace = ctx.__normalizeStores([
+        { id: ' ', name: '空白ID' },
+        { id: ' mercari ', name: ' ' }
+    ], []);
+    assert.deepEqual([...whitespace.map(s => s.id)], ['mercari']);
+    assert.equal(whitespace[0].name, 'mercari');
+});
+
+test('ステップ1: stores 存在時は削除済みストアを復活させない', () => {
+    const { ctx } = storeContext();
+    // stores が存在する場合は stores を正とし、isStore プリセットが残っていても
+    // 削除済みストア (rakuma 等) を補完しない
+    const stores = ctx.__normalizeStores(
+        [{ id: 'mercari', name: 'メルカリ', storeColor: '#DC2626', csvFormatHint: '' }],
+        DEFAULT_PRESETS
+    );
+    assert.deepEqual([...stores.map(s => s.id)], ['mercari']);
+    // legacy 導出で rakuma プリセットは発送プリセットへ戻る
+    const derived = ctx.__derive(DEFAULT_PRESETS, stores);
+    const rakuma = derived.find(p => p.id === 'rakuma');
+    assert.equal(rakuma.isStore, false);
+    assert.equal(rakuma.storeId, '');
+    assert.equal(rakuma.storeColor, '');
+    // stores が空のときだけマイグレーション復元する
+    const restored = ctx.__normalizeStores([], DEFAULT_PRESETS);
+    assert.deepEqual([...restored.map(s => s.id)], ['yahoo_furima', 'mercari', 'rakuma']);
+    // プリセット未変更の保存でも復活しない
+    const allStores = ctx.__migrate(DEFAULT_PRESETS);
+    const withoutRakuma = allStores.filter(s => s.id !== 'rakuma');
+    assert.deepEqual(
+        [...ctx.__syncChanges(DEFAULT_PRESETS, DEFAULT_PRESETS, withoutRakuma).map(s => s.id)],
+        ['yahoo_furima', 'mercari']
+    );
 });
 
 test('ステップ1: プリセット isStore 切替・削除が stores へ反映される', () => {
@@ -129,6 +163,24 @@ test('ステップ1: プリセット isStore 切替・削除が stores へ反映
     }];
     assert.ok(ctx.__syncChanges(DEFAULT_PRESETS, added, stores)
         .some(s => s.id === 'custom_1' && s.name === '新規ストア'));
+});
+
+test('ステップ1: 独自ストアのリネームは stores へ追随し既定ストア名は保護される', () => {
+    const { ctx } = storeContext();
+    const custom = {
+        id: 'custom_shop', name: '自前ショップ', feeRatePercent: 0, shippingCost: 0,
+        expenseCost: 0, isStore: true, storeId: 'custom_shop', storeColor: '#123456', csvFormatHint: ''
+    };
+    const previous = [...DEFAULT_PRESETS, custom];
+    const stores = ctx.__migrate(previous);
+    const renamed = previous.map(p => {
+        if (p.id === 'custom_shop') return { ...p, name: '自前ショップ改' };
+        if (p.id === 'yahoo_furima') return { ...p, name: 'Yahoo!フリマ (改名)' };
+        return p;
+    });
+    const after = ctx.__syncChanges(previous, renamed, stores);
+    assert.equal(after.find(s => s.id === 'custom_shop').name, '自前ショップ改');
+    assert.equal(after.find(s => s.id === 'yahoo_furima').name, 'Yahoo!フリマ');
 });
 
 test('ステップ1: 状態連動ストア判定と売上ストア判定', () => {

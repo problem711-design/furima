@@ -90,8 +90,10 @@ fun migrateStoresFromPresets(presets: List<FeePreset>): List<StoreDefinition> {
 
 // stores の正規化。
 // - 実行時 null / 空ID / 重複ID を除去する。
-// - isStore プリセットに対応するストアが欠けていれば補う (旧クライアント混在対策)。
-// - 結果が0件ならマイグレーション、それでも0件なら既定ストアへ戻す
+// - マイグレーション復元は stores が欠落 (空) のときのみ行う。stores が存在する
+//   場合は stores を正とし、isStore プリセットが残っていても削除済みストアを
+//   復活させない (プリセットからの新規追加は syncStoresWithPresetChanges が担う)。
+// - それでも0件なら既定ストアへ戻す
 //   (最後の1件のストアは消えない、という保護を基盤側でも維持する)。
 fun normalizeStores(
     stores: List<StoreDefinition>,
@@ -105,14 +107,14 @@ fun normalizeStores(
         result.add(
             store.copy(
                 id = id,
-                name = store.name.orEmptySafe().ifEmpty { id },
+                name = store.name.orEmptySafe().ifBlank { id },
                 storeColor = store.storeColor.orEmptySafe(),
                 csvFormatHint = store.csvFormatHint.orEmptySafe()
             )
         )
     }
-    for (migrated in migrateStoresFromPresets(presets)) {
-        if (seen.add(migrated.id)) result.add(migrated)
+    if (result.isEmpty()) {
+        result.addAll(migrateStoresFromPresets(presets))
     }
     if (result.isEmpty()) return DefaultSettings.defaultStores
     return result
@@ -122,9 +124,11 @@ fun normalizeStores(
 // 保存時にプリセット側の変化を stores へ反映する互換層。
 // - isStore を OFF にした / 削除したストアプリセットのストアは取り除く
 //   (同じ実効IDの isStore プリセットが他に残っていれば残す)。
-// - 新しく isStore になったプリセットのストアは追加する。
-// - 色・CSVヒントをプリセット側で変更したらストア側へも反映する (名称はストア側を優先し、
-//   既定3ストアの純粋名をプリセット名で上書きしない)。
+// - 新しく追加された / 新しく isStore になったプリセットのストアだけを明示追加する
+//   (既存 isStore プリセットに対応ストアが無いだけでは復活させない)。
+// - 色・CSVヒントをプリセット側で変更したらストア側へも反映する。名称は、
+//   既定3ストアは純粋名を保護して追随させず、独自ストアだけプリセット側の
+//   リネームに追随させる (ストア専用編集 UI が無い間、表示名が食い違わないため)。
 fun syncStoresWithPresetChanges(
     previousPresets: List<FeePreset>,
     nextPresets: List<FeePreset>,
@@ -142,7 +146,7 @@ fun syncStoresWithPresetChanges(
         removedIds.add(prevStoreId)
     }
     var result = stores.filter { it.id.orEmptySafe() !in removedIds }
-    // 色・ヒントの変更追随 (プリセット側で変わった場合のみ)
+    // 名称 (独自ストアのみ)・色・ヒントの変更追随 (プリセット側で変わった場合のみ)
     val prevById = previousPresets.associateBy { it.id.orEmptySafe() }
     result = result.map { store ->
         val preset = nextPresets.firstOrNull {
@@ -150,6 +154,12 @@ fun syncStoresWithPresetChanges(
         } ?: return@map store
         val prev = prevById[preset.id.orEmptySafe()]
         var updated = store
+        if (prev != null && store.id.orEmptySafe() !in pureStoreNames &&
+            preset.name.orEmptySafe() != prev.name.orEmptySafe() &&
+            preset.name.orEmptySafe().isNotBlank()
+        ) {
+            updated = updated.copy(name = preset.name.orEmptySafe())
+        }
         if (prev != null && preset.storeColor.orEmptySafe() != prev.storeColor.orEmptySafe()) {
             updated = updated.copy(storeColor = preset.storeColor.orEmptySafe())
         }
@@ -158,7 +168,22 @@ fun syncStoresWithPresetChanges(
         }
         updated
     }
-    return normalizeStores(result, nextPresets)
+    // 新規追加 / 新規 isStore 化したプリセットのストアだけを明示追加する。
+    val existingIds = result.map { it.id.orEmptySafe() }.toMutableSet()
+    val added = mutableListOf<StoreDefinition>()
+    for (preset in nextPresets) {
+        if (!preset.isStore) continue
+        val storeId = preset.effectiveStoreIdSafe()
+        if (storeId.isBlank() || storeId in existingIds) continue
+        val prev = prevById[preset.id.orEmptySafe()]
+        val newlyStore = prev == null || !prev.isStore ||
+            prev.effectiveStoreIdSafe() != storeId
+        if (!newlyStore) continue
+        val migrated = migrateStoresFromPresets(listOf(preset)).firstOrNull() ?: continue
+        existingIds.add(migrated.id)
+        added.add(migrated)
+    }
+    return normalizeStores(result + added, nextPresets)
 }
 
 // stores を正として、プリセットの legacy フィールド (isStore / storeColor /
