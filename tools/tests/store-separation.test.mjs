@@ -143,19 +143,21 @@ test('ステップ1: stores 存在時は削除済みストアを復活させな�
     );
 });
 
-test('ステップ1: プリセット isStore 切替・削除が stores へ反映される', () => {
+test('ステップ1: プリセット新規追加は stores へ反映され、isStore 切替・削除ではストアは消えない', () => {
     const { ctx } = storeContext();
     const stores = ctx.__migrate(DEFAULT_PRESETS);
+    // ステップ2で Android と統一: プリセット側の操作でストアは消えない
+    // (ストア削除はストア管理 UI からのみ)
     const toggledOff = DEFAULT_PRESETS.map(p => p.id === 'mercari'
         ? { ...p, isStore: false, storeId: '', storeColor: '' } : p);
     assert.deepEqual(
         [...ctx.__syncChanges(DEFAULT_PRESETS, toggledOff, stores).map(s => s.id)],
-        ['yahoo_furima', 'rakuma']
+        ['yahoo_furima', 'mercari', 'rakuma']
     );
     const deleted = DEFAULT_PRESETS.filter(p => p.id !== 'rakuma');
     assert.deepEqual(
         [...ctx.__syncChanges(DEFAULT_PRESETS, deleted, stores).map(s => s.id)],
-        ['yahoo_furima', 'mercari']
+        ['yahoo_furima', 'mercari', 'rakuma']
     );
     const added = [...DEFAULT_PRESETS, {
         id: 'custom_1', name: '新規ストア', feeRatePercent: 5, shippingCost: 200,
@@ -305,6 +307,24 @@ test('ステップ2: ストア削除でプリセット legacy が掃除され同
     const normalized = ctx.__normalizeSettings({ presets: cleaned, stores: withoutMercari });
     assert.deepEqual([...normalized.stores.map(s => s.id)], ['yahoo_furima', 'rakuma']);
     assert.equal(normalized.presets.find(p => p.id === 'mercari').isStore, false);
+});
+
+test('ステップ2: プリセット削除・isStore解除でストアは消えない (Androidと統一)', () => {
+    const { ctx } = storeContext();
+    const stores = ctx.__migrate(DEFAULT_PRESETS);
+    // ストアプリセット (mercari) 自体を削除してもストアは残る
+    const withoutMercariPreset = DEFAULT_PRESETS.filter(p => p.id !== 'mercari');
+    const afterDelete = ctx.__syncChanges(DEFAULT_PRESETS, withoutMercariPreset, stores);
+    assert.deepEqual([...afterDelete.map(s => s.id)], ['yahoo_furima', 'mercari', 'rakuma']);
+    // isStore を外してもストアは残る
+    const unsetStore = DEFAULT_PRESETS.map(p =>
+        p.id === 'rakuma' ? { ...p, isStore: false, storeId: '' } : p);
+    const afterUnset = ctx.__syncChanges(DEFAULT_PRESETS, unsetStore, stores);
+    assert.deepEqual([...afterUnset.map(s => s.id)], ['yahoo_furima', 'mercari', 'rakuma']);
+    // 最後の1件のストアプリセットを削除してもストアは残る
+    const onlyShipping = DEFAULT_PRESETS.filter(p => !p.isStore);
+    const afterAll = ctx.__syncChanges(DEFAULT_PRESETS, onlyShipping, stores);
+    assert.deepEqual([...afterAll.map(s => s.id)], ['yahoo_furima', 'mercari', 'rakuma']);
 });
 
 test('ステップ2: selectSalesItems の複数ストア合算と検索範囲', () => {

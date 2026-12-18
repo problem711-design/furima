@@ -1902,23 +1902,16 @@
             });
         }
 
-        // 既存 UI のプリセット isStore 操作 (切替・削除・色変更) を stores へ反映する。
+        // 既存 UI のプリセット isStore 操作 (色変更・リネーム・新規追加) を stores へ反映する。
         // 名称は既定3ストアの純粋名を保護し、独自ストアだけリネームに追随させる。
         // 新規追加 / 新規 isStore 化したプリセットのストアだけを明示追加し、
         // 既存 isStore プリセットに対応ストアが無いだけでは復活させない。
+        // プリセット削除や isStore 解除ではストアを消さない (Android と同じ)。
+        // ストアの削除はストア管理 UI からのみ行う。
         function syncStoresWithPresetChanges(previousPresets, nextPresets, stores) {
-            const nextStoreIds = new Set(
-                (nextPresets || []).filter(p => p.isStore).map(p => presetStoreId(p)).filter(Boolean)
-            );
-            const removedIds = new Set();
-            (previousPresets || []).forEach(p => {
-                if (!p || !p.isStore) return;
-                const prevStoreId = presetStoreId(p);
-                if (prevStoreId && !nextStoreIds.has(prevStoreId)) removedIds.add(prevStoreId);
-            });
             const prevById = new Map((previousPresets || []).map(p => [p.id, p]));
             const result = (stores || [])
-                .filter(store => store && !removedIds.has(store.id))
+                .filter(store => store)
                 .map(store => {
                     const preset = (nextPresets || []).find(
                         p => p.isStore && presetStoreId(p) === store.id
@@ -3601,14 +3594,8 @@
                     editBtn.appendChild(editIcon);
                     editBtn.addEventListener("click", () => editPresetByIndex(idx));
                     actions.appendChild(editBtn);
-                    // 最後の1件のストアは削除不可 (ストア0件は正規化で自動昇格して戻るため)
-                    const isLastStore = !!(p.isStore && presets.filter(x => x.isStore).length <= 1);
-                    if (isLastStore) {
-                        const lastStoreNote = document.createElement("span");
-                        lastStoreNote.className = "text-[11px] text-slate-500 px-1";
-                        lastStoreNote.textContent = "最後のストア";
-                        actions.appendChild(lastStoreNote);
-                    } else if (presets.length > 1) {
+                    // プリセットを削除しても対応ストアは消えない (ストア削除はストア管理から)
+                    if (presets.length > 1) {
                         const delBtn = document.createElement("button");
                         delBtn.type = "button";
                         delBtn.className = "px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded text-[11px] font-bold transition";
@@ -3921,16 +3908,10 @@
             }
             const target = presets[idx];
             if (!target) return;
-            // 最後の1件のストアは削除不可 (ストア0件は正規化で自動昇格して戻るため)
-            const isLastStore = !!(target.isStore && presets.filter(x => x.isStore).length <= 1);
-            if (isLastStore) {
-                notifyError('最後の1件のストアは削除できません。別のプリセットをストアにしてから削除してください');
-                return;
-            }
+            // プリセットを削除しても対応ストアは消えない (ストア削除はストア管理から)
             if (!(await showConfirm('プリセット「' + target.name + '」を削除しますか？', { danger: true, confirmLabel: '削除する' }))) return;
             const currentPresets = pcSettings.presets || [];
-            if (currentPresets.length <= 1 || !currentPresets[idx] || currentPresets[idx].id !== target.id ||
-                (currentPresets[idx].isStore && currentPresets.filter(x => x.isStore).length <= 1)) {
+            if (currentPresets.length <= 1 || !currentPresets[idx] || currentPresets[idx].id !== target.id) {
                 notifyError('対象のプリセットが変更されたため、削除を中止しました');
                 return;
             }

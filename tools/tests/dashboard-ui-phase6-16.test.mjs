@@ -297,12 +297,15 @@ test('Phase 1b レビュー修正: 売却日入力の秒表示と最後のスト
         assert.ok(line, `#${id} が見つからない`);
         assert.ok(line.includes("step='1'"), `#${id} に step='1' がない`);
     }
-    // 最後の1件のストアは削除ボタン非表示 + deletePresetByIndex でもブロック
-    assert.ok(html.includes('const isLastStore = !!(p.isStore && presets.filter(x => x.isStore).length <= 1);'),
-        'renderSettingsModalLists の最後のストア判定がない');
-    assert.ok(html.includes('const isLastStore = !!(target.isStore && presets.filter(x => x.isStore).length <= 1);'),
-        'deletePresetByIndex の最後のストア判定がない');
-    assert.ok(html.includes('最後の1件のストアは削除できません'), '最後のストア削除ブロックの通知文言がない');
+    // プリセット削除ではストアは消えない (Androidと統一)。ストア削除はストア管理からのみで、
+    // 最後の1件ガードはストア管理側にある
+    assert.ok(!html.includes('const isLastStore = !!(p.isStore && presets.filter(x => x.isStore).length <= 1);'),
+        'プリセット一覧に旧・最後のストア削除ガードが残っている');
+    assert.ok(!html.includes('const isLastStore = !!(target.isStore && presets.filter(x => x.isStore).length <= 1);'),
+        'deletePresetByIndex に旧・最後のストア削除ガードが残っている');
+    assert.ok(html.includes('プリセットを削除しても対応ストアは消えない'),
+        'プリセット削除でストアが消えない旨の明示がない');
+    assert.ok(html.includes('最後の1件のストアは削除できません'), 'ストア管理側の最後のストア削除ブロックの通知文言がない');
     // 非ストアでは色欄を隠し、保存時も storeColor を空にする
     assert.ok(html.includes("id='setting-preset-store-color-row'"), '#setting-preset-store-color-row がない');
     assert.ok(html.includes('storeColor: isStore ? storeColor : ""'), '編集保存時の storeColor クリアがない');
