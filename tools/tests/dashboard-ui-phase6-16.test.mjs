@@ -297,16 +297,23 @@ test('Phase 1b レビュー修正: 売却日入力の秒表示と最後のスト
         assert.ok(line, `#${id} が見つからない`);
         assert.ok(line.includes("step='1'"), `#${id} に step='1' がない`);
     }
-    // 最後の1件のストアは削除ボタン非表示 + deletePresetByIndex でもブロック
-    assert.ok(html.includes('const isLastStore = !!(p.isStore && presets.filter(x => x.isStore).length <= 1);'),
-        'renderSettingsModalLists の最後のストア判定がない');
-    assert.ok(html.includes('const isLastStore = !!(target.isStore && presets.filter(x => x.isStore).length <= 1);'),
-        'deletePresetByIndex の最後のストア判定がない');
-    assert.ok(html.includes('最後の1件のストアは削除できません'), '最後のストア削除ブロックの通知文言がない');
-    // 非ストアでは色欄を隠し、保存時も storeColor を空にする
+    // プリセット削除ではストアは消えない (Androidと統一)。ストア削除はストア管理からのみで、
+    // 最後の1件ガードはストア管理側にある
+    assert.ok(!html.includes('const isLastStore = !!(p.isStore && presets.filter(x => x.isStore).length <= 1);'),
+        'プリセット一覧に旧・最後のストア削除ガードが残っている');
+    assert.ok(!html.includes('const isLastStore = !!(target.isStore && presets.filter(x => x.isStore).length <= 1);'),
+        'deletePresetByIndex に旧・最後のストア削除ガードが残っている');
+    assert.ok(html.includes('プリセットを削除しても対応ストアは消えない'),
+        'プリセット削除でストアが消えない旨の明示がない');
+    assert.ok(html.includes('最後の1件のストアは削除できません'), 'ストア管理側の最後のストア削除ブロックの通知文言がない');
+    // 非ストアでは色欄を隠し、保存時も storeColor を空にする。
+    // ストア色はストア管理側が正のため、編集保存では既存色を保持し
+    // 非表示の色欄 DOM 値は読まない (レビュー High 1: 色巻き戻り防止)
     assert.ok(html.includes("id='setting-preset-store-color-row'"), '#setting-preset-store-color-row がない');
-    assert.ok(html.includes('storeColor: isStore ? storeColor : ""'), '編集保存時の storeColor クリアがない');
-    assert.ok(html.includes('storeColor: isStoreInput ? storeColor : ""'), '新規保存時の storeColor クリアがない');
+    assert.ok(html.includes('storeColor: isStore ? (existing.storeColor || "") : ""'),
+        '編集保存時の storeColor 保持/クリアがない');
+    assert.ok(!html.includes('getElementById("setting-preset-store-color").value.trim()'),
+        'プリセット保存が非表示の色欄 DOM 値を読んでいる');
     // 新規追加モーダルの初期出品ストア (アクティブストア優先、無ければ最初のストア)
     assert.ok(html.includes('let initialStoreId = presetStoreId(activePreset);'), 'openAddModal の初期ストア決定がない');
     assert.ok(html.includes('listed: initialStoreId ? [initialStoreId] : []'), 'openAddModal の初期 listedStores 設定がない');
@@ -323,6 +330,9 @@ function phase2Context() {
         'function calcItemSalesFigures',
         'function formatYen',
         'function statRangeBounds',
+        'function normalizeSelectedStoreFilters',
+        'function matchesSalesTargetStores',
+        'function matchesSearchScope',
         'function matchesStatSearch',
         'function matchesSoldStoreFilter',
         'function selectSalesItems',
@@ -368,7 +378,7 @@ test('Phase 2: 集計コントロール・集計表モーダル・確定申告CS
     assert.ok(html.includes('確定申告用売上CSV出力'), '確定申告CSVボタンがない');
     assert.ok(html.includes('function downloadTaxCsv('), 'downloadTaxCsv がない');
     assert.ok(html.includes('function downloadPcCsv()'), '既存 downloadPcCsv が消えている');
-    assert.ok(html.includes('v1.7 (Build 11)'), 'バージョン表記が Build 11 でない');
+    assert.ok(html.includes('v1.7 (Build 12)'), 'バージョン表記が Build 12 でない');
     // カードのストアバッジ・取下げ確認チップ
     assert.ok(html.includes('data-store-badges='), 'カードのストアバッジ枠がない');
     assert.ok(html.includes('他ストア取下げ確認'), '他ストア取下げ確認チップがない');
@@ -513,10 +523,12 @@ test('Phase 2 レビュー是正: 設定再描画・集計合計行の出品中�
     const saveSrc = extractJsBlock(script, 'async function savePcSettingsPayload');
     assert.ok(saveSrc.includes('updateStats();') && saveSrc.includes('renderItems();'),
         'savePcSettingsPayload が再描画していない');
-    // ストア別集計の合計行: 絞り込み時は該当ストア行の出品中件数を使う
+    // ストア別集計の合計行: 複数選択時は該当商品の実件数 (二重計上しない)
     const breakdownSrc = extractJsBlock(script, 'function renderSalesBreakdown');
-    assert.ok(breakdownSrc.includes("state.store === 'ALL' ? activeListed.length : storeRows[0].listedCount"),
-        '合計行の出品中件数がストア絞り込みを反映していない');
+    assert.ok(breakdownSrc.includes("selectedStoreSet.size === 0"),
+        '合計行の出品中件数が複数ストア選択を反映していない');
+    assert.ok(breakdownSrc.includes("matchesStoreSetByStatus(i, 'LISTED', selectedStoreSet)"),
+        '合計行の出品中件数が状態連動判定を使っていない');
     assert.ok(!breakdownSrc.includes("{ text: activeListed.length + '件'"),
         '合計行が全ストア合算の出品中件数のまま');
     // 取下げ確認チップ: 成約ストア未選択の単一ストア出品では出さない

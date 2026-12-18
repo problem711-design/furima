@@ -105,6 +105,10 @@ class FleaMarketViewModel(application: Application) : AndroidViewModel(applicati
     private val _statusFilter = MutableStateFlow("ALL")
     val statusFilter: StateFlow<String> = _statusFilter.asStateFlow()
 
+    // ストア分離ステップ3: 一覧の複数ストア選択集合 (空 = 全ストア)。
+    private val _listStoreFilters = MutableStateFlow<Set<String>>(emptySet())
+    val listStoreFilters: StateFlow<Set<String>> = _listStoreFilters.asStateFlow()
+
     private val _sortOption = MutableStateFlow(SortOption.DATE_DESC)
     val sortOption: StateFlow<SortOption> = _sortOption.asStateFlow()
 
@@ -121,8 +125,12 @@ class FleaMarketViewModel(application: Application) : AndroidViewModel(applicati
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     val includeShippingInSales: StateFlow<Boolean> = _salesFilterOptions.map { it.includeShippingInSales }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
-    val selectedStoreFilter: StateFlow<String> = _salesFilterOptions.map { it.selectedStoreFilter }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), STORE_FILTER_ALL)
+    // ストア分離ステップ3: 売上集計の複数ストア選択集合 (空 = 全ストア)。
+    val selectedStoreFilters: StateFlow<Set<String>> = _salesFilterOptions.map { it.selectedStoreFilters }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+    // 検索範囲は一覧・売上連動で共通 (SalesFilterOptions に保持する)。
+    val searchScope: StateFlow<SearchScope> = _salesFilterOptions.map { it.searchScope }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SearchScope.ALL)
     val linkSearchQueryToSales: StateFlow<Boolean> = _salesFilterOptions.map { it.linkSearchQuery }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
 
@@ -146,10 +154,31 @@ class FleaMarketViewModel(application: Application) : AndroidViewModel(applicati
         items.size
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
+    private data class ListFilterState(
+        val query: String,
+        val status: String,
+        val sort: SortOption,
+        val storeFilters: Set<String>,
+        val searchScope: SearchScope
+    )
+
+    private val listFilterState: StateFlow<ListFilterState> = combine(
+        searchQuery, statusFilter, sortOption, listStoreFilters, searchScope
+    ) { query, status, sort, storeFilters, scope ->
+        ListFilterState(query, status, sort, storeFilters, scope)
+    }.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000),
+        ListFilterState("", "ALL", SortOption.DATE_DESC, emptySet(), SearchScope.ALL)
+    )
+
     val filteredItems: StateFlow<List<ItemWithPhotos>> = combine(
-        itemsWithPhotos, searchQuery, statusFilter, sortOption, defaultSettings
-    ) { items, query, status, sort, settings ->
-        ItemFilterSorter.filterAndSortItems(items, query, status, sort, settings)
+        itemsWithPhotos, listFilterState, defaultSettings
+    ) { items, filter, settings ->
+        ItemFilterSorter.filterAndSortItems(
+            items, filter.query, filter.status, filter.sort, settings,
+            selectedStoreFilters = filter.storeFilters,
+            searchScope = filter.searchScope
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Phase 2: 期間・任意期間・発送準備中含むか・ストア・検索キーワード連動をすべて反映する。
@@ -214,6 +243,14 @@ class FleaMarketViewModel(application: Application) : AndroidViewModel(applicati
 
     fun setSearchQuery(query: String) { _searchQuery.value = query }
     fun setStatusFilter(status: String) { _statusFilter.value = status }
+
+    fun setSearchScope(scope: SearchScope) {
+        _salesFilterOptions.value = _salesFilterOptions.value.copy(searchScope = scope)
+    }
+
+    fun setListStoreFilters(storeFilters: Set<String>) {
+        _listStoreFilters.value = ItemFilterSorter.normalizeSelectedStoreFilters(storeFilters)
+    }
     fun setSortOption(option: SortOption) { _sortOption.value = option }
     fun setTimeRange(range: TimeRange) { _timeRange.value = range }
 
@@ -228,8 +265,18 @@ class FleaMarketViewModel(application: Application) : AndroidViewModel(applicati
         _salesFilterOptions.value = _salesFilterOptions.value.copy(includeShippingInSales = include)
     }
 
-    fun setSelectedStoreFilter(storeFilter: String) {
-        _salesFilterOptions.value = _salesFilterOptions.value.copy(selectedStoreFilter = storeFilter)
+    fun setSelectedStoreFilters(storeFilters: Set<String>) {
+        _salesFilterOptions.value = _salesFilterOptions.value.copy(
+            selectedStoreFilters = ItemFilterSorter.normalizeSelectedStoreFilters(storeFilters)
+        )
+    }
+
+    // ストア別内訳行タップのショートカット: 単体選択 / 再タップで全解除。
+    fun toggleSalesStoreBreakdownSelection(storeKey: String) {
+        val current = ItemFilterSorter.normalizeSelectedStoreFilters(
+            _salesFilterOptions.value.selectedStoreFilters
+        )
+        setSelectedStoreFilters(if (current == setOf(storeKey)) emptySet() else setOf(storeKey))
     }
 
     fun setLinkSearchQueryToSales(link: Boolean) {
@@ -260,8 +307,15 @@ class FleaMarketViewModel(application: Application) : AndroidViewModel(applicati
         _isSelectionMode.value = false
     }
 
-    fun updateDefaultSettings(newSettings: DefaultSettings) {
-        repository.updateDefaultSettings(newSettings, stampNow = true)
+    fun updateDefaultSettings(
+        newSettings: DefaultSettings,
+        syncStoresFromPresetChanges: Boolean = true
+    ) {
+        repository.updateDefaultSettings(
+            newSettings,
+            stampNow = true,
+            syncStoresFromPresetChanges = syncStoresFromPresetChanges
+        )
         val url = pcServerUrl.value
         val token = pcAuthToken.value
         if (url.isNotBlank() && isPcServerConnected.value) {

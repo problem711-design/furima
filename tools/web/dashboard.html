@@ -65,7 +65,7 @@
 
     <!-- ナビゲーションバー (Yahoo!フリマ出品支援ヘッダー) -->
     <header class='bg-indigo-700 text-white shadow-md sticky top-0 z-30'>
-        <div class='max-w-[1800px] mx-auto px-2 sm:px-4 h-11 max-[559px]:h-auto max-[559px]:py-1.5 flex items-center justify-between gap-1.5 sm:gap-3 max-[559px]:flex-wrap'>
+        <div class='max-w-[1800px] mx-auto px-2 sm:px-4 h-11 max-[900px]:h-auto max-[900px]:py-1 max-[559px]:py-1.5 flex items-center justify-between gap-1.5 sm:gap-3 max-[900px]:flex-wrap'>
             <!-- 左側: タイトル & Yahoo!フリマショートカット -->
             <div class='flex items-center gap-1.5 sm:gap-2 shrink-0'>
                 <i class='fa-solid fa-boxes-stacked text-base text-indigo-200'></i>
@@ -79,8 +79,9 @@
             </div>
 
             <!-- 中央・右側: ステータスフィルター (広幅: チップ / 狭幅: ドロップダウン) & 検索ボックス -->
-            <div class='flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 justify-end py-0.5 max-[559px]:basis-full'>
-                <div class='hidden xl:flex items-center gap-1 bg-indigo-800/60 p-0.5 rounded-lg shrink-0'>
+            <div class='flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0 flex-1 justify-end py-0.5 max-[559px]:basis-full'>
+                <!-- ステータスはドロップダウンへ一本化。旧チップは要素ID契約のため非表示で保持 -->
+                <div class='hidden items-center gap-1 bg-indigo-800/60 p-0.5 rounded-lg shrink-0' aria-hidden='true'>
                     <button onclick='setFilter("ALL")' id='filter-all' class='filter-btn px-2 py-0.5 text-xs font-bold rounded bg-white text-indigo-800 shadow-sm transition'>すべて (<span id='count-all'>0</span>)</button>
                     <button onclick='setFilter("DRAFT")' id='filter-draft' class='filter-btn px-2 py-0.5 text-xs font-medium rounded hover:bg-indigo-600/50 text-indigo-100 transition'>下書き (<span id='count-draft'>0</span>)</button>
                     <button onclick='setFilter("LISTED")' id='filter-listed' class='filter-btn px-2 py-0.5 text-xs font-medium rounded hover:bg-indigo-600/50 text-indigo-100 transition'>出品中 (<span id='count-listed'>0</span>)</button>
@@ -89,7 +90,13 @@
                     <button onclick='setFilter("TRASH")' id='filter-trash' class='filter-btn px-2 py-0.5 text-xs font-medium rounded hover:bg-indigo-600/50 text-indigo-100 transition'><i class='fa-solid fa-trash-can mr-0.5'></i> ゴミ箱 (<span id='count-trash'>0</span>)</button>
                 </div>
 
-                <select id='filter-select' onchange='setFilter(this.value)' aria-label='ステータス絞り込み' class='xl:hidden text-xs font-bold bg-indigo-800/90 text-white border border-indigo-400/60 rounded-md px-1.5 py-1 shrink-0 max-w-[130px] focus:outline-none focus:ring-1 focus:ring-white cursor-pointer'>
+                <div class='relative shrink-0' id='header-store-filter-wrap'>
+                    <button type='button' id='header-store-filter-btn' aria-haspopup='true' aria-expanded='false' aria-label='ストア絞り込み（複数選択可）' class='text-xs font-bold bg-indigo-800/90 text-white border border-indigo-400/60 rounded-md px-1.5 py-1 max-w-[170px] focus:outline-none focus:ring-1 focus:ring-white cursor-pointer flex items-center gap-1'>
+                        <span id='header-store-filter-label' class='truncate'>全ストア</span><i class='fa-solid fa-chevron-down text-[10px] shrink-0'></i>
+                    </button>
+                    <div id='header-store-filter-panel' class='hidden absolute left-0 top-full mt-1 z-40 w-60 max-w-[85vw] bg-white text-slate-800 border border-slate-200 rounded-lg shadow-xl p-1.5 max-h-72 overflow-y-auto custom-scroll'></div>
+                </div>
+                <select id='filter-select' onchange='setFilter(this.value)' aria-label='ステータス絞り込み' class='text-xs font-bold bg-indigo-800/90 text-white border border-indigo-400/60 rounded-md px-1.5 py-1 shrink-0 max-w-[130px] focus:outline-none focus:ring-1 focus:ring-white cursor-pointer'>
                     <option value='ALL' id='filter-opt-all'>すべて (0)</option>
                     <option value='DRAFT' id='filter-opt-draft'>下書き (0)</option>
                     <option value='LISTED' id='filter-opt-listed'>出品中 (0)</option>
@@ -98,6 +105,11 @@
                     <option value='TRASH' id='filter-opt-trash'>ゴミ箱 (0)</option>
                 </select>
 
+                <select id='search-scope-select' onchange='onSearchScopeChange(this.value)' aria-label='検索対象' class='text-xs font-bold bg-indigo-800/90 text-white border border-indigo-400/60 rounded-md px-1.5 py-1 shrink-0 focus:outline-none focus:ring-1 focus:ring-white cursor-pointer'>
+                    <option value='ALL'>全体</option>
+                    <option value='TITLE'>タイトル</option>
+                    <option value='DESCRIPTION'>本文</option>
+                </select>
                 <div class='relative flex-1 min-w-[88px] max-w-[180px] xl:flex-none xl:w-56'>
                     <i class='fa-solid fa-magnifying-glass absolute left-2 top-2 text-indigo-300 text-xs'></i>
                     <input type='text' id='search-input' aria-label='商品を検索' oninput='renderItems()' placeholder='商品名・説明文で検索...' class='w-full pl-6 pr-2 py-1 text-xs bg-indigo-800/80 text-white placeholder-indigo-300 border border-indigo-500/50 rounded-md focus:outline-none focus:bg-indigo-900 focus:ring-1 focus:ring-white'>
@@ -160,12 +172,19 @@
                                     <option value='CUSTOM'>任意期間</option>
                                 </select>
                             </label>
-                            <label class='block text-[11px] font-bold text-slate-600'>販売ストア
-                                <select id='stat-store-select' onchange='onStatControlsChange()' aria-label='集計ストア絞り込み' class='mt-0.5 w-full text-xs font-bold bg-white border border-slate-300 rounded-md px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer'>
+                            <div class='block text-[11px] font-bold text-slate-600'>販売ストア（複数選択可）
+                                <!-- 旧単一選択は要素ID契約のため非表示で保持し、複数選択の要約を同期する -->
+                                <select id='stat-store-select' onchange='onStatControlsChange()' aria-label='集計ストア絞り込み' class='hidden'>
                                     <option value='ALL'>全ストア</option>
                                     <option value='__UNSET__'>未設定</option>
                                 </select>
-                            </label>
+                                <div class='relative mt-0.5' id='stat-store-filter-wrap'>
+                                    <button type='button' id='stat-store-filter-btn' aria-haspopup='true' aria-expanded='false' aria-label='販売ストア絞り込み（複数選択可）' class='w-full text-xs font-bold bg-white border border-slate-300 rounded-md px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer flex items-center justify-between gap-1'>
+                                        <span id='stat-store-filter-label' class='truncate'>全ストア</span><i class='fa-solid fa-chevron-down text-[10px] shrink-0 text-slate-500'></i>
+                                    </button>
+                                    <div id='stat-store-filter-panel' class='hidden absolute right-0 top-full mt-1 z-40 w-60 max-w-[85vw] bg-white text-slate-800 border border-slate-200 rounded-lg shadow-xl p-1.5 max-h-72 overflow-y-auto custom-scroll font-normal'></div>
+                                </div>
+                            </div>
                         </div>
                         <div id='stat-custom-range' class='hidden items-center gap-1'>
                             <input type='date' id='stat-date-from' onchange='onStatControlsChange()' aria-label='集計開始日' class='flex-1 min-w-0 text-xs bg-white border border-slate-300 rounded-md px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500'>
@@ -182,12 +201,11 @@
                         </label>
                         <div id='stat-search-badge' class='hidden bg-indigo-50 border border-indigo-200 text-indigo-800 text-[11px] font-bold rounded px-2 py-1 break-all'></div>
                         <button type='button' id='stat-unset-soldat-btn' onclick='toggleUnsetSoldAtOnly()' class='hidden w-full bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold rounded px-2 py-1.5 transition'></button>
-                        <label class='block text-[11px] font-bold text-slate-600'>カード一覧のストア絞り込み
-                            <select id='card-store-filter' onchange='renderItems()' aria-label='カード一覧ストア絞り込み' class='mt-0.5 w-full text-xs font-bold bg-white border border-slate-300 rounded-md px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer'>
-                                <option value='ALL'>全ストア</option>
-                                <option value='__UNSET__'>未設定</option>
-                            </select>
-                        </label>
+                        <!-- カード一覧のストア絞り込みはヘッダーへ一本化。旧要素はID契約のため非表示で保持 -->
+                        <select id='card-store-filter' onchange='renderItems()' aria-label='カード一覧ストア絞り込み' class='hidden'>
+                            <option value='ALL'>全ストア</option>
+                            <option value='__UNSET__'>未設定</option>
+                        </select>
                     </div>
                     <div class='grid grid-cols-2 gap-2'>
                         <div class='bg-blue-50/70 p-2 rounded border border-blue-100'>
@@ -350,7 +368,7 @@
                     </div>
                     <div class='bg-slate-50 p-2 rounded border border-slate-100 flex items-center justify-between text-[11px]'>
                         <span class='text-slate-600 font-medium'>バージョン</span>
-                        <span class='font-mono font-bold text-slate-700'>v1.7 (Build 11)</span>
+                        <span class='font-mono font-bold text-slate-700'>v1.7 (Build 12)</span>
                     </div>
                     <button onclick='openCleanupModal()' class='w-full bg-amber-700 hover:bg-amber-800 text-white font-medium py-1.5 px-2.5 rounded-lg text-xs flex items-center justify-center gap-1.5 transition'>
                         <i class='fa-solid fa-broom text-xs'></i> 売却30日経過写真の整理
@@ -1373,13 +1391,55 @@
                 <button aria-label='閉じる' onclick='closeSettingsModal()' class='text-slate-300 hover:text-white text-lg font-bold p-1 transition'><i class='fa-solid fa-xmark'></i></button>
             </div>
             <div class='p-5 space-y-5 text-xs max-h-[78vh] overflow-y-auto custom-scroll'>
-                <!-- 1. デフォルトプリセット管理 -->
+                <!-- 1. ストア管理 (ストア分離ステップ2: 発送プリセットと独立) -->
                 <div class='space-y-3'>
                     <div class='flex items-center justify-between border-b border-slate-200 pb-1.5'>
                         <h4 class='font-bold text-slate-800 text-sm flex items-center gap-1.5'>
-                            <i class='fa-solid fa-coins text-amber-600'></i> 基本費用・デフォルトプリセット管理
+                            <i class='fa-solid fa-store text-indigo-600'></i> ストア管理
                         </h4>
                         <span class='text-[11px] text-slate-500'>変更は即時保存・スマホと同期されます</span>
+                    </div>
+                    <div class='flex items-center gap-2'>
+                        <label class='sr-only' for='settings-store-select'>編集するストア</label>
+                        <select id='settings-store-select' onchange='onSettingsStoreSelectChange(this.value)' class='flex-1 min-w-0 p-1.5 border border-slate-300 rounded bg-white font-bold'></select>
+                        <button type='button' onclick='startNewStoreForm()' class='px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-md font-bold text-[11px] flex items-center gap-1 transition shrink-0'><i class='fa-solid fa-plus'></i> 新規追加</button>
+                    </div>
+                    <div class='bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2'>
+                        <p id='setting-store-form-title' class='font-bold text-slate-700 text-[11px]'>✎ ストアを編集中</p>
+                        <input type='hidden' id='setting-store-edit-id' value=''>
+                        <div class='grid grid-cols-1 sm:grid-cols-2 gap-2'>
+                            <div><label class='block text-[11px] text-slate-500 mb-0.5' for='setting-store-name'>ストア名</label><input type='text' id='setting-store-name' placeholder='ストア名 (例: メルカリ)' class='w-full p-1.5 border border-slate-300 rounded bg-white'></div>
+                            <div><label class='block text-[11px] text-slate-500 mb-0.5' for='setting-store-csv-hint'>CSV形式ヒント（任意）</label><input type='text' id='setting-store-csv-hint' placeholder='例: yahoo_furima' class='w-full p-1.5 border border-slate-300 rounded bg-white font-mono'></div>
+                            <div>
+                                <label for='setting-store-color' class='block text-[11px] text-slate-500 mb-0.5'>ストア色（任意）</label>
+                                <div class='flex items-center gap-1.5'>
+                                    <input type='color' id='setting-store-color-picker' aria-label='ストア色ピッカー' value='#475569' oninput='onStoreColorPickerInput()' class='w-9 h-8 p-0.5 border border-slate-300 rounded bg-white shrink-0'>
+                                    <input type='text' id='setting-store-color' placeholder='#EF4444（空欄は既定色）' oninput='onStoreColorTextInput()' class='flex-1 min-w-0 p-1.5 border border-slate-300 rounded bg-white font-mono'>
+                                    <button type='button' onclick='clearStoreColor()' class='px-2 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded transition shrink-0'>色なし</button>
+                                </div>
+                            </div>
+                            <div class='flex items-end gap-1'>
+                                <button type='button' onclick='saveStoreFromForm()' class='flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-1.5 px-2 rounded transition'>保存</button>
+                                <button type='button' id='setting-store-delete-btn' onclick='deleteStoreFromForm()' class='bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold py-1.5 px-2 rounded transition'>削除</button>
+                            </div>
+                        </div>
+                        <p id='setting-store-last-note' class='hidden text-[11px] font-bold text-amber-700'>最後の1件のストアのため削除できません（ストアが0件になると保存時に自動で戻ります）。別のストアを追加してから削除してください。</p>
+                        <p class='text-[11px] text-slate-500'>ストアを削除しても商品データの出品・成約ストアIDは残り、絞り込みでは「削除済み」として表示されます。削除したストアを親に持つ発送プリセットは親ストア未設定に戻ります。</p>
+                    </div>
+                </div>
+
+                <!-- 2. 発送・手数料プリセット管理 -->
+                <div class='space-y-3'>
+                    <div class='flex items-center justify-between border-b border-slate-200 pb-1.5'>
+                        <h4 class='font-bold text-slate-800 text-sm flex items-center gap-1.5'>
+                            <i class='fa-solid fa-coins text-amber-600'></i> 発送・手数料プリセット管理
+                        </h4>
+                        <span class='text-[11px] text-slate-500'>変更は即時保存・スマホと同期されます</span>
+                    </div>
+                    <div class='flex items-center gap-2'>
+                        <label class='sr-only' for='settings-preset-select'>編集する発送プリセット</label>
+                        <select id='settings-preset-select' onchange='onSettingsPresetSelectChange(this.value)' class='flex-1 min-w-0 p-1.5 border border-slate-300 rounded bg-white font-bold'></select>
+                        <button type='button' onclick='resetPresetForm()' class='px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-md font-bold text-[11px] flex items-center gap-1 transition shrink-0'><i class='fa-solid fa-plus'></i> 新規追加</button>
                     </div>
                     <div id='settings-presets-list' class='space-y-2'></div>
                     <div class='bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2'>
@@ -1405,7 +1465,9 @@
                             </div>
                         </div>
                         <div class='space-y-2 pt-1 border-t border-slate-200'>
-                            <label class='flex items-center gap-2 font-bold text-slate-700 cursor-pointer'>
+                            <!-- ストア分離ステップ2: ストア化はストア管理へ移行。旧チェックは
+                                 legacy 状態保持のため非表示で残し、編集保存で既存ストアを消さない -->
+                            <label class='hidden items-center gap-2 font-bold text-slate-700 cursor-pointer' aria-hidden='true'>
                                 <input type='checkbox' id='setting-preset-is-store' onchange='updatePresetStoreFormState()' class='w-4 h-4 text-indigo-600 rounded'>
                                 <span>出品・成約ストアとして使う</span>
                             </label>
@@ -1420,7 +1482,7 @@
                                     </div>
                                 </div>
                                 <div id='setting-preset-parent-store-row'>
-                                    <label for='setting-preset-parent-store' class='block text-[11px] text-slate-500 mb-0.5'>親ストア（配送プリセット用・任意）</label>
+                                    <label for='setting-preset-parent-store' class='block text-[11px] text-slate-500 mb-0.5'>親ストア（任意・未設定可）</label>
                                     <select id='setting-preset-parent-store' class='w-full p-1.5 border border-slate-300 rounded bg-white'></select>
                                 </div>
                             </div>
@@ -1438,6 +1500,10 @@
                             <i class='fa-solid fa-plus'></i> 追加・大型編集
                         </button>
                     </div>
+                    <div class='flex items-center gap-2'>
+                        <label class='sr-only' for='settings-title-tpl-select'>選択中のテンプレート</label>
+                        <select id='settings-title-tpl-select' onchange='onSettingsTemplateSelectChange("title", this.value)' class='flex-1 min-w-0 p-1.5 border border-slate-300 rounded bg-white font-bold'></select>
+                    </div>
                     <div id='settings-title-tpl-list' class='space-y-1.5'></div>
                 </div>
 
@@ -1451,6 +1517,10 @@
                             <i class='fa-solid fa-plus'></i> 追加・大型編集
                         </button>
                     </div>
+                    <div class='flex items-center gap-2'>
+                        <label class='sr-only' for='settings-desc-tpl-select'>選択中のテンプレート</label>
+                        <select id='settings-desc-tpl-select' onchange='onSettingsTemplateSelectChange("desc", this.value)' class='flex-1 min-w-0 p-1.5 border border-slate-300 rounded bg-white font-bold'></select>
+                    </div>
                     <div id='settings-desc-tpl-list' class='space-y-1.5'></div>
                 </div>
 
@@ -1463,6 +1533,10 @@
                         <button type='button' onclick='openTemplateEditorModal("prompt", -1)' class='px-2.5 py-1 bg-violet-600 hover:bg-violet-700 text-white rounded-md font-bold text-[11px] flex items-center gap-1 transition'>
                             <i class='fa-solid fa-plus'></i> 追加・大型編集
                         </button>
+                    </div>
+                    <div class='flex items-center gap-2'>
+                        <label class='sr-only' for='settings-prompt-tpl-select'>選択中のテンプレート</label>
+                        <select id='settings-prompt-tpl-select' onchange='onSettingsTemplateSelectChange("prompt", this.value)' class='flex-1 min-w-0 p-1.5 border border-slate-300 rounded bg-white font-bold'></select>
                     </div>
                     <div id='settings-prompt-tpl-list' class='space-y-1.5'></div>
                 </div>
@@ -1568,10 +1642,17 @@
                         <select id='sales-detail-month' onchange='renderSalesBreakdownDetail()' aria-label='明細の月' class='text-xs font-bold bg-white border border-slate-300 rounded-md px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer'>
                             <option value='ALL'>全ての月</option>
                         </select>
-                        <select id='sales-detail-store' onchange='renderSalesBreakdownDetail()' aria-label='明細のストア' class='text-xs font-bold bg-white border border-slate-300 rounded-md px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer'>
+                        <!-- 明細ストアは複数選択ドロップダウン化。旧単一選択はID契約のため非表示で保持 -->
+                        <select id='sales-detail-store' onchange='renderSalesBreakdownDetail()' aria-label='明細のストア' class='hidden'>
                             <option value='ALL'>全ストア</option>
                             <option value='__UNSET__'>未設定</option>
                         </select>
+                        <div class='relative' id='sales-detail-store-wrap'>
+                            <button type='button' id='sales-detail-store-btn' aria-haspopup='true' aria-expanded='false' aria-label='明細のストア（複数選択可）' class='text-xs font-bold bg-white border border-slate-300 rounded-md px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer flex items-center gap-1 max-w-[220px]'>
+                                <span id='sales-detail-store-label' class='truncate'>全ストア</span><i class='fa-solid fa-chevron-down text-[10px] shrink-0 text-slate-500'></i>
+                            </button>
+                            <div id='sales-detail-store-panel' class='hidden absolute left-0 top-full mt-1 z-40 w-60 max-w-[85vw] bg-white text-slate-800 border border-slate-200 rounded-lg shadow-xl p-1.5 max-h-72 overflow-y-auto custom-scroll'></div>
+                        </div>
                         <span id='sales-detail-count' class='text-[11px] text-slate-500 font-bold'></span>
                     </div>
                     <div id='sales-detail-table' class='border border-slate-200 rounded-lg overflow-auto max-h-72 custom-scroll'></div>
@@ -1749,6 +1830,7 @@
         // 複数ストア選択状態 (空集合 = 全ストア)。UI 組み込みはステップ2。
         let selectedStoreFilters = new Set();
         let salesSelectedStoreFilters = new Set();
+        let salesDetailSelectedStoreFilters = new Set();
 
         // 旧形式 (stores 欠落) からのマイグレーション。既定3ストアだけ純粋な
         // サイト名へ整理し、独自追加ストアは既存の名称・ID・色・ヒントのまま移行する。
@@ -1820,23 +1902,16 @@
             });
         }
 
-        // 既存 UI のプリセット isStore 操作 (切替・削除・色変更) を stores へ反映する。
+        // 既存 UI のプリセット isStore 操作 (色変更・リネーム・新規追加) を stores へ反映する。
         // 名称は既定3ストアの純粋名を保護し、独自ストアだけリネームに追随させる。
         // 新規追加 / 新規 isStore 化したプリセットのストアだけを明示追加し、
         // 既存 isStore プリセットに対応ストアが無いだけでは復活させない。
+        // プリセット削除や isStore 解除ではストアを消さない (Android と同じ)。
+        // ストアの削除はストア管理 UI からのみ行う。
         function syncStoresWithPresetChanges(previousPresets, nextPresets, stores) {
-            const nextStoreIds = new Set(
-                (nextPresets || []).filter(p => p.isStore).map(p => presetStoreId(p)).filter(Boolean)
-            );
-            const removedIds = new Set();
-            (previousPresets || []).forEach(p => {
-                if (!p || !p.isStore) return;
-                const prevStoreId = presetStoreId(p);
-                if (prevStoreId && !nextStoreIds.has(prevStoreId)) removedIds.add(prevStoreId);
-            });
             const prevById = new Map((previousPresets || []).map(p => [p.id, p]));
             const result = (stores || [])
-                .filter(store => store && !removedIds.has(store.id))
+                .filter(store => store)
                 .map(store => {
                     const preset = (nextPresets || []).find(
                         p => p.isStore && presetStoreId(p) === store.id
@@ -1957,6 +2032,66 @@
             return labelOf(selected[0]) + " ほか" + (selected.length - 1) + "件";
         }
 
+        // ストア分離ステップ2: 検索範囲判定。ALL = タイトル+本文+外部商品ID、
+        // TITLE = タイトルのみ、DESCRIPTION = 本文のみ。未知の範囲は ALL 扱い。
+        function matchesSearchScope(item, query, scope) {
+            const q = String(query || "").trim().toLowerCase();
+            if (!q) return true;
+            if (!item) return false;
+            const inTitle = String(item.title || "").toLowerCase().includes(q);
+            if (scope === "TITLE") return inTitle;
+            const inDescription = String(item.description || "").toLowerCase().includes(q);
+            if (scope === "DESCRIPTION") return inDescription;
+            return inTitle || inDescription
+                || String(item.externalOrderId || "").toLowerCase().includes(q);
+        }
+
+        // 複数ストア選択のトグル。全解除で空集合 (= 全ストアへ自動復帰) になる。
+        function toggleSelectedStoreFilter(selectedStoreSet, storeId) {
+            const next = normalizeSelectedStoreFilters(selectedStoreSet);
+            const sid = String(storeId || "").trim();
+            if (!sid || sid === "ALL") return new Set();
+            if (next.has(sid)) next.delete(sid);
+            else next.add(sid);
+            return next;
+        }
+
+        // 過去データのみに残る削除済みストアID (登録ストアに無い listed/sold) を
+        // 出現順で収集する。絞り込み・編集UIで識別可能に残すため。
+        function collectDeletedStoreIds(items, registeredStoreIds) {
+            const registered = new Set(registeredStoreIds || []);
+            const seen = new Set();
+            const result = [];
+            (items || []).forEach(item => {
+                if (!item) return;
+                const ids = parseListedStores(item.listedStores);
+                if (item.soldStore) ids.push(item.soldStore);
+                ids.forEach(id => {
+                    if (id && !registered.has(id) && !seen.has(id)) {
+                        seen.add(id);
+                        result.push(id);
+                    }
+                });
+            });
+            return result;
+        }
+
+        // ストア削除時のプリセット legacy 掃除。削除ストア自身のプリセットと
+        // 親ストアに持つプリセットの isStore / storeId / 色 / ヒントを落とし、
+        // 保存・同期 (syncStoresWithPresetChanges) で復活しないようにする。
+        // プリセット自体 (手数料・送料・経費) は発送プリセットとして残す。
+        function cleanPresetsAfterStoreDeletion(presets, deletedStoreId) {
+            const deletedId = String(deletedStoreId || "").trim();
+            if (!deletedId) return (presets || []).map(p => ({ ...p }));
+            return (presets || []).map(p => {
+                if (!p) return p;
+                const referencesDeleted = presetStoreId(p) === deletedId
+                    || String(p.storeId || "").trim() === deletedId;
+                if (!referencesDeleted) return { ...p };
+                return { ...p, isStore: false, storeId: "", storeColor: "", csvFormatHint: "" };
+            });
+        }
+
         function isValidStoreColor(color) {
             return /^#[0-9a-fA-F]{6}$/.test(color || "");
         }
@@ -1975,7 +2110,7 @@
         function storeChipEntries(selectedIds) {
             const entries = getStorePresets().map(p => ({ id: presetStoreId(p), name: p.name, color: p.storeColor || "" }));
             (selectedIds || []).forEach(sid => {
-                if (sid && !entries.some(e => e.id === sid)) entries.push({ id: sid, name: sid, color: "" });
+                if (sid && !entries.some(e => e.id === sid)) entries.push({ id: sid, name: sid + "（削除済み）", color: "" });
             });
             return entries;
         }
@@ -2116,6 +2251,167 @@
                     }));
                 });
             }
+        }
+
+        // ===== ストア分離ステップ2: チェックボックス付き複数ストアドロップダウン =====
+        // 一覧 (ヘッダー) / 売上パネル / 明細 で共通利用する。空集合 = 全ストア。
+        // チェック操作では閉じず、外側クリック / Escape で閉じる。
+        const STORE_FILTER_DROPDOWNS = [
+            {
+                key: "header", wrapId: "header-store-filter-wrap",
+                btnId: "header-store-filter-btn", panelId: "header-store-filter-panel",
+                labelId: "header-store-filter-label", mirrorId: "card-store-filter",
+                getSet: () => selectedStoreFilters,
+                setSet: (next) => { selectedStoreFilters = next; },
+                onChange: () => { renderItems(); }
+            },
+            {
+                key: "sales", wrapId: "stat-store-filter-wrap",
+                btnId: "stat-store-filter-btn", panelId: "stat-store-filter-panel",
+                labelId: "stat-store-filter-label", mirrorId: "stat-store-select",
+                getSet: () => salesSelectedStoreFilters,
+                setSet: (next) => { salesSelectedStoreFilters = next; },
+                onChange: () => {
+                    updateStats();
+                    const modal = document.getElementById("sales-breakdown-modal");
+                    if (modal && !modal.classList.contains("hidden")) renderSalesBreakdown();
+                }
+            },
+            {
+                key: "detail", wrapId: "sales-detail-store-wrap",
+                btnId: "sales-detail-store-btn", panelId: "sales-detail-store-panel",
+                labelId: "sales-detail-store-label", mirrorId: "sales-detail-store",
+                getSet: () => salesDetailSelectedStoreFilters,
+                setSet: (next) => { salesDetailSelectedStoreFilters = next; },
+                onChange: () => { renderSalesBreakdownDetail(); }
+            }
+        ];
+
+        function storeFilterDropdownEntries(selectedStoreSet) {
+            const registered = getStorePresets().map(p => ({
+                id: presetStoreId(p), name: p.name, color: p.storeColor || "", deleted: false
+            })).filter(e => e.id);
+            const registeredIds = registered.map(e => e.id);
+            const deletedIds = collectDeletedStoreIds(allItems, registeredIds);
+            // 選択中だがデータにも登録にも無いIDも識別可能に残す
+            normalizeSelectedStoreFilters(selectedStoreSet).forEach(sid => {
+                if (sid !== "__UNSET__" && !registeredIds.includes(sid) && !deletedIds.includes(sid)) {
+                    deletedIds.push(sid);
+                }
+            });
+            const entries = registered.concat(deletedIds.map(id => ({
+                id: id, name: id + "（削除済み）", color: "", deleted: true
+            })));
+            entries.push({ id: "__UNSET__", name: "未設定", color: "", deleted: false });
+            return entries;
+        }
+
+        function syncStoreFilterMirror(cfg) {
+            const mirror = document.getElementById(cfg.mirrorId);
+            if (!mirror) return;
+            const selected = Array.from(normalizeSelectedStoreFilters(cfg.getSet()));
+            const value = selected.length === 1 ? selected[0] : "ALL";
+            if (Array.from(mirror.options || []).some(o => o.value === value)) {
+                mirror.value = value;
+            }
+        }
+
+        function renderStoreFilterDropdown(cfg) {
+            const label = document.getElementById(cfg.labelId);
+            if (label) label.textContent = storeFilterSummaryLabel(cfg.getSet());
+            syncStoreFilterMirror(cfg);
+            const panel = document.getElementById(cfg.panelId);
+            if (!panel || panel.classList.contains("hidden")) return;
+            const selected = normalizeSelectedStoreFilters(cfg.getSet());
+            panel.innerHTML = "";
+            const buildRow = (entryId, entryName, entryColor, checked, onToggle) => {
+                const row = document.createElement("label");
+                row.className = "flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-indigo-50 cursor-pointer text-xs font-bold text-slate-700";
+                const checkbox = document.createElement("input");
+                checkbox.type = "checkbox";
+                checkbox.checked = checked;
+                checkbox.className = "w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500 shrink-0";
+                checkbox.setAttribute("aria-label", entryName);
+                checkbox.addEventListener("change", onToggle);
+                row.appendChild(checkbox);
+                if (isValidStoreColor(entryColor)) {
+                    const dot = document.createElement("span");
+                    dot.className = "w-2.5 h-2.5 rounded-full border border-black/20 shrink-0";
+                    dot.style.backgroundColor = entryColor;
+                    row.appendChild(dot);
+                }
+                const name = document.createElement("span");
+                name.className = "truncate";
+                name.textContent = entryName;
+                row.appendChild(name);
+                return row;
+            };
+            // 最上段: すべて（制限なし）= 空集合へリセット
+            panel.appendChild(buildRow("ALL", "すべて（制限なし）", "", selected.size === 0, () => {
+                cfg.setSet(new Set());
+                renderStoreFilterDropdown(cfg);
+                cfg.onChange();
+            }));
+            storeFilterDropdownEntries(selected).forEach(entry => {
+                panel.appendChild(buildRow(entry.id, entry.name, entry.color, selected.has(entry.id), () => {
+                    cfg.setSet(toggleSelectedStoreFilter(cfg.getSet(), entry.id));
+                    renderStoreFilterDropdown(cfg);
+                    cfg.onChange();
+                }));
+            });
+        }
+
+        function renderAllStoreFilterDropdowns() {
+            STORE_FILTER_DROPDOWNS.forEach(cfg => renderStoreFilterDropdown(cfg));
+        }
+
+        function closeStoreFilterDropdowns(exceptKey) {
+            STORE_FILTER_DROPDOWNS.forEach(cfg => {
+                if (cfg.key === exceptKey) return;
+                const panel = document.getElementById(cfg.panelId);
+                const btn = document.getElementById(cfg.btnId);
+                if (panel) panel.classList.add("hidden");
+                if (btn) btn.setAttribute("aria-expanded", "false");
+            });
+        }
+
+        function initStoreFilterDropdowns() {
+            STORE_FILTER_DROPDOWNS.forEach(cfg => {
+                const wrap = document.getElementById(cfg.wrapId);
+                const btn = document.getElementById(cfg.btnId);
+                const panel = document.getElementById(cfg.panelId);
+                if (!wrap || !btn || !panel || wrap.dataset.bound) return;
+                wrap.dataset.bound = "1";
+                wrap.addEventListener("click", (ev) => { ev.stopPropagation(); });
+                btn.addEventListener("click", () => {
+                    const willOpen = panel.classList.contains("hidden");
+                    closeStoreFilterDropdowns(cfg.key);
+                    panel.classList.toggle("hidden", !willOpen);
+                    btn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+                    if (willOpen) renderStoreFilterDropdown(cfg);
+                });
+            });
+            document.addEventListener("click", () => { closeStoreFilterDropdowns(null); });
+            document.addEventListener("keydown", (ev) => {
+                if (ev.key !== "Escape") return;
+                const openCfg = STORE_FILTER_DROPDOWNS.find(cfg => {
+                    const panel = document.getElementById(cfg.panelId);
+                    return panel && !panel.classList.contains("hidden");
+                });
+                if (openCfg) {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    closeStoreFilterDropdowns(null);
+                    const btn = document.getElementById(openCfg.btnId);
+                    if (btn) btn.focus();
+                }
+            }, true);
+            renderAllStoreFilterDropdowns();
+        }
+
+        function onSearchScopeChange(value) {
+            searchScope = SEARCH_SCOPES.includes(value) ? value : "ALL";
+            renderItems();
         }
 
         function getHeaders() {
@@ -2472,6 +2768,7 @@
         }
 
         document.addEventListener('DOMContentLoaded', () => {
+            initStoreFilterDropdowns();
             initSafeModalBackdrops();
             initModalFocusManagement();
             initConfirmDialog();
@@ -2891,9 +3188,10 @@
 
         async function openSettingsModal() {
             await fetchSettings();
-            resetPresetForm();
-            resetTemplateForm('title');
-            resetTemplateForm('desc');
+            settingsStoreFormNew = false;
+            settingsPresetFormNew = false;
+            settingsLastFilledStoreId = '';
+            settingsLastFilledPresetId = '';
             renderSettingsModalLists();
             loadTrustedClaudeIp();
             loadTrustedUiIps();
@@ -3028,12 +3326,234 @@
             document.getElementById('settings-modal').classList.add('hidden');
         }
 
+        // ストア分離ステップ2: 設定5カテゴリの選択状態 (ドロップダウン + 選択中1件の編集カード)
+        let settingsSelectedStoreId = '';
+        let settingsSelectedPresetId = '';
+        let settingsSelectedTemplateIds = { title: '', desc: '', prompt: '' };
+        let settingsStoreFormNew = false;
+        let settingsPresetFormNew = false;
+        let settingsLastFilledStoreId = '';
+        let settingsLastFilledPresetId = '';
+
+        function settingsStores() {
+            return normalizeStoresForUi(pcSettings.stores, pcSettings.presets || []);
+        }
+
+        function fillSettingsSelectOptions(selectId, entries, selectedValue, emptyLabel) {
+            const sel = document.getElementById(selectId);
+            if (!sel) return;
+            sel.innerHTML = "";
+            if (emptyLabel !== null && emptyLabel !== undefined) {
+                const emptyOpt = document.createElement("option");
+                emptyOpt.value = "";
+                emptyOpt.textContent = emptyLabel;
+                sel.appendChild(emptyOpt);
+            }
+            entries.forEach(entry => {
+                const opt = document.createElement("option");
+                opt.value = entry.id;
+                opt.textContent = entry.name;
+                sel.appendChild(opt);
+            });
+            sel.value = entries.some(e => e.id === selectedValue) ? selectedValue : "";
+        }
+
+        function renderSettingsStoreSection() {
+            const stores = settingsStores();
+            if (!stores.some(store => store.id === settingsSelectedStoreId)) {
+                settingsSelectedStoreId = stores.length > 0 ? stores[0].id : '';
+            }
+            fillSettingsSelectOptions('settings-store-select',
+                stores.map(store => ({ id: store.id, name: store.name })),
+                settingsStoreFormNew ? '' : settingsSelectedStoreId,
+                '＋ 新規ストア');
+            if (!settingsStoreFormNew && settingsSelectedStoreId
+                && settingsLastFilledStoreId !== settingsSelectedStoreId) {
+                const store = stores.find(x => x.id === settingsSelectedStoreId);
+                if (store) fillStoreForm(store);
+            }
+            updateStoreDeleteState();
+        }
+
+        function fillStoreForm(store) {
+            settingsLastFilledStoreId = store.id;
+            document.getElementById("setting-store-edit-id").value = store.id;
+            document.getElementById("setting-store-name").value = store.name;
+            document.getElementById("setting-store-csv-hint").value = store.csvFormatHint || "";
+            const color = isValidStoreColor(store.storeColor) ? store.storeColor : "";
+            document.getElementById("setting-store-color").value = color;
+            if (color) document.getElementById("setting-store-color-picker").value = color;
+            document.getElementById("setting-store-form-title").innerText = "✎ ストアを編集中";
+        }
+
+        function startNewStoreForm() {
+            settingsStoreFormNew = true;
+            settingsLastFilledStoreId = '';
+            document.getElementById("setting-store-edit-id").value = "";
+            document.getElementById("setting-store-name").value = "";
+            document.getElementById("setting-store-csv-hint").value = "";
+            document.getElementById("setting-store-color").value = "";
+            document.getElementById("setting-store-form-title").innerText = "＋ 新しいストアを追加";
+            const sel = document.getElementById('settings-store-select');
+            if (sel) sel.value = "";
+            updateStoreDeleteState();
+            document.getElementById("setting-store-name").focus();
+        }
+
+        function onSettingsStoreSelectChange(storeId) {
+            if (!storeId) {
+                startNewStoreForm();
+                return;
+            }
+            settingsStoreFormNew = false;
+            settingsSelectedStoreId = storeId;
+            settingsLastFilledStoreId = '';
+            renderSettingsStoreSection();
+        }
+
+        function updateStoreDeleteState() {
+            const stores = settingsStores();
+            const editId = document.getElementById("setting-store-edit-id")?.value || "";
+            const isLastStore = stores.length <= 1;
+            const deleteBtn = document.getElementById("setting-store-delete-btn");
+            if (deleteBtn) deleteBtn.disabled = settingsStoreFormNew || !editId || isLastStore;
+            if (deleteBtn) deleteBtn.classList.toggle("opacity-40", deleteBtn.disabled);
+            const note = document.getElementById("setting-store-last-note");
+            if (note) note.classList.toggle("hidden", !(isLastStore && !settingsStoreFormNew));
+        }
+
+        function onStoreColorTextInput() {
+            const text = document.getElementById("setting-store-color");
+            const picker = document.getElementById("setting-store-color-picker");
+            if (text && picker && isValidStoreColor(text.value.trim())) picker.value = text.value.trim();
+        }
+
+        function onStoreColorPickerInput() {
+            const text = document.getElementById("setting-store-color");
+            const picker = document.getElementById("setting-store-color-picker");
+            if (text && picker) text.value = picker.value;
+        }
+
+        function clearStoreColor() {
+            const text = document.getElementById("setting-store-color");
+            if (text) text.value = "";
+        }
+
+        async function saveStoreFromForm() {
+            const editId = document.getElementById('setting-store-edit-id').value.trim();
+            const name = document.getElementById('setting-store-name').value.trim();
+            if (!name) {
+                notifyError('ストア名を入力してください');
+                document.getElementById('setting-store-name').focus();
+                return;
+            }
+            const colorRaw = document.getElementById('setting-store-color').value.trim();
+            const storeColor = isValidStoreColor(colorRaw) ? colorRaw : "";
+            const csvFormatHint = document.getElementById('setting-store-csv-hint').value.trim();
+            const stores = settingsStores();
+            let savedStoreId = editId;
+            let nextStores;
+            if (editId && stores.some(store => store.id === editId)) {
+                nextStores = stores.map(store => store.id === editId
+                    ? { id: editId, name: name, storeColor: storeColor, csvFormatHint: csvFormatHint }
+                    : store);
+            } else {
+                savedStoreId = 'store_' + Date.now();
+                let suffix = 1;
+                while (stores.some(store => store.id === savedStoreId)) {
+                    savedStoreId = 'store_' + Date.now() + '_' + suffix;
+                    suffix++;
+                }
+                nextStores = stores.concat([{
+                    id: savedStoreId, name: name, storeColor: storeColor, csvFormatHint: csvFormatHint
+                }]);
+            }
+            const ok = await savePcSettingsPayload(
+                { ...pcSettings, stores: nextStores },
+                editId ? 'ストアを更新しました' : 'ストアを追加しました');
+            if (ok) {
+                settingsStoreFormNew = false;
+                settingsSelectedStoreId = savedStoreId;
+                settingsLastFilledStoreId = '';
+                // ストア色・親ストア選択肢の変更をプリセットフォーム DOM へ再同期する
+                // (古い非表示値のまま保存すると色巻き戻り・削除ストア復活が起きる)
+                settingsLastFilledPresetId = '';
+                renderSettingsModalLists();
+            }
+        }
+
+        async function deleteStoreFromForm() {
+            const editId = document.getElementById('setting-store-edit-id').value.trim();
+            const stores = settingsStores();
+            const target = stores.find(store => store.id === editId);
+            if (!target) return;
+            if (stores.length <= 1) {
+                notifyError('最後の1件のストアは削除できません。別のストアを追加してから削除してください');
+                return;
+            }
+            if (!(await showConfirm('ストア「' + target.name + '」を削除しますか？\n商品データのストアIDは残り、絞り込みでは削除済みとして表示されます。', { danger: true, confirmLabel: '削除する' }))) return;
+            const freshStores = settingsStores();
+            if (freshStores.length <= 1 || !freshStores.some(store => store.id === editId)) {
+                notifyError('対象のストアが変更されたため、削除を中止しました');
+                return;
+            }
+            // プリセット legacy 側も掃除し、保存・同期で削除ストアが復活しないようにする
+            const nextPresets = cleanPresetsAfterStoreDeletion(pcSettings.presets || [], editId);
+            const nextStores = freshStores.filter(store => store.id !== editId);
+            const ok = await savePcSettingsPayload(
+                { ...pcSettings, stores: nextStores, presets: nextPresets },
+                'ストアを削除しました');
+            if (ok) {
+                settingsStoreFormNew = false;
+                settingsSelectedStoreId = nextStores.length > 0 ? nextStores[0].id : '';
+                settingsLastFilledStoreId = '';
+                // プリセットフォーム DOM (isStore 非表示値・親ストア選択) を再同期し、
+                // 削除したストアが次のプリセット保存で復活しないようにする
+                settingsLastFilledPresetId = '';
+                const parentSel = document.getElementById("setting-preset-parent-store");
+                if (parentSel && parentSel.value === editId) parentSel.value = "";
+                renderSettingsModalLists();
+            }
+        }
+
+        function onSettingsPresetSelectChange(presetId) {
+            if (!presetId) {
+                resetPresetForm();
+                return;
+            }
+            const idx = (pcSettings.presets || []).findIndex(p => p.id === presetId);
+            if (idx >= 0) {
+                settingsPresetFormNew = false;
+                settingsSelectedPresetId = presetId;
+                settingsLastFilledPresetId = '';
+                renderSettingsModalLists();
+            }
+        }
+
+        function onSettingsTemplateSelectChange(category, templateId) {
+            settingsSelectedTemplateIds[category] = templateId || '';
+            renderSettingsModalLists();
+        }
+
         function renderSettingsModalLists() {
+            renderSettingsStoreSection();
             const pContainer = document.getElementById("settings-presets-list");
             if (pContainer) {
                 const presets = pcSettings.presets || [];
+                if (!presets.some(p => p.id === settingsSelectedPresetId)) {
+                    settingsSelectedPresetId = presets.some(p => p.id === pcSettings.activePresetId)
+                        ? pcSettings.activePresetId
+                        : (presets.length > 0 ? presets[0].id : '');
+                }
+                fillSettingsSelectOptions('settings-preset-select',
+                    presets.map(p => ({ id: p.id, name: p.name })),
+                    settingsPresetFormNew ? '' : settingsSelectedPresetId,
+                    '＋ 新規プリセット');
                 pContainer.innerHTML = "";
-                presets.forEach((p, idx) => {
+                const selectedIdx = presets.findIndex(p => p.id === settingsSelectedPresetId);
+                if (selectedIdx >= 0 && !settingsPresetFormNew) {
+                    const p = presets[selectedIdx];
+                    const idx = selectedIdx;
                     const isDef = p.id === pcSettings.activePresetId;
                     const row = document.createElement("div");
                     row.className = "flex items-center justify-between gap-2 p-2.5 rounded-lg border " + (isDef ? "bg-indigo-50 border-indigo-400" : "bg-white border-slate-200");
@@ -3051,12 +3571,13 @@
                         const storeBadge = document.createElement("span");
                         storeBadge.className = "text-white text-[11px] font-bold px-1.5 py-0.5 rounded";
                         storeBadge.style.backgroundColor = isValidStoreColor(p.storeColor) ? p.storeColor : "#475569";
-                        storeBadge.textContent = "ストア";
+                        storeBadge.textContent = "ストア: " + resolveStoreName(presetStoreId(p));
                         titleRow.appendChild(storeBadge);
                     } else if (p.storeId) {
                         const parentBadge = document.createElement("span");
                         parentBadge.className = "bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-bold px-1.5 py-0.5 rounded";
-                        parentBadge.textContent = "親ストア: " + resolveStoreName(p.storeId);
+                        const parentKnown = settingsStores().some(store => store.id === p.storeId);
+                        parentBadge.textContent = "親ストア: " + (parentKnown ? resolveStoreName(p.storeId) : p.storeId + "（削除済み）");
                         titleRow.appendChild(parentBadge);
                     }
                     const nameSpan = document.createElement("span");
@@ -3088,14 +3609,8 @@
                     editBtn.appendChild(editIcon);
                     editBtn.addEventListener("click", () => editPresetByIndex(idx));
                     actions.appendChild(editBtn);
-                    // 最後の1件のストアは削除不可 (ストア0件は正規化で自動昇格して戻るため)
-                    const isLastStore = !!(p.isStore && presets.filter(x => x.isStore).length <= 1);
-                    if (isLastStore) {
-                        const lastStoreNote = document.createElement("span");
-                        lastStoreNote.className = "text-[11px] text-slate-500 px-1";
-                        lastStoreNote.textContent = "最後のストア";
-                        actions.appendChild(lastStoreNote);
-                    } else if (presets.length > 1) {
+                    // プリセットを削除しても対応ストアは消えない (ストア削除はストア管理から)
+                    if (presets.length > 1) {
                         const delBtn = document.createElement("button");
                         delBtn.type = "button";
                         delBtn.className = "px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded text-[11px] font-bold transition";
@@ -3110,7 +3625,10 @@
                     row.appendChild(info);
                     row.appendChild(actions);
                     pContainer.appendChild(row);
-                });
+                    if (settingsLastFilledPresetId !== p.id) {
+                        editPresetByIndex(idx);
+                    }
+                }
                 refreshPresetParentStoreOptions();
                 updatePresetStoreFormState();
             }
@@ -3123,22 +3641,62 @@
         function renderTemplateListHtml(containerId, list, category) {
             const el = document.getElementById(containerId);
             if (!el) return;
+            const selectId = category === 'title' ? 'settings-title-tpl-select'
+                : (category === 'prompt' ? 'settings-prompt-tpl-select' : 'settings-desc-tpl-select');
+            if (!list.some(t => t.id === settingsSelectedTemplateIds[category])) {
+                settingsSelectedTemplateIds[category] = list.length > 0 ? list[0].id : '';
+            }
+            fillSettingsSelectOptions(selectId,
+                list.map(t => ({ id: t.id, name: t.name })),
+                settingsSelectedTemplateIds[category],
+                list.length === 0 ? '未登録' : null);
+            el.innerHTML = "";
             if (!list || list.length === 0) {
-                el.innerHTML = `<p class='text-[11px] text-slate-500'>※ テンプレートはまだ登録されていません</p>`;
+                const note = document.createElement("p");
+                note.className = "text-[11px] text-slate-500";
+                note.textContent = "※ テンプレートはまだ登録されていません";
+                el.appendChild(note);
                 return;
             }
-            el.innerHTML = list.map((t, idx) => `
-                <div class='flex items-center justify-between gap-2 p-2 rounded-lg border border-slate-200 bg-white'>
-                    <div class='min-w-0 flex-1'>
-                        <p class='font-bold text-slate-800 truncate'>${escapeHtml(t.name)}</p>
-                        <p class='text-[11px] text-slate-500 truncate'>${escapeHtml((t.content || '').replace(/\n/g, ' '))}</p>
-                    </div>
-                    <div class='flex items-center gap-1 shrink-0'>
-                        <button type='button' onclick='editTemplateByIndex("${category}", ${idx})' class='px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[11px] font-bold transition' title='編集' aria-label='編集'><i class='fa-solid fa-pen'></i></button>
-                        <button type='button' onclick='deleteTemplateByIndex("${category}", ${idx})' class='px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded text-[11px] font-bold transition' title='削除' aria-label='削除'><i class='fa-solid fa-trash'></i></button>
-                    </div>
-                </div>
-            `).join('');
+            const idx = list.findIndex(t => t.id === settingsSelectedTemplateIds[category]);
+            const t = list[idx];
+            const row = document.createElement("div");
+            row.className = "flex items-center justify-between gap-2 p-2 rounded-lg border border-slate-200 bg-white";
+            const info = document.createElement("div");
+            info.className = "min-w-0 flex-1";
+            const nameEl = document.createElement("p");
+            nameEl.className = "font-bold text-slate-800 truncate";
+            nameEl.textContent = t.name;
+            const contentEl = document.createElement("p");
+            contentEl.className = "text-[11px] text-slate-500 truncate";
+            contentEl.textContent = (t.content || '').replace(/\n/g, ' ');
+            info.appendChild(nameEl);
+            info.appendChild(contentEl);
+            const actions = document.createElement("div");
+            actions.className = "flex items-center gap-1 shrink-0";
+            const editBtn = document.createElement("button");
+            editBtn.type = "button";
+            editBtn.className = "px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[11px] font-bold transition";
+            editBtn.title = "編集";
+            editBtn.setAttribute("aria-label", "編集");
+            const editIcon = document.createElement("i");
+            editIcon.className = "fa-solid fa-pen";
+            editBtn.appendChild(editIcon);
+            editBtn.addEventListener("click", () => editTemplateByIndex(category, idx));
+            actions.appendChild(editBtn);
+            const delBtn = document.createElement("button");
+            delBtn.type = "button";
+            delBtn.className = "px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded text-[11px] font-bold transition";
+            delBtn.title = "削除";
+            delBtn.setAttribute("aria-label", "削除");
+            const delIcon = document.createElement("i");
+            delIcon.className = "fa-solid fa-trash";
+            delBtn.appendChild(delIcon);
+            delBtn.addEventListener("click", () => deleteTemplateByIndex(category, idx));
+            actions.appendChild(delBtn);
+            row.appendChild(info);
+            row.appendChild(actions);
+            el.appendChild(row);
         }
 
         async function setDefaultPresetByIndex(idx) {
@@ -3165,14 +3723,20 @@
             noneOpt.value = "";
             noneOpt.textContent = "指定なし";
             sel.appendChild(noneOpt);
-            getStorePresets().forEach(p => {
-                const sid = presetStoreId(p);
-                if (!sid || sid === editId) return;
+            settingsStores().forEach(store => {
+                if (!store.id || store.id === editId) return;
                 const opt = document.createElement("option");
-                opt.value = sid;
-                opt.textContent = p.name;
+                opt.value = store.id;
+                opt.textContent = store.name;
                 sel.appendChild(opt);
             });
+            if (current && !Array.from(sel.options).some(o => o.value === current)) {
+                // 削除済み親ストアの既存値も落とさず識別可能に保持する
+                const deletedOpt = document.createElement("option");
+                deletedOpt.value = current;
+                deletedOpt.textContent = current + "（削除済み）";
+                sel.appendChild(deletedOpt);
+            }
             sel.value = Array.from(sel.options).some(o => o.value === current) ? current : "";
         }
 
@@ -3191,10 +3755,16 @@
             const hint = document.getElementById("setting-preset-store-hint");
             if (hint) hint.classList.toggle("hidden", !isLastStore);
             const parentRow = document.getElementById("setting-preset-parent-store-row");
-            if (parentRow) parentRow.classList.toggle("hidden", checkbox.checked);
-            // ストア色はストアのときだけ意味を持つため OFF 時は隠す
+            if (parentRow) parentRow.classList.remove("hidden");
+            // ストア自身のプリセットは親ストア変更不可 (ストア管理側で扱う)
+            const parentSel = document.getElementById("setting-preset-parent-store");
+            if (parentSel) {
+                parentSel.disabled = checkbox.checked;
+                parentSel.title = checkbox.checked ? "このプリセットはストア自身のため親ストアは変更できません" : "";
+            }
+            // ストア色はストア管理カテゴリで編集するためプリセット側では隠す (要素は保持)
             const colorRow = document.getElementById("setting-preset-store-color-row");
-            if (colorRow) colorRow.classList.toggle("hidden", !checkbox.checked);
+            if (colorRow) colorRow.classList.add("hidden");
         }
 
         function onPresetStoreColorTextInput() {
@@ -3217,6 +3787,13 @@
         function editPresetByIndex(idx) {
             const p = (pcSettings.presets || [])[idx];
             if (!p) return;
+            settingsPresetFormNew = false;
+            settingsSelectedPresetId = p.id;
+            settingsLastFilledPresetId = p.id;
+            const presetSel = document.getElementById('settings-preset-select');
+            if (presetSel && Array.from(presetSel.options).some(o => o.value === p.id)) {
+                presetSel.value = p.id;
+            }
             document.getElementById("setting-preset-edit-id").value = p.id;
             document.getElementById("setting-preset-name").value = p.name;
             document.getElementById("setting-preset-fee").value = p.feeRatePercent;
@@ -3233,7 +3810,7 @@
                 // 親ストアが削除済み等で選択肢に無い既存値も落とさず保持する。
                 const opt = document.createElement("option");
                 opt.value = parentValue;
-                opt.textContent = parentValue;
+                opt.textContent = parentValue + "（削除済み）";
                 parentSel.appendChild(opt);
             }
             parentSel.value = parentValue;
@@ -3242,6 +3819,12 @@
         }
 
         function resetPresetForm() {
+            settingsPresetFormNew = true;
+            settingsLastFilledPresetId = '';
+            const presetSel = document.getElementById('settings-preset-select');
+            if (presetSel) presetSel.value = "";
+            const presetList = document.getElementById('settings-presets-list');
+            if (presetList) presetList.innerHTML = "";
             document.getElementById("setting-preset-edit-id").value = "";
             document.getElementById("setting-preset-name").value = "";
             document.getElementById("setting-preset-fee").value = "10";
@@ -3271,10 +3854,11 @@
                 return;
             }
             const isStoreInput = document.getElementById("setting-preset-is-store").checked;
-            const colorRaw = document.getElementById("setting-preset-store-color").value.trim();
-            const storeColor = isValidStoreColor(colorRaw) ? colorRaw : "";
+            // ストア色はストア管理側が正。非表示の色欄 DOM 値は読まない
+            // (ストア側で色変更後に古い DOM 値で保存すると色が巻き戻るため)。
             const parentStore = document.getElementById("setting-preset-parent-store").value;
             const nextPresets = normalizePresetsForUi(pcSettings.presets || []);
+            let savedPresetId = editId;
             let nextActiveId = pcSettings.activePresetId;
             let defFee = pcSettings.defaultFeeRatePercent;
             let defShip = pcSettings.defaultShippingCost;
@@ -3291,7 +3875,7 @@
                         id: editId, name, feeRatePercent: fee, shippingCost: ship, expenseCost: exp,
                         isStore,
                         storeId: isStore ? ((existing.isStore && existing.storeId) ? existing.storeId : editId) : parentStore,
-                        storeColor: isStore ? storeColor : "",
+                        storeColor: isStore ? (existing.storeColor || "") : "",
                         csvFormatHint: existing.csvFormatHint || ""
                     };
                 }
@@ -3302,11 +3886,12 @@
                 }
             } else {
                 const newId = 'custom_' + Date.now();
+                savedPresetId = newId;
                 nextPresets.push({
                     id: newId, name, feeRatePercent: fee, shippingCost: ship, expenseCost: exp,
                     isStore: isStoreInput,
                     storeId: isStoreInput ? newId : parentStore,
-                    storeColor: isStoreInput ? storeColor : "",
+                    storeColor: "",
                     csvFormatHint: ""
                 });
                 nextActiveId = newId;
@@ -3322,7 +3907,12 @@
                 defaultExpenseCost: defExp,
                 presets: nextPresets
             }, editId ? 'プリセットを更新しました' : 'プリセットを追加しデフォルトに設定しました');
-            if (ok) resetPresetForm();
+            if (ok) {
+                settingsPresetFormNew = false;
+                settingsSelectedPresetId = savedPresetId;
+                settingsLastFilledPresetId = '';
+                renderSettingsModalLists();
+            }
         }
 
         async function deletePresetByIndex(idx) {
@@ -3333,16 +3923,10 @@
             }
             const target = presets[idx];
             if (!target) return;
-            // 最後の1件のストアは削除不可 (ストア0件は正規化で自動昇格して戻るため)
-            const isLastStore = !!(target.isStore && presets.filter(x => x.isStore).length <= 1);
-            if (isLastStore) {
-                notifyError('最後の1件のストアは削除できません。別のプリセットをストアにしてから削除してください');
-                return;
-            }
+            // プリセットを削除しても対応ストアは消えない (ストア削除はストア管理から)
             if (!(await showConfirm('プリセット「' + target.name + '」を削除しますか？', { danger: true, confirmLabel: '削除する' }))) return;
             const currentPresets = pcSettings.presets || [];
-            if (currentPresets.length <= 1 || !currentPresets[idx] || currentPresets[idx].id !== target.id ||
-                (currentPresets[idx].isStore && currentPresets.filter(x => x.isStore).length <= 1)) {
+            if (currentPresets.length <= 1 || !currentPresets[idx] || currentPresets[idx].id !== target.id) {
                 notifyError('対象のプリセットが変更されたため、削除を中止しました');
                 return;
             }
@@ -3420,7 +4004,12 @@
                 promptTemplates: category === 'prompt' ? nextList : (pcSettings.promptTemplates || [])
             };
             const ok = await savePcSettingsPayload(next, 'テンプレートを保存しました');
-            if (ok) closeTemplateEditorModal();
+            if (ok) {
+                settingsSelectedTemplateIds[category] = editId
+                    || (nextList.length > 0 ? nextList[nextList.length - 1].id : '');
+                renderSettingsModalLists();
+                closeTemplateEditorModal();
+            }
         }
 
         async function deleteTemplateByIndex(category, idx) {
@@ -3769,12 +4358,9 @@
             }
         }
 
-        function matchesStatSearch(item, query) {
-            const q = String(query || '').trim().toLowerCase();
-            if (!q) return true;
-            return (item.title || '').toLowerCase().includes(q)
-                || (item.description || '').toLowerCase().includes(q)
-                || String(item.externalOrderId || '').toLowerCase().includes(q);
+        function matchesStatSearch(item, query, scope) {
+            const effectiveScope = scope || (typeof searchScope !== 'undefined' ? searchScope : 'ALL');
+            return matchesSearchScope(item, query, effectiveScope);
         }
 
         function matchesSoldStoreFilter(item, storeSel) {
@@ -3793,15 +4379,20 @@
                 ? { startMs: opts.startMs != null ? opts.startMs : null, endMs: opts.endMs != null ? opts.endMs : null }
                 : statRangeBounds(range, opts.fromValue, opts.toValue, opts.nowMs);
             const includeShipping = opts.includeShipping !== false;
-            const storeSel = opts.store || 'ALL';
+            // 複数ストア選択 (空集合 = 全ストア)。旧単一 opts.store 文字列も互換で受ける。
+            const storeSet = (opts.stores !== undefined && opts.stores !== null)
+                ? normalizeSelectedStoreFilters(opts.stores)
+                : normalizeSelectedStoreFilters(
+                    (!opts.store || opts.store === 'ALL') ? [] : [opts.store]);
             const query = String(opts.query || '').trim().toLowerCase();
+            const queryScope = opts.searchScope || 'ALL';
             const selected = [];
             const unsetSoldAtItems = [];
             (items || []).forEach(item => {
                 if (!item || isItemTrashed(item) || item.status === 'MERGED' || (item.mergedParentId && item.mergedParentId > 0)) return;
                 if (item.status !== 'SOLD' && !(includeShipping && item.status === 'SHIPPING')) return;
-                if (!matchesSoldStoreFilter(item, storeSel)) return;
-                if (query && !matchesStatSearch(item, query)) return;
+                if (!matchesSalesTargetStores(item, storeSet)) return;
+                if (query && !matchesStatSearch(item, query, queryScope)) return;
                 const soldAt = Number(item.soldAt) || 0;
                 if (soldAt <= 0) {
                     unsetSoldAtItems.push(item);
@@ -3834,7 +4425,6 @@
 
         function getStatControlState() {
             const rangeEl = document.getElementById('stat-range-select');
-            const storeEl = document.getElementById('stat-store-select');
             const shippingEl = document.getElementById('stat-include-shipping');
             const linkEl = document.getElementById('stat-link-search');
             const searchEl = document.getElementById('search-input');
@@ -3846,9 +4436,13 @@
             const bounds = statRangeBounds(range, fromValue, toValue);
             const queryRaw = searchEl ? searchEl.value.trim() : '';
             const linkSearch = linkEl ? !!linkEl.checked : true;
+            const storeSet = normalizeSelectedStoreFilters(salesSelectedStoreFilters);
             return {
                 range: range,
-                store: storeEl ? storeEl.value : 'ALL',
+                stores: storeSet,
+                // 旧単一前提コード互換: 1件選択時のみそのID、それ以外は 'ALL'
+                store: storeSet.size === 1 ? Array.from(storeSet)[0] : 'ALL',
+                searchScope: searchScope,
                 includeShipping: shippingEl ? !!shippingEl.checked : true,
                 linkSearch: linkSearch,
                 queryRaw: queryRaw,
@@ -3870,10 +4464,18 @@
         }
 
         function salesConditionSummaryText(state) {
-            const storeLabel = state.store === 'ALL' ? '全ストア' : (state.store === '__UNSET__' ? '販売ストア未設定' : resolveStoreName(state.store));
+            const storeSet = (state.stores !== undefined && state.stores !== null)
+                ? normalizeSelectedStoreFilters(state.stores)
+                : normalizeSelectedStoreFilters(
+                    (!state.store || state.store === 'ALL') ? [] : [state.store]);
+            const storeLabel = storeSet.size === 1 && storeSet.has('__UNSET__')
+                ? '販売ストア未設定' : storeFilterSummaryLabel(storeSet);
             let text = '期間: ' + statRangeLabel(state) + ' / ' + storeLabel
                 + ' / ' + (state.includeShipping ? 'SOLD + 発送準備中' : 'SOLDのみ');
-            if (state.query) text += ' / 🔍 "' + state.query + '"';
+            if (state.query) {
+                const scopeLabels = { ALL: '全体', TITLE: 'タイトル', DESCRIPTION: '本文' };
+                text += ' / 🔍 "' + state.query + '"（' + (scopeLabels[state.searchScope] || '全体') + '）';
+            }
             return text;
         }
 
@@ -3896,6 +4498,7 @@
         }
 
         function refreshStatStoreOptions() {
+            renderAllStoreFilterDropdowns();
             const entries = statStoreOptionEntries();
             const signature = entries.map(e => e.id + '\t' + e.name).join('|');
             if (signature === statStoreOptionsSignature) return;
@@ -3929,13 +4532,6 @@
                 const grid = document.getElementById('items-grid');
                 if (grid && grid.scrollIntoView) grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
-        }
-
-        function matchesCardStoreFilter(item, storeSel) {
-            if (!storeSel || storeSel === 'ALL') return true;
-            const listed = parseListedStores(item.listedStores);
-            if (storeSel === '__UNSET__') return listed.length === 0 && !(item.soldStore || '');
-            return listed.includes(storeSel) || (item.soldStore || '') === storeSel;
         }
 
         function storeColorOf(storeId) {
@@ -4020,6 +4616,11 @@
             rows.forEach(row => {
                 const tr = document.createElement('tr');
                 if (row.bold) tr.className = 'bg-slate-50 font-bold';
+                if (row.onClick) {
+                    tr.className = (tr.className + ' cursor-pointer hover:bg-indigo-50').trim();
+                    tr.title = row.clickTitle || '';
+                    tr.addEventListener('click', row.onClick);
+                }
                 row.cells.forEach(cell => {
                     const td = document.createElement('td');
                     td.className = 'px-2 py-1 border-t border-slate-100 whitespace-nowrap '
@@ -4116,7 +4717,7 @@
             // (b) ストア別集計 (出品中件数は検索連動のみ反映し、期間・トグルは売上側のみ)
             const activeListed = allItems.filter(i => !isItemTrashed(i) && i.status === 'LISTED'
                 && !(i.mergedParentId && i.mergedParentId > 0)
-                && (!state.query || matchesStatSearch(i, state.query)));
+                && (!state.query || matchesStatSearch(i, state.query, state.searchScope)));
             const storeRowFor = (storeId, label) => {
                 const soldItems = selection.items.filter(i => storeId === '__UNSET__' ? !(i.soldStore || '') : (i.soldStore || '') === storeId);
                 const listedCount = activeListed.filter(i => storeId === '__UNSET__'
@@ -4136,18 +4737,38 @@
                     breakdownMoneyCell(t.net)
                 ] };
             };
+            const selectedStoreSet = normalizeSelectedStoreFilters(state.stores);
+            const withStoreShortcut = (row, storeId) => {
+                // ストア別内訳行タップで単体選択、再タップで解除するショートカット
+                row.onClick = () => {
+                    const current = normalizeSelectedStoreFilters(salesSelectedStoreFilters);
+                    salesSelectedStoreFilters = (current.size === 1 && current.has(storeId))
+                        ? new Set() : new Set([storeId]);
+                    renderAllStoreFilterDropdowns();
+                    updateStats();
+                    renderSalesBreakdown();
+                };
+                row.clickTitle = 'クリックでこのストアだけに絞り込み（再クリックで解除）';
+                return row;
+            };
             let storeRows = [];
-            if (state.store === 'ALL') {
-                storeRows = statStoreOptionEntries().map(e => storeRowFor(e.id, e.name));
-                storeRows.push(storeRowFor('__UNSET__', '未設定'));
+            if (selectedStoreSet.size === 0) {
+                storeRows = statStoreOptionEntries().map(e => withStoreShortcut(storeRowFor(e.id, e.name), e.id));
+                storeRows.push(withStoreShortcut(storeRowFor('__UNSET__', '未設定'), '__UNSET__'));
                 storeRows = storeRows.filter(r => r.listedCount > 0 || r.totals.count > 0);
-            } else if (state.store === '__UNSET__') {
-                storeRows = [storeRowFor('__UNSET__', '未設定')];
             } else {
-                storeRows = [storeRowFor(state.store, resolveStoreName(state.store))];
+                storeRows = Array.from(selectedStoreSet).map(storeId => {
+                    const known = getStorePresets().some(p => presetStoreId(p) === storeId);
+                    const label = storeId === '__UNSET__' ? '未設定'
+                        : (known ? resolveStoreName(storeId) : storeId + '（削除済み）');
+                    return withStoreShortcut(storeRowFor(storeId, label), storeId);
+                });
             }
-            // 合計行の出品中件数: 全ストア時は在庫総数、絞り込み時は該当ストア行の件数 (レビュー是正)
-            const totalListedCount = state.store === 'ALL' ? activeListed.length : storeRows[0].listedCount;
+            // 合計行の出品中件数: 全ストア時は在庫総数、複数選択時は該当商品の実件数
+            // (複数ストア出品中を二重に数えない)
+            const totalListedCount = selectedStoreSet.size === 0
+                ? activeListed.length
+                : activeListed.filter(i => matchesStoreSetByStatus(i, 'LISTED', selectedStoreSet)).length;
             storeRows.push({ bold: true, cells: [
                 { text: '合計' },
                 { text: totalListedCount + '件', align: 'right' },
@@ -4190,12 +4811,11 @@
 
         function renderSalesBreakdownDetail() {
             const monthSel = document.getElementById('sales-detail-month');
-            const storeSel = document.getElementById('sales-detail-store');
             const month = monthSel ? monthSel.value : 'ALL';
-            const store = storeSel ? storeSel.value : 'ALL';
+            const detailStoreSet = normalizeSelectedStoreFilters(salesDetailSelectedStoreFilters);
             const rows = salesBreakdownItems
                 .filter(item => month === 'ALL' || salesMonthKey(item) === month)
-                .filter(item => matchesSoldStoreFilter(item, store))
+                .filter(item => matchesSalesTargetStores(item, detailStoreSet))
                 .slice()
                 .sort((a, b) => {
                     const sa = Number(a.soldAt) || 0;
@@ -4252,7 +4872,7 @@
         function selectTaxCsvItems(items, opts) {
             opts = opts || {};
             if (opts.scope === 'all') {
-                return selectSalesItems(items, { range: 'ALL_TIME', store: 'ALL', includeShipping: opts.includeShipping, query: '', includeUnsetSoldAt: true }).items;
+                return selectSalesItems(items, { range: 'ALL_TIME', stores: new Set(), includeShipping: opts.includeShipping, query: '', includeUnsetSoldAt: true }).items;
             }
             // 現在の絞り込み: 全期間選択中は売却日未設定もメモ付きで含め、期間指定中は含めない (Androidと統一)
             return selectSalesItems(items, Object.assign({}, opts, { includeUnsetSoldAt: !opts.range || opts.range === 'ALL_TIME' })).items;
@@ -5169,10 +5789,8 @@
             const selection = selectSalesItems(allItems, state);
             const totals = summarizeSalesItems(selection.items);
             const listedForStat = listed.filter(i => {
-                if (state.query && !matchesStatSearch(i, state.query)) return false;
-                if (state.store === 'ALL') return true;
-                if (state.store === '__UNSET__') return parseListedStores(i.listedStores).length === 0;
-                return parseListedStores(i.listedStores).includes(state.store);
+                if (state.query && !matchesStatSearch(i, state.query, state.searchScope)) return false;
+                return matchesStoreSetByStatus(i, 'LISTED', state.stores);
             });
 
             const margin = totals.sales > 0 ? ((totals.net / totals.sales) * 100).toFixed(1) : '0.0';
@@ -5567,7 +6185,8 @@
             const query = document.getElementById('search-input').value.trim().toLowerCase();
 
             const isTrashView = currentFilter === 'TRASH';
-            const cardStoreSel = (document.getElementById('card-store-filter') || {}).value || 'ALL';
+            // ストア分離ステップ2: ヘッダーの複数ストア選択 (空集合 = 全ストア) と検索範囲
+            const headerStoreSet = normalizeSelectedStoreFilters(selectedStoreFilters);
             const unsetOverrideActive = unsetSoldAtOnly && allItems.some(i => !isItemTrashed(i)
                 && i.status !== 'MERGED' && !(i.mergedParentId && i.mergedParentId > 0)
                 && isSoldFamilyStatus(i.status) && !(Number(i.soldAt) > 0));
@@ -5576,8 +6195,8 @@
                     // 売却日未設定の確認表示: ステータスタブに依らず未設定の売却系のみ
                     if (isItemTrashed(item) || item.status === 'MERGED' || (item.mergedParentId && item.mergedParentId > 0)) return false;
                     if (!isSoldFamilyStatus(item.status) || Number(item.soldAt) > 0) return false;
-                    if (!matchesCardStoreFilter(item, cardStoreSel)) return false;
-                    return !query || matchesStatSearch(item, query);
+                    if (!matchesStoreSetByStatus(item, item.status, headerStoreSet)) return false;
+                    return !query || matchesStatSearch(item, query, searchScope);
                 }
                 const trashed = isItemTrashed(item);
                 if (isTrashView) {
@@ -5592,10 +6211,11 @@
                     if (currentFilter === 'SHIPPING' && item.status !== 'SHIPPING') return false;
                     if (currentFilter === 'SOLD' && item.status !== 'SOLD') return false;
                 }
-                if (!matchesCardStoreFilter(item, cardStoreSel)) return false;
+                // 状態連動判定: SHIPPING/SOLD は soldStore、DRAFT/LISTED は listedStores 基準
+                if (!matchesStoreSetByStatus(item, currentFilter, headerStoreSet)) return false;
 
                 if (query) {
-                    return matchesStatSearch(item, query);
+                    return matchesStatSearch(item, query, searchScope);
                 }
                 return true;
             });

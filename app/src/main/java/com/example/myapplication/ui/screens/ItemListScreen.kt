@@ -44,7 +44,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -90,8 +89,13 @@ import androidx.compose.ui.unit.dp
 import com.example.myapplication.data.local.ItemWithPhotos
 import com.example.myapplication.data.local.statusLabelOf
 import com.example.myapplication.ui.FleaMarketViewModel
+import com.example.myapplication.ui.ItemFilterSorter
+import com.example.myapplication.ui.SearchScope
 import com.example.myapplication.ui.SortOption
 import com.example.myapplication.ui.TimeRange
+import com.example.myapplication.ui.components.DropdownOption
+import com.example.myapplication.ui.components.SingleSelectDropdown
+import com.example.myapplication.ui.components.StoreMultiSelectDropdown
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.OutlinedButton
 import com.example.myapplication.ui.components.BatchEditDialog
@@ -118,6 +122,8 @@ fun ItemListScreen(
     val timeRange by viewModel.timeRange.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val statusFilter by viewModel.statusFilter.collectAsState()
+    val listStoreFilters by viewModel.listStoreFilters.collectAsState()
+    val searchScope by viewModel.searchScope.collectAsState()
     val sortOption by viewModel.sortOption.collectAsState()
     val isSelectionMode by viewModel.isSelectionMode.collectAsState()
     val selectedItemIds by viewModel.selectedItemIds.collectAsState()
@@ -145,11 +151,13 @@ fun ItemListScreen(
 
     // 表示件数リミット（デフォルト20件、10件ずつ追加可能。詳細/編集から戻った再コンポーズでは維持する）
     var displayLimit by rememberSaveable { mutableIntStateOf(20) }
-    var lastFilterKey by rememberSaveable { mutableStateOf("$searchQuery|$statusFilter|${sortOption.name}") }
+    var lastFilterKey by rememberSaveable {
+        mutableStateOf("$searchQuery|$statusFilter|${sortOption.name}|$listStoreFilters|${searchScope.name}")
+    }
 
     // 検索語やフィルターが前回値から実際に変化した時のみ表示件数をリセット
-    LaunchedEffect(searchQuery, statusFilter, sortOption) {
-        val currentKey = "$searchQuery|$statusFilter|${sortOption.name}"
+    LaunchedEffect(searchQuery, statusFilter, sortOption, listStoreFilters, searchScope) {
+        val currentKey = "$searchQuery|$statusFilter|${sortOption.name}|$listStoreFilters|${searchScope.name}"
         if (currentKey != lastFilterKey) {
             lastFilterKey = currentKey
             displayLimit = 20
@@ -546,7 +554,16 @@ fun ItemListScreen(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { viewModel.setSearchQuery(it) },
-                    placeholder = { Text("検索 (スペースでAND, OR, \"完全一致\")", style = FurimaTheme.textRoles.bodySmall) },
+                    placeholder = {
+                        Text(
+                            when (searchScope) {
+                                SearchScope.TITLE -> "タイトルを検索 (スペースでAND, OR)"
+                                SearchScope.DESCRIPTION -> "本文を検索 (スペースでAND, OR)"
+                                SearchScope.ALL -> "検索 (スペースでAND, OR, \"完全一致\")"
+                            },
+                            style = FurimaTheme.textRoles.bodySmall
+                        )
+                    },
                     textStyle = LocalTextStyle.current.merge(FurimaTheme.textRoles.bodySmall),
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     trailingIcon = {
@@ -631,7 +648,17 @@ fun ItemListScreen(
                 }
             }
 
-            // ③ ステータスフィルターチップ (レビュー §30.4-6: 狭幅でも潰れないようチップ側を横スクロール化)
+            // ③ 絞り込みドロップダウン (ストア複数選択 / ステータス / 検索範囲)
+            // ストア分離ステップ3: 状態連動マッチング (SHIPPING/SOLD は成約ストア、
+            // DRAFT/LISTED は出品ストア基準) は ViewModel 側フィルタで適用する。
+            val unknownListStoreIds = remember(allActiveItems, defaultSettings.stores, listStoreFilters) {
+                ItemFilterSorter.unknownStoreIdsInItems(
+                    items = allActiveItems,
+                    registeredStoreIds = defaultSettings.stores.map { it.id }.toSet(),
+                    selectedStoreSet = listStoreFilters,
+                    includeListed = true
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -639,63 +666,46 @@ fun ItemListScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FilterChip(
-                        selected = (statusFilter == "ALL"),
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            viewModel.setStatusFilter("ALL")
-                        },
-                        label = { Text("すべて (${filteredItems.size})", style = FurimaTheme.textRoles.caption) },
-                        modifier = Modifier.heightIn(min = 28.dp)
-                    )
-                    FilterChip(
-                        selected = (statusFilter == "DRAFT"),
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            viewModel.setStatusFilter("DRAFT")
-                        },
-                        label = { Text("下書き", style = FurimaTheme.textRoles.caption) },
-                        modifier = Modifier.heightIn(min = 28.dp)
-                    )
-                    FilterChip(
-                        selected = (statusFilter == "LISTED"),
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            viewModel.setStatusFilter("LISTED")
-                        },
-                        label = { Text("出品中", style = FurimaTheme.textRoles.caption) },
-                        modifier = Modifier.heightIn(min = 28.dp)
-                    )
-                    FilterChip(
-                        selected = (statusFilter == "SHIPPING"),
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            viewModel.setStatusFilter("SHIPPING")
-                        },
-                        label = { Text("発送準備中", style = FurimaTheme.textRoles.caption) },
-                        modifier = Modifier.heightIn(min = 28.dp)
-                    )
-                    FilterChip(
-                        selected = (statusFilter == "SOLD"),
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            viewModel.setStatusFilter("SOLD")
-                        },
-                        label = { Text("売却済", style = FurimaTheme.textRoles.caption) },
-                        modifier = Modifier.heightIn(min = 28.dp)
-                    )
-                }
+                StoreMultiSelectDropdown(
+                    stores = defaultSettings.stores,
+                    unknownStoreIds = unknownListStoreIds,
+                    selectedStoreIds = listStoreFilters,
+                    onSelectionChange = { viewModel.setListStoreFilters(it) },
+                    resolveStoreName = { storeId -> defaultSettings.resolveStoreName(storeId) },
+                    testTag = "list_store_filter_dropdown",
+                    modifier = Modifier.weight(1.1f)
+                )
+                SingleSelectDropdown(
+                    options = listOf(
+                        DropdownOption("ALL", "すべて"),
+                        DropdownOption("DRAFT", "下書き"),
+                        DropdownOption("LISTED", "出品中"),
+                        DropdownOption("SHIPPING", "発送準備中"),
+                        DropdownOption("SOLD", "売却済")
+                    ),
+                    selectedValue = statusFilter,
+                    onSelect = { status ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        viewModel.setStatusFilter(status)
+                    },
+                    testTag = "list_status_filter_dropdown",
+                    modifier = Modifier.weight(1f)
+                )
+                SingleSelectDropdown(
+                    options = SearchScope.values().map { DropdownOption(it.name, it.label) },
+                    selectedValue = searchScope.name,
+                    onSelect = { scopeName ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        viewModel.setSearchScope(SearchScope.valueOf(scopeName))
+                    },
+                    testTag = "list_search_scope_dropdown",
+                    modifier = Modifier.weight(0.9f)
+                )
                 Text(
                     text = "${visibleItems.size} / ${filteredItems.size}件",
                     style = FurimaTheme.textRoles.caption,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    maxLines = 1
                 )
             }
 

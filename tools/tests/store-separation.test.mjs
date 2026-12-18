@@ -143,19 +143,21 @@ test('ステップ1: stores 存在時は削除済みストアを復活させな�
     );
 });
 
-test('ステップ1: プリセット isStore 切替・削除が stores へ反映される', () => {
+test('ステップ1: プリセット新規追加は stores へ反映され、isStore 切替・削除ではストアは消えない', () => {
     const { ctx } = storeContext();
     const stores = ctx.__migrate(DEFAULT_PRESETS);
+    // ステップ2で Android と統一: プリセット側の操作でストアは消えない
+    // (ストア削除はストア管理 UI からのみ)
     const toggledOff = DEFAULT_PRESETS.map(p => p.id === 'mercari'
         ? { ...p, isStore: false, storeId: '', storeColor: '' } : p);
     assert.deepEqual(
         [...ctx.__syncChanges(DEFAULT_PRESETS, toggledOff, stores).map(s => s.id)],
-        ['yahoo_furima', 'rakuma']
+        ['yahoo_furima', 'mercari', 'rakuma']
     );
     const deleted = DEFAULT_PRESETS.filter(p => p.id !== 'rakuma');
     assert.deepEqual(
         [...ctx.__syncChanges(DEFAULT_PRESETS, deleted, stores).map(s => s.id)],
-        ['yahoo_furima', 'mercari']
+        ['yahoo_furima', 'mercari', 'rakuma']
     );
     const added = [...DEFAULT_PRESETS, {
         id: 'custom_1', name: '新規ストア', feeRatePercent: 5, shippingCost: 200,
@@ -220,4 +222,210 @@ test('ステップ1: 要約ラベル生成', () => {
         'Yahoo!フリマ ほか2件'
     );
     assert.equal(ctx.__summaryLabel(new Set(['__UNSET__'])), '未設定');
+});
+
+// ===== ストア分離ステップ2 (Build 12): PC UI 純粋関数・要素契約 =====
+function step2Context() {
+    const { html, script, ctx } = storeContext();
+    const parts = [
+        'function isItemTrashed',
+        'function isSoldFamilyStatus',
+        'function statRangeBounds',
+        'function matchesStatSearch',
+        'function selectSalesItems'
+    ].map(marker => extractJsBlock(script, marker));
+    vm.runInContext(parts.join('\n')
+        + '\nglobalThis.__matchesSearch = matchesSearchScope;'
+        + '\nglobalThis.__toggle = toggleSelectedStoreFilter;'
+        + '\nglobalThis.__deletedIds = collectDeletedStoreIds;'
+        + '\nglobalThis.__cleanPresets = cleanPresetsAfterStoreDeletion;'
+        + '\nglobalThis.__selectSales = selectSalesItems;', ctx);
+    return { html, script, ctx };
+}
+
+test('ステップ2: 検索範囲 ALL/TITLE/DESCRIPTION', () => {
+    const { ctx } = step2Context();
+    const item = { title: 'ブレスレット 青', description: '天然石の説明', externalOrderId: 'z999' };
+    assert.equal(ctx.__matchesSearch(item, 'ブレスレット', 'ALL'), true);
+    assert.equal(ctx.__matchesSearch(item, '天然石', 'ALL'), true);
+    assert.equal(ctx.__matchesSearch(item, 'z999', 'ALL'), true);
+    assert.equal(ctx.__matchesSearch(item, '天然石', 'TITLE'), false);
+    assert.equal(ctx.__matchesSearch(item, 'z999', 'TITLE'), false);
+    assert.equal(ctx.__matchesSearch(item, 'ブレスレット', 'TITLE'), true);
+    assert.equal(ctx.__matchesSearch(item, 'ブレスレット', 'DESCRIPTION'), false);
+    assert.equal(ctx.__matchesSearch(item, '天然石', 'DESCRIPTION'), true);
+    assert.equal(ctx.__matchesSearch(item, '', 'TITLE'), true);
+    // 未知の範囲は ALL 扱い
+    assert.equal(ctx.__matchesSearch(item, 'z999', 'UNKNOWN'), true);
+});
+
+test('ステップ2: 複数ストア選択トグルと全解除で全ストア復帰', () => {
+    const { ctx } = step2Context();
+    let set = ctx.__toggle(new Set(), 'mercari');
+    assert.deepEqual([...set], ['mercari']);
+    set = ctx.__toggle(set, 'rakuma');
+    assert.deepEqual([...set], ['mercari', 'rakuma']);
+    set = ctx.__toggle(set, '__UNSET__');
+    assert.ok(set.has('__UNSET__'));
+    set = ctx.__toggle(set, 'mercari');
+    set = ctx.__toggle(set, 'rakuma');
+    set = ctx.__toggle(set, '__UNSET__');
+    assert.equal(set.size, 0, '全解除で空集合 (全ストア) にならない');
+    assert.equal(ctx.__toggle(new Set(['mercari']), 'ALL').size, 0);
+});
+
+test('ステップ2: 削除済みストアID収集 (登録済み除外・出現順・重複除去)', () => {
+    const { ctx } = step2Context();
+    const items = [
+        { listedStores: 'mercari,old_shop', soldStore: '' },
+        { listedStores: 'yahoo_furima', soldStore: 'gone_store' },
+        { listedStores: 'old_shop', soldStore: 'old_shop' },
+        { listedStores: '', soldStore: '' }
+    ];
+    assert.deepEqual(
+        [...ctx.__deletedIds(items, ['yahoo_furima', 'mercari', 'rakuma'])],
+        ['old_shop', 'gone_store']);
+});
+
+test('ステップ2: ストア削除でプリセット legacy が掃除され同期で復活しない', () => {
+    const { ctx } = step2Context();
+    const stores = ctx.__migrate(DEFAULT_PRESETS);
+    const withoutMercari = stores.filter(s => s.id !== 'mercari');
+    const cleaned = ctx.__cleanPresets(DEFAULT_PRESETS, 'mercari');
+    const mercariPreset = cleaned.find(p => p.id === 'mercari');
+    assert.equal(mercariPreset.isStore, false);
+    assert.equal(mercariPreset.storeId, '');
+    assert.equal(mercariPreset.storeColor, '');
+    // 親ストアが削除対象の子プリセットも未設定へ戻る
+    const cleanedYahoo = ctx.__cleanPresets(DEFAULT_PRESETS, 'yahoo_furima');
+    const yupaket = cleanedYahoo.find(p => p.id === 'yupaket_mini');
+    assert.equal(yupaket.storeId, '');
+    assert.equal(yupaket.isStore, false);
+    // 保存経路 (syncStoresWithPresetChanges) でも削除ストアが復活しない
+    const synced = ctx.__syncChanges(DEFAULT_PRESETS, cleaned, withoutMercari);
+    assert.deepEqual([...synced.map(s => s.id)], ['yahoo_furima', 'rakuma']);
+    const normalized = ctx.__normalizeSettings({ presets: cleaned, stores: withoutMercari });
+    assert.deepEqual([...normalized.stores.map(s => s.id)], ['yahoo_furima', 'rakuma']);
+    assert.equal(normalized.presets.find(p => p.id === 'mercari').isStore, false);
+});
+
+test('ステップ2: プリセット削除・isStore解除でストアは消えない (Androidと統一)', () => {
+    const { ctx } = storeContext();
+    const stores = ctx.__migrate(DEFAULT_PRESETS);
+    // ストアプリセット (mercari) 自体を削除してもストアは残る
+    const withoutMercariPreset = DEFAULT_PRESETS.filter(p => p.id !== 'mercari');
+    const afterDelete = ctx.__syncChanges(DEFAULT_PRESETS, withoutMercariPreset, stores);
+    assert.deepEqual([...afterDelete.map(s => s.id)], ['yahoo_furima', 'mercari', 'rakuma']);
+    // isStore を外してもストアは残る
+    const unsetStore = DEFAULT_PRESETS.map(p =>
+        p.id === 'rakuma' ? { ...p, isStore: false, storeId: '' } : p);
+    const afterUnset = ctx.__syncChanges(DEFAULT_PRESETS, unsetStore, stores);
+    assert.deepEqual([...afterUnset.map(s => s.id)], ['yahoo_furima', 'mercari', 'rakuma']);
+    // 最後の1件のストアプリセットを削除してもストアは残る
+    const onlyShipping = DEFAULT_PRESETS.filter(p => !p.isStore);
+    const afterAll = ctx.__syncChanges(DEFAULT_PRESETS, onlyShipping, stores);
+    assert.deepEqual([...afterAll.map(s => s.id)], ['yahoo_furima', 'mercari', 'rakuma']);
+});
+
+test('ステップ2: selectSalesItems の複数ストア合算と検索範囲', () => {
+    const { ctx } = step2Context();
+    const dec = new Date(2026, 11, 10).getTime();
+    const items = [
+        { id: 1, status: 'SOLD', soldAt: dec, soldStore: 'yahoo_furima', title: '青ブレス', description: '天然石' },
+        { id: 2, status: 'SOLD', soldAt: dec, soldStore: 'mercari', title: '赤ブレス', description: 'ガラス' },
+        { id: 3, status: 'SOLD', soldAt: dec, soldStore: 'rakuma', title: '緑ブレス', description: '天然石' },
+        { id: 4, status: 'SOLD', soldAt: dec, soldStore: '', title: '無地', description: '天然石' }
+    ];
+    const ids = (opts) => JSON.parse(JSON.stringify(ctx.__selectSales(items, opts).items.map(i => i.id)));
+    // 複数ストア OR 合算 / 空集合 = 全ストア / 未設定混在
+    assert.deepEqual(ids({ stores: new Set(['yahoo_furima', 'rakuma']) }), [1, 3]);
+    assert.deepEqual(ids({ stores: new Set() }), [1, 2, 3, 4]);
+    assert.deepEqual(ids({ stores: ['mercari', '__UNSET__'] }), [2, 4]);
+    // 旧単一 store 文字列互換
+    assert.deepEqual(ids({ store: 'mercari' }), [2]);
+    assert.deepEqual(ids({ store: 'ALL' }), [1, 2, 3, 4]);
+    // 検索範囲が集計検索にも効く
+    assert.deepEqual(ids({ query: '天然石', searchScope: 'DESCRIPTION' }), [1, 3, 4]);
+    assert.deepEqual(ids({ query: '天然石', searchScope: 'TITLE' }), []);
+    assert.deepEqual(ids({ query: 'ブレス', searchScope: 'TITLE' }), [1, 2, 3]);
+});
+
+test('ステップ2: ヘッダー/売上/設定ドロップダウンの要素契約', () => {
+    const { html } = step2Context();
+    for (const id of ['header-store-filter-btn', 'header-store-filter-panel', 'header-store-filter-label',
+        'search-scope-select', 'stat-store-filter-btn', 'stat-store-filter-panel',
+        'sales-detail-store-btn', 'sales-detail-store-panel',
+        'settings-store-select', 'setting-store-edit-id', 'setting-store-name',
+        'setting-store-color', 'setting-store-csv-hint', 'setting-store-delete-btn',
+        'setting-store-last-note', 'settings-preset-select',
+        'settings-title-tpl-select', 'settings-desc-tpl-select', 'settings-prompt-tpl-select']) {
+        assert.ok(html.includes("id='" + id + "'"), '#' + id + ' がない');
+    }
+    assert.ok(html.includes('すべて（制限なし）'), 'すべて（制限なし）行がない');
+    assert.ok(html.includes('v1.7 (Build 12)'), 'バージョン表記が Build 12 でない');
+    assert.ok(html.includes('matchesStoreSetByStatus(item, currentFilter, headerStoreSet)'),
+        '一覧フィルタが状態連動判定を使っていない');
+    assert.ok(html.includes('cleanPresetsAfterStoreDeletion(pcSettings.presets || [], editId)'),
+        'ストア削除時のプリセット掃除がない');
+    assert.ok(html.includes('最後の1件のストアは削除できません'),
+        '最後のストア削除不可の理由明示がない');
+});
+
+// ===== ストア分離ステップ2+3 レビュー修正 (High 1): プリセットフォーム再同期 =====
+test('レビューHigh1: ストア削除→同IDプリセット再保存で削除ストアが復活しない', () => {
+    const { html, script, ctx } = step2Context();
+    // DOM 契約: ストア保存・削除の成功時にプリセットフォーム再充填を強制する
+    for (const fn of ['async function saveStoreFromForm', 'async function deleteStoreFromForm']) {
+        const block = extractJsBlock(script, fn);
+        assert.ok(block.includes("settingsLastFilledPresetId = '';"),
+            fn + ' がプリセットフォーム再同期 (settingsLastFilledPresetId リセット) をしていない');
+    }
+    // 純粋関数経路: 削除で掃除されたプリセットをそのまま再保存しても復活しない
+    const stores = ctx.__migrate(DEFAULT_PRESETS);
+    const withoutMercari = stores.filter(s => s.id !== 'mercari');
+    const cleaned = ctx.__cleanPresets(DEFAULT_PRESETS, 'mercari');
+    const resaved = cleaned.map(p => ({ ...p })); // 再充填後のフォーム保存相当 (isStore=false)
+    const synced = ctx.__syncChanges(cleaned, resaved, withoutMercari);
+    assert.deepEqual([...synced.map(s => s.id)], ['yahoo_furima', 'rakuma']);
+    assert.ok(html.includes('parentSel.value === editId'),
+        '削除ストアを指す親ストア選択のクリアがない');
+});
+
+test('レビューHigh1: ストア色変更→プリセット再保存で色が巻き戻らない', () => {
+    const { script, ctx } = step2Context();
+    // DOM 契約: savePresetFromForm は非表示の色欄 DOM 値を読まず既存値を保持する
+    const block = extractJsBlock(script, 'async function savePresetFromForm');
+    assert.ok(!block.includes('setting-preset-store-color'),
+        'savePresetFromForm が非表示の色欄 DOM 値を読んでいる');
+    assert.ok(block.includes('existing.storeColor'),
+        'savePresetFromForm が既存プリセットのストア色を保持していない');
+    // 純粋関数経路: ストア側で色変更後、legacy 導出済みプリセットを再保存しても新色が残る
+    const stores = ctx.__migrate(DEFAULT_PRESETS)
+        .map(s => s.id === 'yahoo_furima' ? { ...s, storeColor: '#00AA55' } : s);
+    const derived = ctx.__derive(DEFAULT_PRESETS, stores);
+    assert.equal(derived.find(p => p.id === 'yahoo_furima').storeColor, '#00AA55');
+    const synced = ctx.__syncChanges(DEFAULT_PRESETS, derived, stores);
+    assert.equal(synced.find(s => s.id === 'yahoo_furima').storeColor, '#00AA55',
+        'プリセット再保存でストア色が旧色へ巻き戻った');
+});
+
+// ===== ストア分離ステップ2+3 Hydrogen再レビュー修正 ([中]): プリセット切替時のカード再描画 =====
+test('再レビュー中: プリセットドロップダウン切替で選択カードも再描画される', () => {
+    const { script } = step2Context();
+    // DOM 契約: 切替ハンドラはフォーム充填だけでなく選択状態を更新して再描画する
+    // (再描画しないとカードの「標準にする」「削除」が旧プリセットに作用する)
+    const block = extractJsBlock(script, 'function onSettingsPresetSelectChange');
+    assert.ok(block.includes('settingsPresetFormNew = false;'),
+        'onSettingsPresetSelectChange が新規フォーム状態を解除していない');
+    assert.ok(block.includes('settingsSelectedPresetId = presetId;'),
+        'onSettingsPresetSelectChange が選択プリセットIDを更新していない');
+    assert.ok(block.includes("settingsLastFilledPresetId = '';"),
+        'onSettingsPresetSelectChange がフォーム再充填を強制していない');
+    assert.ok(block.includes('renderSettingsModalLists();'),
+        'onSettingsPresetSelectChange が設定リストを再描画していない');
+    // ストア側ハンドラと同じパターンであること
+    const storeBlock = extractJsBlock(script, 'function onSettingsStoreSelectChange');
+    assert.ok(storeBlock.includes('settingsSelectedStoreId = storeId;')
+        && storeBlock.includes('renderSettingsStoreSection();'),
+        'ストア側切替ハンドラのパターンが想定と違う');
 });

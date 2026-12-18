@@ -1507,7 +1507,7 @@ fun ItemEditScreen(
             Text(text = "出品中のストア（複数選択・任意）", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
             Spacer(modifier = Modifier.height(4.dp))
             ListedStoresFilterChips(
-                storePresets = defaultSettings.storePresets(),
+                stores = defaultSettings.stores,
                 selectedStoreIds = listedStoresCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() },
                 onToggleStore = { storeId ->
                     val current = listedStoresCsv.split(",").map { it.trim() }
@@ -1578,7 +1578,7 @@ fun ItemEditScreen(
                 Text(text = "成約したストア（任意）", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
                 Spacer(modifier = Modifier.height(4.dp))
                 SoldStoreFilterChips(
-                    storePresets = defaultSettings.storePresets(),
+                    stores = defaultSettings.stores,
                     selectedStoreId = soldStore,
                     onSelectStore = { soldStore = it },
                     testTagPrefix = "edit_sold_store_chip"

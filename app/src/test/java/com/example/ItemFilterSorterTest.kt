@@ -337,7 +337,7 @@ class ItemFilterSorterTest {
     }
 
     @Test
-    fun `soldStore filter ALL specific and UNSET`() {
+    fun `soldStore filter empty specific UNSET and multi`() {
         val now = localMillis(2026, 6, 15)
         val settings = DefaultSettings()
         val items = listOf(
@@ -346,20 +346,26 @@ class ItemFilterSorterTest {
             item(id = 3, title = "未設定", status = "SOLD", soldPrice = 4000, soldAt = now, soldStore = "")
         )
 
-        fun summaryFor(filter: String) = ItemFilterSorter.computePeriodSalesSummary(
+        fun summaryFor(filter: Set<String>) = ItemFilterSorter.computePeriodSalesSummary(
             items,
             settings = settings,
             range = TimeRange.ALL_TIME,
             nowMillis = now,
-            options = SalesFilterOptions(selectedStoreFilter = filter)
+            options = SalesFilterOptions(selectedStoreFilters = filter)
         )
 
-        assertEquals(3, summaryFor("ALL").soldCount)
-        assertEquals(7000, summaryFor("ALL").totalSales)
-        assertEquals(1, summaryFor("yahoo_furima").soldCount)
-        assertEquals(1000, summaryFor("yahoo_furima").totalSales)
-        assertEquals(1, summaryFor(STORE_FILTER_UNSET).soldCount)
-        assertEquals(4000, summaryFor(STORE_FILTER_UNSET).totalSales)
+        // 空集合 = 全ストア (制限なし)
+        assertEquals(3, summaryFor(emptySet()).soldCount)
+        assertEquals(7000, summaryFor(emptySet()).totalSales)
+        assertEquals(1, summaryFor(setOf("yahoo_furima")).soldCount)
+        assertEquals(1000, summaryFor(setOf("yahoo_furima")).totalSales)
+        assertEquals(1, summaryFor(setOf(STORE_FILTER_UNSET)).soldCount)
+        assertEquals(4000, summaryFor(setOf(STORE_FILTER_UNSET)).totalSales)
+        // 複数ストア合算 (OR)
+        assertEquals(2, summaryFor(setOf("yahoo_furima", "mercari")).soldCount)
+        assertEquals(3000, summaryFor(setOf("yahoo_furima", "mercari")).totalSales)
+        assertEquals(2, summaryFor(setOf("mercari", STORE_FILTER_UNSET)).soldCount)
+        assertEquals(6000, summaryFor(setOf("mercari", STORE_FILTER_UNSET)).totalSales)
     }
 
     @Test
