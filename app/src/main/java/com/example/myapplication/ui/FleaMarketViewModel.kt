@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -110,6 +111,21 @@ class FleaMarketViewModel(application: Application) : AndroidViewModel(applicati
     private val _timeRange = MutableStateFlow(TimeRange.ALL_TIME)
     val timeRange: StateFlow<TimeRange> = _timeRange.asStateFlow()
 
+    // Phase 2 (Step 2-1): 売上集計オプション。個別 StateFlow はここから派生させる。
+    private val _salesFilterOptions = MutableStateFlow(SalesFilterOptions())
+    val salesFilterOptions: StateFlow<SalesFilterOptions> = _salesFilterOptions.asStateFlow()
+
+    val customStartMs: StateFlow<Long?> = _salesFilterOptions.map { it.customStartMs }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val customEndMs: StateFlow<Long?> = _salesFilterOptions.map { it.customEndMs }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val includeShippingInSales: StateFlow<Boolean> = _salesFilterOptions.map { it.includeShippingInSales }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+    val selectedStoreFilter: StateFlow<String> = _salesFilterOptions.map { it.selectedStoreFilter }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), STORE_FILTER_ALL)
+    val linkSearchQueryToSales: StateFlow<Boolean> = _salesFilterOptions.map { it.linkSearchQuery }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+
     private val _isSelectionMode = MutableStateFlow(false)
     val isSelectionMode: StateFlow<Boolean> = _isSelectionMode.asStateFlow()
 
@@ -136,10 +152,17 @@ class FleaMarketViewModel(application: Application) : AndroidViewModel(applicati
         ItemFilterSorter.filterAndSortItems(items, query, status, sort, settings)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    // Phase 2: 期間・任意期間・発送準備中含むか・ストア・検索キーワード連動をすべて反映する。
     val periodSalesSummary: StateFlow<SalesSummary> = combine(
-        itemsWithPhotos, defaultSettings, timeRange
-    ) { items, settings, range ->
-        ItemFilterSorter.computePeriodSalesSummary(items, settings, range)
+        itemsWithPhotos, defaultSettings, timeRange, searchQuery, salesFilterOptions
+    ) { items, settings, range, query, options ->
+        ItemFilterSorter.computePeriodSalesSummary(
+            items = items,
+            settings = settings,
+            range = range,
+            options = options,
+            searchQuery = query
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SalesSummary())
 
     val pcServerUrl: StateFlow<String> = pcSyncController.pcServerUrl
@@ -193,6 +216,25 @@ class FleaMarketViewModel(application: Application) : AndroidViewModel(applicati
     fun setStatusFilter(status: String) { _statusFilter.value = status }
     fun setSortOption(option: SortOption) { _sortOption.value = option }
     fun setTimeRange(range: TimeRange) { _timeRange.value = range }
+
+    fun setCustomRange(startMs: Long?, endMs: Long?) {
+        _salesFilterOptions.value = _salesFilterOptions.value.copy(
+            customStartMs = startMs,
+            customEndMs = endMs
+        )
+    }
+
+    fun setIncludeShippingInSales(include: Boolean) {
+        _salesFilterOptions.value = _salesFilterOptions.value.copy(includeShippingInSales = include)
+    }
+
+    fun setSelectedStoreFilter(storeFilter: String) {
+        _salesFilterOptions.value = _salesFilterOptions.value.copy(selectedStoreFilter = storeFilter)
+    }
+
+    fun setLinkSearchQueryToSales(link: Boolean) {
+        _salesFilterOptions.value = _salesFilterOptions.value.copy(linkSearchQuery = link)
+    }
 
     fun toggleSelectionMode() {
         _isSelectionMode.value = !_isSelectionMode.value
@@ -513,6 +555,53 @@ class FleaMarketViewModel(application: Application) : AndroidViewModel(applicati
                 context.startActivity(chooser)
             } else {
                 Toast.makeText(context, "CSVの作成に失敗しました", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    /**
+     * Phase 2 (Step 2-2): 確定申告用売上CSV出力。
+     * useCurrentFilters = true なら現在の期間・ストア・検索連動・発送準備中設定を反映し、
+     * false なら全期間 (発送準備中設定のみ現在のトグルに従う) を出す。
+     * 現在の絞り込みで全期間を選んでいる場合は、売却日未設定の売却系も
+     * 「売却日未設定」メモ付きで含める (期間指定時は含めない)。
+     */
+    fun exportTaxCsv(context: Context, useCurrentFilters: Boolean) {
+        viewModelScope.launch {
+            val options = _salesFilterOptions.value
+            val range = _timeRange.value
+            val allItems = itemsWithPhotos.value
+            val targets = if (useCurrentFilters) {
+                val inPeriod = ItemFilterSorter.filterSoldItemsForSales(
+                    items = allItems,
+                    range = range,
+                    options = options,
+                    searchQuery = _searchQuery.value
+                )
+                if (range == TimeRange.ALL_TIME) {
+                    inPeriod + ItemFilterSorter.missingSoldAtItems(
+                        items = allItems,
+                        options = options,
+                        searchQuery = _searchQuery.value
+                    )
+                } else {
+                    inPeriod
+                }
+            } else {
+                allItems
+            }
+            val shareIntent = maintenanceHelper.exportTaxCsvIntent(
+                context,
+                targets,
+                defaultSettings.value,
+                options.includeShippingInSales
+            )
+            if (shareIntent != null) {
+                val chooser = Intent.createChooser(shareIntent, "確定申告用売上CSVを外部アプリ（Excel/スプレッドシート等）で開く")
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(chooser)
+            } else {
+                Toast.makeText(context, "確定申告用CSVの作成に失敗しました", Toast.LENGTH_SHORT).show()
             }
         }
     }

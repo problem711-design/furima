@@ -146,6 +146,49 @@
                     <h2 class='text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1'>
                         <i class='fa-solid fa-chart-pie text-indigo-500'></i> 実績・売上分析
                     </h2>
+                    <!-- Phase 2 (Build 9): 期間・ストア・検索連動の集計コントロール -->
+                    <div class='space-y-1.5 bg-slate-50 border border-slate-100 rounded p-2'>
+                        <div class='grid grid-cols-2 gap-1.5'>
+                            <label class='block text-[11px] font-bold text-slate-600'>期間
+                                <select id='stat-range-select' onchange='onStatControlsChange()' aria-label='集計期間' class='mt-0.5 w-full text-xs font-bold bg-white border border-slate-300 rounded-md px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer'>
+                                    <option value='ALL_TIME'>全期間</option>
+                                    <option value='THIS_MONTH'>今月</option>
+                                    <option value='LAST_MONTH'>先月</option>
+                                    <option value='THIS_WEEK'>今週</option>
+                                    <option value='THIS_YEAR'>今年</option>
+                                    <option value='LAST_YEAR'>去年</option>
+                                    <option value='CUSTOM'>任意期間</option>
+                                </select>
+                            </label>
+                            <label class='block text-[11px] font-bold text-slate-600'>販売ストア
+                                <select id='stat-store-select' onchange='onStatControlsChange()' aria-label='集計ストア絞り込み' class='mt-0.5 w-full text-xs font-bold bg-white border border-slate-300 rounded-md px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer'>
+                                    <option value='ALL'>全ストア</option>
+                                    <option value='__UNSET__'>未設定</option>
+                                </select>
+                            </label>
+                        </div>
+                        <div id='stat-custom-range' class='hidden items-center gap-1'>
+                            <input type='date' id='stat-date-from' onchange='onStatControlsChange()' aria-label='集計開始日' class='flex-1 min-w-0 text-xs bg-white border border-slate-300 rounded-md px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500'>
+                            <span class='text-[11px] text-slate-500 shrink-0'>〜</span>
+                            <input type='date' id='stat-date-to' onchange='onStatControlsChange()' aria-label='集計終了日' class='flex-1 min-w-0 text-xs bg-white border border-slate-300 rounded-md px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500'>
+                        </div>
+                        <label class='flex items-center gap-1.5 text-[11px] font-medium text-slate-700 cursor-pointer'>
+                            <input type='checkbox' id='stat-include-shipping' checked onchange='onStatControlsChange()' class='w-3.5 h-3.5 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500'>
+                            発送準備中 (SHIPPING) も売上に含める
+                        </label>
+                        <label class='flex items-center gap-1.5 text-[11px] font-medium text-slate-700 cursor-pointer'>
+                            <input type='checkbox' id='stat-link-search' checked onchange='onStatControlsChange()' class='w-3.5 h-3.5 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500'>
+                            検索キーワードと連動して集計
+                        </label>
+                        <div id='stat-search-badge' class='hidden bg-indigo-50 border border-indigo-200 text-indigo-800 text-[11px] font-bold rounded px-2 py-1 break-all'></div>
+                        <button type='button' id='stat-unset-soldat-btn' onclick='toggleUnsetSoldAtOnly()' class='hidden w-full bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold rounded px-2 py-1.5 transition'></button>
+                        <label class='block text-[11px] font-bold text-slate-600'>カード一覧のストア絞り込み
+                            <select id='card-store-filter' onchange='renderItems()' aria-label='カード一覧ストア絞り込み' class='mt-0.5 w-full text-xs font-bold bg-white border border-slate-300 rounded-md px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer'>
+                                <option value='ALL'>全ストア</option>
+                                <option value='__UNSET__'>未設定</option>
+                            </select>
+                        </label>
+                    </div>
                     <div class='grid grid-cols-2 gap-2'>
                         <div class='bg-blue-50/70 p-2 rounded border border-blue-100'>
                             <p class='text-[11px] font-medium text-slate-500'>出品中</p>
@@ -194,6 +237,22 @@
                                 <span>梱包・経費合計:</span>
                                 <span id='stat-total-expense' class='font-mono font-bold text-slate-700'>¥0</span>
                             </div>
+                            <div class='flex justify-between'>
+                                <span>振込予定額合計:</span>
+                                <span id='stat-total-payout' class='font-mono font-bold text-slate-700'>¥0</span>
+                            </div>
+                            <div class='flex justify-between'>
+                                <span>仕入れ原価合計:</span>
+                                <span id='stat-total-cost' class='font-mono font-bold text-slate-700'>¥0</span>
+                            </div>
+                        </div>
+                        <div class='grid grid-cols-1 gap-1.5 pt-1'>
+                            <button type='button' onclick='openSalesBreakdownModal()' class='w-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-1.5 px-2.5 rounded-lg text-xs flex items-center justify-center gap-1.5 transition'>
+                                📊 月別・サイト別集計表を開く
+                            </button>
+                            <button type='button' onclick='downloadTaxCsv()' class='w-full bg-teal-700 hover:bg-teal-800 text-white font-medium py-1.5 px-2.5 rounded-lg text-xs flex items-center justify-center gap-1.5 transition'>
+                                <i class='fa-solid fa-file-csv text-xs'></i> 確定申告用売上CSV出力
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -287,7 +346,7 @@
                     </div>
                     <div class='bg-slate-50 p-2 rounded border border-slate-100 flex items-center justify-between text-[11px]'>
                         <span class='text-slate-600 font-medium'>バージョン</span>
-                        <span class='font-mono font-bold text-slate-700'>v1.7 (Build 8)</span>
+                        <span class='font-mono font-bold text-slate-700'>v1.7 (Build 9)</span>
                     </div>
                     <button onclick='openCleanupModal()' class='w-full bg-amber-700 hover:bg-amber-800 text-white font-medium py-1.5 px-2.5 rounded-lg text-xs flex items-center justify-center gap-1.5 transition'>
                         <i class='fa-solid fa-broom text-xs'></i> 売却30日経過写真の整理
@@ -1478,6 +1537,61 @@
         </div>
     </div>
 
+
+    <!-- Phase 2 (Build 9): 月別・ストア別 詳細集計モーダル -->
+    <div id='sales-breakdown-modal' role='dialog' aria-modal='true' aria-label='月別・サイト別集計表' class='fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-4'>
+        <div class='bg-white rounded-xl max-w-5xl w-full max-h-[90vh] shadow-2xl flex flex-col overflow-hidden border border-slate-200' onclick='event.stopPropagation()'>
+            <div class='bg-indigo-700 text-white px-5 py-3.5 flex items-center justify-between shrink-0'>
+                <div>
+                    <h3 class='font-bold text-sm tracking-tight'>📊 月別・サイト別集計表</h3>
+                    <p id='sales-breakdown-summary' class='text-[11px] text-indigo-200'></p>
+                </div>
+                <button aria-label='閉じる' onclick='closeSalesBreakdownModal()' class='text-indigo-200 hover:text-white text-lg font-bold p-1 transition'><i class='fa-solid fa-xmark'></i></button>
+            </div>
+            <div class='p-4 flex-1 overflow-y-auto custom-scroll space-y-4'>
+                <div>
+                    <h4 class='text-xs font-bold text-slate-700 mb-1.5'>月別サマリー</h4>
+                    <div id='sales-monthly-table' class='border border-slate-200 rounded-lg overflow-x-auto'></div>
+                </div>
+                <div>
+                    <h4 class='text-xs font-bold text-slate-700 mb-1.5'>ストア別集計</h4>
+                    <div id='sales-store-table' class='border border-slate-200 rounded-lg overflow-x-auto'></div>
+                    <p class='text-[11px] text-slate-500 mt-1'>出品中件数は複数ストア出品中の商品を各ストアに数えます（期間・発送準備中トグルは売上側のみに適用）。</p>
+                </div>
+                <div>
+                    <h4 class='text-xs font-bold text-slate-700 mb-1.5'>明細（月 × ストア）</h4>
+                    <div class='flex flex-wrap items-center gap-2 mb-1.5'>
+                        <select id='sales-detail-month' onchange='renderSalesBreakdownDetail()' aria-label='明細の月' class='text-xs font-bold bg-white border border-slate-300 rounded-md px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer'>
+                            <option value='ALL'>全ての月</option>
+                        </select>
+                        <select id='sales-detail-store' onchange='renderSalesBreakdownDetail()' aria-label='明細のストア' class='text-xs font-bold bg-white border border-slate-300 rounded-md px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer'>
+                            <option value='ALL'>全ストア</option>
+                            <option value='__UNSET__'>未設定</option>
+                        </select>
+                        <span id='sales-detail-count' class='text-[11px] text-slate-500 font-bold'></span>
+                    </div>
+                    <div id='sales-detail-table' class='border border-slate-200 rounded-lg overflow-auto max-h-72 custom-scroll'></div>
+                </div>
+            </div>
+            <div class='bg-slate-100 px-5 py-3 border-t border-slate-200 flex items-center justify-end shrink-0'>
+                <button onclick='closeSalesBreakdownModal()' class='px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-200 rounded-lg transition'>閉じる</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Phase 2 (Build 9): 確定申告CSV 出力範囲ダイアログ -->
+    <div id='tax-csv-modal' role='dialog' aria-modal='true' aria-label='確定申告用売上CSVの出力範囲' class='fixed inset-0 bg-black/60 z-[150] hidden flex items-center justify-center p-4'>
+        <div class='bg-white rounded-xl shadow-2xl w-full max-w-md p-5' onclick='event.stopPropagation()'>
+            <h3 class='font-bold text-sm text-slate-800 mb-2'>確定申告用売上CSVの出力範囲</h3>
+            <p id='tax-csv-scope-summary' class='text-xs text-slate-600 whitespace-pre-line leading-relaxed'></p>
+            <div class='flex flex-col gap-2 mt-4'>
+                <button type='button' onclick='downloadTaxCsv("filtered")' class='w-full px-4 py-2 bg-teal-700 hover:bg-teal-800 text-white rounded-lg text-xs font-bold transition'>現在の絞り込み条件で出力</button>
+                <button type='button' onclick='downloadTaxCsv("all")' class='w-full px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition'>全期間・全ストアで出力</button>
+                <button type='button' onclick='closeTaxCsvModal()' class='w-full px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition'>キャンセル</button>
+            </div>
+        </div>
+    </div>
+
     <!-- メインスクリプト -->
     <script>
         const AUTH_TOKEN = '__AUTH_TOKEN__';
@@ -2041,7 +2155,9 @@
                 ['edit-modal', closeEditModal],
                 ['settings-modal', closeSettingsModal],
                 ['template-editor-modal', closeTemplateEditorModal],
-                ['confirm-modal', () => closeConfirmDialog(false)]
+                ['confirm-modal', () => closeConfirmDialog(false)],
+                ['sales-breakdown-modal', closeSalesBreakdownModal],
+                ['tax-csv-modal', closeTaxCsvModal]
             ];
             modalBackdropBindings.forEach(([id, fn]) => bindSafeBackdropClose(id, fn));
         }
@@ -2049,7 +2165,7 @@
         // モーダルのフォーカス管理: 開いたらモーダル内へ移動し、閉じたら元の要素へ戻す。開いている間は Tab をモーダル内に留める
         const modalFocusStack = [];
         function initModalFocusManagement() {
-            const modalIds = ['batch-edit-modal', 'merge-modal', 'photo-viewer-modal', 'photo-lightbox-modal', 'claude-references-modal', 'claude-reference-picker-modal', 'claude-reference-preview-modal', 'claude-custom-register-modal', 'photo-trash-modal', 'photo-trash-preview-modal', 'claude-jobs-modal', 'cleanup-modal', 'add-modal', 'edit-modal', 'settings-modal', 'template-editor-modal', 'confirm-modal'];
+            const modalIds = ['batch-edit-modal', 'merge-modal', 'photo-viewer-modal', 'photo-lightbox-modal', 'claude-references-modal', 'claude-reference-picker-modal', 'claude-reference-preview-modal', 'claude-custom-register-modal', 'photo-trash-modal', 'photo-trash-preview-modal', 'claude-jobs-modal', 'cleanup-modal', 'add-modal', 'edit-modal', 'settings-modal', 'template-editor-modal', 'confirm-modal', 'sales-breakdown-modal', 'tax-csv-modal'];
             const focusableSel = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
             const visibleFocusables = (root) => Array.from(root.querySelectorAll(focusableSel)).filter((n) => !n.disabled && n.type !== 'hidden' && n.offsetParent !== null);
             modalIds.forEach((id) => {
@@ -2099,6 +2215,8 @@
             initSafeModalBackdrops();
             initModalFocusManagement();
             initConfirmDialog();
+            refreshStatStoreOptions();
+            updateStats();
             fetchSettings();
             fetchItems();
             refreshPhotoTrashCount();
@@ -2203,6 +2321,8 @@
                 }
                 if (e.key === 'Escape') {
                     const fallbackModals = [
+                        ['tax-csv-modal', closeTaxCsvModal],
+                        ['sales-breakdown-modal', closeSalesBreakdownModal],
                         ['template-editor-modal', closeTemplateEditorModal],
                         ['settings-modal', closeSettingsModal],
                         ['edit-modal', closeEditModal],
@@ -3286,7 +3406,668 @@
         }
         function isMergeEligibleStatus(status) { return status === 'DRAFT' || status === 'DRAFT_DONE' || status === 'LISTED'; }
 
+        // ===== Phase 2 (Build 9): 売上ダッシュボード集計・月別/ストア別表・確定申告CSV =====
+        // 計画書 §1 注記1/4/7/8・§4 Step 2-1/2-2。集計は未クランプ raw 利益を使い、
+        // カード表示の 0 クランプ (item.profit) は従来通り維持する。
+        // ステータスフィルタ currentFilter とは連動させない (下書きタブでも売上は消えない)。
+        let unsetSoldAtOnly = false;
+        let statStoreOptionsSignature = '';
+        let salesBreakdownItems = [];
+
+        // 注記1の統一数式。actualFeeCost が null でないときだけ実績円額を優先する。
+        function calcItemSalesFigures(item) {
+            const soldFamily = isSoldFamilyStatus(item.status);
+            const price = Number(item.price) || 0;
+            const soldPrice = Number(item.soldPrice) || 0;
+            const basePrice = (soldFamily && soldPrice > 0) ? soldPrice : price;
+            const useCustom = !!item.useCustomSettings;
+            const numOr = (val, fallback) => {
+                const n = Number(val);
+                return (val != null && val !== '' && isFinite(n)) ? n : fallback;
+            };
+            const feeRatePercent = useCustom ? numOr(item.feeRatePercent, pcSettings.defaultFeeRatePercent) : pcSettings.defaultFeeRatePercent;
+            const effectiveShipping = useCustom ? numOr(item.shippingCost, pcSettings.defaultShippingCost) : pcSettings.defaultShippingCost;
+            const effectiveExpense = useCustom ? numOr(item.expenseCost, pcSettings.defaultExpenseCost) : pcSettings.defaultExpenseCost;
+            const calculatedFee = Math.floor(basePrice * feeRatePercent / 100);
+            const hasActualFee = item.actualFeeCost != null && item.actualFeeCost !== '' && isFinite(Number(item.actualFeeCost));
+            const effectiveFee = hasActualFee ? Math.max(0, Math.floor(Number(item.actualFeeCost))) : calculatedFee;
+            const costPrice = Math.max(0, Math.floor(Number(item.costPrice) || 0));
+            const grossProfitRaw = basePrice - effectiveFee - effectiveShipping - effectiveExpense;
+            return {
+                basePrice: basePrice,
+                feeRatePercent: feeRatePercent,
+                calculatedFee: calculatedFee,
+                effectiveFee: effectiveFee,
+                hasActualFee: hasActualFee,
+                effectiveShipping: effectiveShipping,
+                effectiveExpense: effectiveExpense,
+                costPrice: costPrice,
+                grossProfitRaw: grossProfitRaw,
+                netProfitRaw: grossProfitRaw - costPrice,
+                payoutEstimateRaw: basePrice - effectiveFee - effectiveShipping
+            };
+        }
+
+        function formatYen(amount) {
+            const n = Math.round(Number(amount) || 0);
+            return (n < 0 ? '-¥' : '¥') + Math.abs(n).toLocaleString();
+        }
+
+        // 期間境界 [startMs, endMs)。null は開いた境界。今週は月曜始まり。
+        function statRangeBounds(range, fromValue, toValue, nowMs) {
+            const now = new Date(nowMs || Date.now());
+            const y = now.getFullYear();
+            const m = now.getMonth();
+            const d = now.getDate();
+            switch (range) {
+                case 'THIS_MONTH':
+                    return { startMs: new Date(y, m, 1).getTime(), endMs: new Date(y, m + 1, 1).getTime() };
+                case 'LAST_MONTH':
+                    return { startMs: new Date(y, m - 1, 1).getTime(), endMs: new Date(y, m, 1).getTime() };
+                case 'THIS_WEEK': {
+                    const dow = (now.getDay() + 6) % 7;
+                    return { startMs: new Date(y, m, d - dow).getTime(), endMs: new Date(y, m, d - dow + 7).getTime() };
+                }
+                case 'THIS_YEAR':
+                    return { startMs: new Date(y, 0, 1).getTime(), endMs: new Date(y + 1, 0, 1).getTime() };
+                case 'LAST_YEAR':
+                    return { startMs: new Date(y - 1, 0, 1).getTime(), endMs: new Date(y, 0, 1).getTime() };
+                case 'CUSTOM': {
+                    const parseDay = (val) => {
+                        const parts = String(val || '').split('-').map(v => parseInt(v, 10));
+                        if (parts.length !== 3 || parts.some(v => isNaN(v))) return null;
+                        return new Date(parts[0], parts[1] - 1, parts[2]);
+                    };
+                    const from = parseDay(fromValue);
+                    const to = parseDay(toValue);
+                    let startMs = from ? from.getTime() : null;
+                    let endMs = to ? new Date(to.getFullYear(), to.getMonth(), to.getDate() + 1).getTime() : null;
+                    if (startMs != null && endMs != null && endMs <= startMs) {
+                        const tmp = startMs;
+                        startMs = endMs - 24 * 60 * 60 * 1000;
+                        endMs = tmp + 24 * 60 * 60 * 1000;
+                    }
+                    return { startMs: startMs, endMs: endMs };
+                }
+                default:
+                    return { startMs: null, endMs: null };
+            }
+        }
+
+        function matchesStatSearch(item, query) {
+            const q = String(query || '').trim().toLowerCase();
+            if (!q) return true;
+            return (item.title || '').toLowerCase().includes(q)
+                || (item.description || '').toLowerCase().includes(q)
+                || String(item.externalOrderId || '').toLowerCase().includes(q);
+        }
+
+        function matchesSoldStoreFilter(item, storeSel) {
+            if (!storeSel || storeSel === 'ALL') return true;
+            if (storeSel === '__UNSET__') return !(item.soldStore || '');
+            return (item.soldStore || '') === storeSel;
+        }
+
+        // 売上集計対象の抽出 (注記4: 期間判定は soldAt のみ。soldAt 未設定は全期間でも
+        // 集計から外して unsetSoldAtItems へ。確定申告CSVの全期間出力だけ
+        // includeUnsetSoldAt でメモ付き包含する)。
+        function selectSalesItems(items, opts) {
+            opts = opts || {};
+            const range = opts.range || 'ALL_TIME';
+            const bounds = (opts.startMs !== undefined || opts.endMs !== undefined)
+                ? { startMs: opts.startMs != null ? opts.startMs : null, endMs: opts.endMs != null ? opts.endMs : null }
+                : statRangeBounds(range, opts.fromValue, opts.toValue, opts.nowMs);
+            const includeShipping = opts.includeShipping !== false;
+            const storeSel = opts.store || 'ALL';
+            const query = String(opts.query || '').trim().toLowerCase();
+            const selected = [];
+            const unsetSoldAtItems = [];
+            (items || []).forEach(item => {
+                if (!item || isItemTrashed(item) || item.status === 'MERGED' || (item.mergedParentId && item.mergedParentId > 0)) return;
+                if (item.status !== 'SOLD' && !(includeShipping && item.status === 'SHIPPING')) return;
+                if (!matchesSoldStoreFilter(item, storeSel)) return;
+                if (query && !matchesStatSearch(item, query)) return;
+                const soldAt = Number(item.soldAt) || 0;
+                if (soldAt <= 0) {
+                    unsetSoldAtItems.push(item);
+                    if (opts.includeUnsetSoldAt) selected.push(item);
+                    return;
+                }
+                if (bounds.startMs != null && soldAt < bounds.startMs) return;
+                if (bounds.endMs != null && soldAt >= bounds.endMs) return;
+                selected.push(item);
+            });
+            return { items: selected, unsetSoldAtItems: unsetSoldAtItems };
+        }
+
+        function summarizeSalesItems(items) {
+            const totals = { count: 0, sales: 0, fee: 0, shipping: 0, expense: 0, cost: 0, gross: 0, net: 0, payout: 0 };
+            (items || []).forEach(item => {
+                const fig = calcItemSalesFigures(item);
+                totals.count++;
+                totals.sales += fig.basePrice;
+                totals.fee += fig.effectiveFee;
+                totals.shipping += fig.effectiveShipping;
+                totals.expense += fig.effectiveExpense;
+                totals.cost += fig.costPrice;
+                totals.gross += fig.grossProfitRaw;
+                totals.net += fig.netProfitRaw;
+                totals.payout += fig.payoutEstimateRaw;
+            });
+            return totals;
+        }
+
+        function getStatControlState() {
+            const rangeEl = document.getElementById('stat-range-select');
+            const storeEl = document.getElementById('stat-store-select');
+            const shippingEl = document.getElementById('stat-include-shipping');
+            const linkEl = document.getElementById('stat-link-search');
+            const searchEl = document.getElementById('search-input');
+            const fromEl = document.getElementById('stat-date-from');
+            const toEl = document.getElementById('stat-date-to');
+            const range = rangeEl ? rangeEl.value : 'ALL_TIME';
+            const fromValue = fromEl ? fromEl.value : '';
+            const toValue = toEl ? toEl.value : '';
+            const bounds = statRangeBounds(range, fromValue, toValue);
+            const queryRaw = searchEl ? searchEl.value.trim() : '';
+            const linkSearch = linkEl ? !!linkEl.checked : true;
+            return {
+                range: range,
+                store: storeEl ? storeEl.value : 'ALL',
+                includeShipping: shippingEl ? !!shippingEl.checked : true,
+                linkSearch: linkSearch,
+                queryRaw: queryRaw,
+                query: linkSearch ? queryRaw : '',
+                fromValue: fromValue,
+                toValue: toValue,
+                startMs: bounds.startMs,
+                endMs: bounds.endMs
+            };
+        }
+
+        function statRangeLabel(state) {
+            const labels = { ALL_TIME: '全期間', THIS_MONTH: '今月', LAST_MONTH: '先月', THIS_WEEK: '今週', THIS_YEAR: '今年', LAST_YEAR: '去年', CUSTOM: '任意期間' };
+            let label = labels[state.range] || state.range;
+            if (state.range === 'CUSTOM') {
+                label += ' (' + (state.fromValue || '開始日なし') + ' 〜 ' + (state.toValue || '終了日なし') + ')';
+            }
+            return label;
+        }
+
+        function salesConditionSummaryText(state) {
+            const storeLabel = state.store === 'ALL' ? '全ストア' : (state.store === '__UNSET__' ? '販売ストア未設定' : resolveStoreName(state.store));
+            let text = '期間: ' + statRangeLabel(state) + ' / ' + storeLabel
+                + ' / ' + (state.includeShipping ? 'SOLD + 発送準備中' : 'SOLDのみ');
+            if (state.query) text += ' / 🔍 "' + state.query + '"';
+            return text;
+        }
+
+        // 登録済みストア＋データ内に残る未登録ストアID (削除済みストア等も絞り込めるように)。
+        function statStoreOptionEntries() {
+            const entries = [];
+            const seen = new Set();
+            getStorePresets().forEach(p => {
+                const id = presetStoreId(p);
+                if (id && !seen.has(id)) { seen.add(id); entries.push({ id: id, name: p.name || id }); }
+            });
+            allItems.forEach(item => {
+                const ids = parseListedStores(item.listedStores);
+                if (item.soldStore) ids.push(item.soldStore);
+                ids.forEach(id => {
+                    if (id && !seen.has(id)) { seen.add(id); entries.push({ id: id, name: id }); }
+                });
+            });
+            return entries;
+        }
+
+        function refreshStatStoreOptions() {
+            const entries = statStoreOptionEntries();
+            const signature = entries.map(e => e.id + '\t' + e.name).join('|');
+            if (signature === statStoreOptionsSignature) return;
+            statStoreOptionsSignature = signature;
+            ['stat-store-select', 'card-store-filter', 'sales-detail-store'].forEach(selectId => {
+                const sel = document.getElementById(selectId);
+                if (!sel) return;
+                const prev = sel.value || 'ALL';
+                sel.innerHTML = '';
+                const addOption = (value, label) => {
+                    const opt = document.createElement('option');
+                    opt.value = value;
+                    opt.textContent = label;
+                    sel.appendChild(opt);
+                };
+                addOption('ALL', '全ストア');
+                entries.forEach(e => addOption(e.id, e.name));
+                addOption('__UNSET__', '未設定');
+                sel.value = (prev === 'ALL' || prev === '__UNSET__' || entries.some(e => e.id === prev)) ? prev : 'ALL';
+            });
+        }
+
+        function onStatControlsChange() {
+            updateStats();
+        }
+
+        function toggleUnsetSoldAtOnly() {
+            unsetSoldAtOnly = !unsetSoldAtOnly;
+            renderItems();
+            if (unsetSoldAtOnly) {
+                const grid = document.getElementById('items-grid');
+                if (grid && grid.scrollIntoView) grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        }
+
+        function matchesCardStoreFilter(item, storeSel) {
+            if (!storeSel || storeSel === 'ALL') return true;
+            const listed = parseListedStores(item.listedStores);
+            if (storeSel === '__UNSET__') return listed.length === 0 && !(item.soldStore || '');
+            return listed.includes(storeSel) || (item.soldStore || '') === storeSel;
+        }
+
+        function storeColorOf(storeId) {
+            const found = getStorePresets().find(p => presetStoreId(p) === storeId);
+            return (found && isValidStoreColor(found.storeColor)) ? found.storeColor : '';
+        }
+
+        function buildStoreBadge(storeId) {
+            const badge = document.createElement('span');
+            badge.className = 'inline-flex items-center gap-1 px-1.5 py-px rounded-full border text-[11px] font-bold bg-white text-slate-700 border-slate-300';
+            const color = storeId ? storeColorOf(storeId) : '';
+            if (color) {
+                badge.style.borderColor = color;
+                const dot = document.createElement('span');
+                dot.className = 'w-2 h-2 rounded-full border border-black/20 shrink-0';
+                dot.style.backgroundColor = color;
+                badge.appendChild(dot);
+            }
+            const label = document.createElement('span');
+            label.textContent = storeId ? resolveStoreName(storeId) : '販売ストア未設定';
+            badge.appendChild(label);
+            badge.title = storeId ? ('ストア: ' + resolveStoreName(storeId)) : '販売ストアが未設定です';
+            return badge;
+        }
+
+        // カードのストアバッジは innerHTML へ埋め込まず createElement で後付けする。
+        function decorateItemCards(items) {
+            (items || []).forEach(item => {
+                const row = document.querySelector("[data-store-badges='" + item.id + "']");
+                if (!row) return;
+                row.innerHTML = '';
+                let hasBadge = false;
+                if (!isItemTrashed(item)) {
+                    if (item.status === 'LISTED') {
+                        parseListedStores(item.listedStores).forEach(sid => {
+                            row.appendChild(buildStoreBadge(sid));
+                            hasBadge = true;
+                        });
+                    }
+                    if (isSoldFamilyStatus(item.status)) {
+                        row.appendChild(buildStoreBadge(item.soldStore || ''));
+                        hasBadge = true;
+                        const listed = parseListedStores(item.listedStores);
+                        const otherStores = listed.filter(sid => sid !== (item.soldStore || ''));
+                        if (listed.length >= 2 || otherStores.length > 0) {
+                            const chip = document.createElement('span');
+                            chip.className = 'inline-flex items-center gap-1 px-1.5 py-px rounded-full border text-[11px] font-bold bg-amber-50 text-amber-900 border-amber-300';
+                            chip.textContent = '⚠ 他ストア取下げ確認';
+                            chip.title = otherStores.length > 0
+                                ? '他ストアの出品が残っています: ' + otherStores.map(resolveStoreName).join('、')
+                                : '複数ストアに出品中です';
+                            row.appendChild(chip);
+                        }
+                    }
+                }
+                row.style.display = hasBadge ? 'flex' : 'none';
+            });
+        }
+
+        // ----- 月別・ストア別 詳細集計モーダル -----
+        function breakdownMoneyCell(amount) {
+            return { text: formatYen(amount), align: 'right', negative: amount < 0 };
+        }
+
+        function buildBreakdownTable(headers, rows) {
+            const table = document.createElement('table');
+            table.className = 'w-full text-[11px] border-collapse';
+            table.style.fontVariantNumeric = 'tabular-nums';
+            const thead = document.createElement('thead');
+            const headRow = document.createElement('tr');
+            headers.forEach(h => {
+                const th = document.createElement('th');
+                th.className = 'px-2 py-1.5 bg-slate-100 text-slate-600 font-bold whitespace-nowrap ' + (h.align === 'right' ? 'text-right' : 'text-left');
+                th.textContent = h.label;
+                headRow.appendChild(th);
+            });
+            thead.appendChild(headRow);
+            table.appendChild(thead);
+            const tbody = document.createElement('tbody');
+            rows.forEach(row => {
+                const tr = document.createElement('tr');
+                if (row.bold) tr.className = 'bg-slate-50 font-bold';
+                row.cells.forEach(cell => {
+                    const td = document.createElement('td');
+                    td.className = 'px-2 py-1 border-t border-slate-100 whitespace-nowrap '
+                        + (cell.align === 'right' ? 'text-right ' : 'text-left ')
+                        + (cell.negative ? 'text-rose-600 font-bold ' : 'text-slate-700 ')
+                        + (cell.cls || '');
+                    td.textContent = cell.text;
+                    if (cell.title) td.title = cell.title;
+                    tr.appendChild(td);
+                });
+                tbody.appendChild(tr);
+            });
+            table.appendChild(tbody);
+            return table;
+        }
+
+        function salesMonthKey(item) {
+            const soldAt = Number(item.soldAt) || 0;
+            if (soldAt <= 0) return '未設定';
+            const d = new Date(soldAt);
+            return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+        }
+
+        function openSalesBreakdownModal() {
+            renderSalesBreakdown();
+            document.getElementById('sales-breakdown-modal').classList.remove('hidden');
+        }
+
+        function closeSalesBreakdownModal() {
+            document.getElementById('sales-breakdown-modal').classList.add('hidden');
+        }
+
+        function renderSalesBreakdown() {
+            refreshStatStoreOptions();
+            const state = getStatControlState();
+            const selection = selectSalesItems(allItems, state);
+            salesBreakdownItems = selection.items;
+            const summaryEl = document.getElementById('sales-breakdown-summary');
+            if (summaryEl) {
+                summaryEl.textContent = salesConditionSummaryText(state) + ' / 対象 ' + selection.items.length + '件'
+                    + (selection.unsetSoldAtItems.length > 0 ? '（売却日未設定 ' + selection.unsetSoldAtItems.length + '件）' : '');
+            }
+
+            // (a) 月別サマリー
+            const monthGroups = new Map();
+            selection.items.forEach(item => {
+                const key = salesMonthKey(item);
+                if (!monthGroups.has(key)) monthGroups.set(key, []);
+                monthGroups.get(key).push(item);
+            });
+            const monthKeys = Array.from(monthGroups.keys()).sort((a, b) => {
+                if (a === '未設定') return 1;
+                if (b === '未設定') return -1;
+                return a < b ? -1 : 1;
+            });
+            const monthRows = monthKeys.map(key => {
+                const t = summarizeSalesItems(monthGroups.get(key));
+                return { cells: [
+                    { text: key },
+                    { text: t.count + '件', align: 'right' },
+                    breakdownMoneyCell(t.sales),
+                    breakdownMoneyCell(t.fee),
+                    breakdownMoneyCell(t.shipping),
+                    breakdownMoneyCell(t.payout),
+                    breakdownMoneyCell(t.expense),
+                    breakdownMoneyCell(t.cost),
+                    breakdownMoneyCell(t.net),
+                    { text: t.sales > 0 ? (t.net / t.sales * 100).toFixed(1) + '%' : '-', align: 'right', negative: t.net < 0 }
+                ] };
+            });
+            const grand = summarizeSalesItems(selection.items);
+            monthRows.push({ bold: true, cells: [
+                { text: '合計' },
+                { text: grand.count + '件', align: 'right' },
+                breakdownMoneyCell(grand.sales),
+                breakdownMoneyCell(grand.fee),
+                breakdownMoneyCell(grand.shipping),
+                breakdownMoneyCell(grand.payout),
+                breakdownMoneyCell(grand.expense),
+                breakdownMoneyCell(grand.cost),
+                breakdownMoneyCell(grand.net),
+                { text: grand.sales > 0 ? (grand.net / grand.sales * 100).toFixed(1) + '%' : '-', align: 'right', negative: grand.net < 0 }
+            ] });
+            const monthlyEl = document.getElementById('sales-monthly-table');
+            if (monthlyEl) {
+                monthlyEl.innerHTML = '';
+                monthlyEl.appendChild(buildBreakdownTable(
+                    ['月', '件数', '売上金額', '販売手数料', '送料', '振込予定額', '梱包費', '仕入れ原価', '純利益', '利益率']
+                        .map((label, i) => ({ label: label, align: i === 0 ? 'left' : 'right' })),
+                    monthRows
+                ));
+            }
+
+            // (b) ストア別集計 (出品中件数は検索連動のみ反映し、期間・トグルは売上側のみ)
+            const activeListed = allItems.filter(i => !isItemTrashed(i) && i.status === 'LISTED'
+                && !(i.mergedParentId && i.mergedParentId > 0)
+                && (!state.query || matchesStatSearch(i, state.query)));
+            const storeRowFor = (storeId, label) => {
+                const soldItems = selection.items.filter(i => storeId === '__UNSET__' ? !(i.soldStore || '') : (i.soldStore || '') === storeId);
+                const listedCount = activeListed.filter(i => storeId === '__UNSET__'
+                    ? parseListedStores(i.listedStores).length === 0
+                    : parseListedStores(i.listedStores).includes(storeId)).length;
+                const t = summarizeSalesItems(soldItems);
+                return { listedCount: listedCount, totals: t, cells: [
+                    { text: label },
+                    { text: listedCount + '件', align: 'right' },
+                    { text: t.count + '件', align: 'right' },
+                    breakdownMoneyCell(t.sales),
+                    breakdownMoneyCell(t.fee),
+                    breakdownMoneyCell(t.shipping),
+                    breakdownMoneyCell(t.payout),
+                    breakdownMoneyCell(t.expense),
+                    breakdownMoneyCell(t.cost),
+                    breakdownMoneyCell(t.net)
+                ] };
+            };
+            let storeRows = [];
+            if (state.store === 'ALL') {
+                storeRows = statStoreOptionEntries().map(e => storeRowFor(e.id, e.name));
+                storeRows.push(storeRowFor('__UNSET__', '未設定'));
+                storeRows = storeRows.filter(r => r.listedCount > 0 || r.totals.count > 0);
+            } else if (state.store === '__UNSET__') {
+                storeRows = [storeRowFor('__UNSET__', '未設定')];
+            } else {
+                storeRows = [storeRowFor(state.store, resolveStoreName(state.store))];
+            }
+            storeRows.push({ bold: true, cells: [
+                { text: '合計' },
+                { text: activeListed.length + '件', align: 'right' },
+                { text: grand.count + '件', align: 'right' },
+                breakdownMoneyCell(grand.sales),
+                breakdownMoneyCell(grand.fee),
+                breakdownMoneyCell(grand.shipping),
+                breakdownMoneyCell(grand.payout),
+                breakdownMoneyCell(grand.expense),
+                breakdownMoneyCell(grand.cost),
+                breakdownMoneyCell(grand.net)
+            ] });
+            const storeEl = document.getElementById('sales-store-table');
+            if (storeEl) {
+                storeEl.innerHTML = '';
+                storeEl.appendChild(buildBreakdownTable(
+                    ['ストア', '出品中', '売却件数', '売上', '手数料', '送料', '振込予定額', '梱包費', '原価', '純利益']
+                        .map((label, i) => ({ label: label, align: i === 0 ? 'left' : 'right' })),
+                    storeRows
+                ));
+            }
+
+            // (c) 明細の月セレクトを現在の対象月に合わせる
+            const monthSel = document.getElementById('sales-detail-month');
+            if (monthSel) {
+                const prev = monthSel.value || 'ALL';
+                monthSel.innerHTML = '';
+                const addMonth = (value, label) => {
+                    const opt = document.createElement('option');
+                    opt.value = value;
+                    opt.textContent = label;
+                    monthSel.appendChild(opt);
+                };
+                addMonth('ALL', '全ての月');
+                monthKeys.forEach(key => addMonth(key, key));
+                monthSel.value = (prev === 'ALL' || monthKeys.includes(prev)) ? prev : 'ALL';
+            }
+            renderSalesBreakdownDetail();
+        }
+
+        function renderSalesBreakdownDetail() {
+            const monthSel = document.getElementById('sales-detail-month');
+            const storeSel = document.getElementById('sales-detail-store');
+            const month = monthSel ? monthSel.value : 'ALL';
+            const store = storeSel ? storeSel.value : 'ALL';
+            const rows = salesBreakdownItems
+                .filter(item => month === 'ALL' || salesMonthKey(item) === month)
+                .filter(item => matchesSoldStoreFilter(item, store))
+                .slice()
+                .sort((a, b) => {
+                    const sa = Number(a.soldAt) || 0;
+                    const sb = Number(b.soldAt) || 0;
+                    if (sa <= 0 && sb > 0) return 1;
+                    if (sb <= 0 && sa > 0) return -1;
+                    if (sa !== sb) return sa - sb;
+                    return (a.id || 0) - (b.id || 0);
+                });
+            const countEl = document.getElementById('sales-detail-count');
+            if (countEl) countEl.textContent = rows.length + '件';
+            const detailEl = document.getElementById('sales-detail-table');
+            if (!detailEl) return;
+            detailEl.innerHTML = '';
+            if (rows.length === 0) {
+                const note = document.createElement('p');
+                note.className = 'text-[11px] text-slate-500 p-3';
+                note.textContent = '該当する明細がありません';
+                detailEl.appendChild(note);
+                return;
+            }
+            const tableRows = rows.map(item => {
+                const fig = calcItemSalesFigures(item);
+                const soldAt = Number(item.soldAt) || 0;
+                return { cells: [
+                    { text: soldAt > 0 ? formatTaxCsvDate(soldAt) : '未設定' },
+                    { text: item.title || '無題', title: item.title || '', cls: 'max-w-[240px] truncate' },
+                    { text: item.soldStore ? resolveStoreName(item.soldStore) : '未設定' },
+                    breakdownMoneyCell(fig.basePrice),
+                    breakdownMoneyCell(fig.effectiveFee),
+                    breakdownMoneyCell(fig.effectiveShipping),
+                    breakdownMoneyCell(fig.payoutEstimateRaw),
+                    breakdownMoneyCell(fig.effectiveExpense),
+                    breakdownMoneyCell(fig.costPrice),
+                    breakdownMoneyCell(fig.netProfitRaw)
+                ] };
+            });
+            detailEl.appendChild(buildBreakdownTable(
+                ['売却日', '品名', '販売ストア', '売上', '手数料', '送料', '振込予定額', '梱包費', '原価', '純利益']
+                    .map((label, i) => ({ label: label, align: i < 3 ? 'left' : 'right' })),
+                tableRows
+            ));
+        }
+
+        // ----- 確定申告用売上CSV (Step 2-2)。既存 downloadPcCsv (18列) は変更しない -----
+        function formatTaxCsvDate(ms) {
+            if (!ms || ms <= 0) return '';
+            const d = new Date(ms);
+            if (isNaN(d.getTime())) return '';
+            const pad = (n) => String(n).padStart(2, '0');
+            return d.getFullYear() + '/' + pad(d.getMonth() + 1) + '/' + pad(d.getDate());
+        }
+
+        function selectTaxCsvItems(items, opts) {
+            opts = opts || {};
+            if (opts.scope === 'all') {
+                return selectSalesItems(items, { range: 'ALL_TIME', store: 'ALL', includeShipping: opts.includeShipping, query: '', includeUnsetSoldAt: true }).items;
+            }
+            // 現在の絞り込み: 全期間選択中は売却日未設定もメモ付きで含め、期間指定中は含めない (Androidと統一)
+            return selectSalesItems(items, Object.assign({}, opts, { includeUnsetSoldAt: !opts.range || opts.range === 'ALL_TIME' })).items;
+        }
+
+        function buildTaxCsvContent(items, opts) {
+            const headers = ['売却日', '出品日', '管理ID', '同期UUID', '外部商品ID', '販売ストア', '品名', 'ステータス', '売上金額(税込)', '販売手数料', '送料', '振込対象額目安', '梱包・資材経費', '仕入れ原価', '差引純利益', '手数料計上区分', '摘要・要確認メモ'];
+            const selected = selectTaxCsvItems(items, opts).slice().sort((a, b) => {
+                const sa = Number(a.soldAt) || 0;
+                const sb = Number(b.soldAt) || 0;
+                if (sa <= 0 && sb > 0) return 1;
+                if (sb <= 0 && sa > 0) return -1;
+                if (sa !== sb) return sa - sb;
+                return (a.id || 0) - (b.id || 0);
+            });
+            const lines = [headers.join(',')];
+            selected.forEach(item => {
+                const fig = calcItemSalesFigures(item);
+                const soldAt = Number(item.soldAt) || 0;
+                const memo = [];
+                if (soldAt <= 0) memo.push('売却日未設定');
+                if (!(Number(item.soldPrice) > 0)) memo.push('実売却額未入力(出品額流用)');
+                if (!(item.soldStore || '')) memo.push('販売ストア未設定');
+                const bundleTitles = String(item.mergedChildTitles || '').trim();
+                if (bundleTitles) memo.push('まとめ同梱: ' + bundleTitles);
+                else if (checkIsBundle(item)) memo.push('まとめ同梱');
+                lines.push([
+                    soldAt > 0 ? formatTaxCsvDate(soldAt) : '未設定',
+                    formatTaxCsvDate(Number(item.createdAt) || 0),
+                    item.id != null ? item.id : '',
+                    csvEscape(item.syncUuid || ''),
+                    csvEscape(item.externalOrderId || ''),
+                    csvEscape(item.soldStore ? resolveStoreName(item.soldStore) : '未設定'),
+                    csvEscape(item.title || ''),
+                    item.status === 'SHIPPING' ? '発送準備中' : '売却済み',
+                    fig.basePrice,
+                    fig.effectiveFee,
+                    fig.effectiveShipping,
+                    fig.payoutEstimateRaw,
+                    fig.effectiveExpense,
+                    fig.costPrice,
+                    fig.netProfitRaw,
+                    csvEscape(fig.hasActualFee ? '実績固定' : '料率(' + fig.feeRatePercent + '%)'),
+                    csvEscape(memo.join('; '))
+                ].join(','));
+            });
+            return { content: '\uFEFF' + lines.join('\r\n') + '\r\n', count: selected.length };
+        }
+
+        function closeTaxCsvModal() {
+            const modal = document.getElementById('tax-csv-modal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function downloadTaxCsv(scope) {
+            const state = getStatControlState();
+            if (scope !== 'filtered' && scope !== 'all') {
+                const filteredCount = selectTaxCsvItems(allItems, Object.assign({ scope: 'filtered' }, state)).length;
+                const allCount = selectTaxCsvItems(allItems, { scope: 'all', includeShipping: state.includeShipping }).length;
+                const summaryEl = document.getElementById('tax-csv-scope-summary');
+                if (summaryEl) {
+                    summaryEl.textContent = '現在の絞り込み条件: ' + salesConditionSummaryText(state) + '（' + filteredCount + '件）\n'
+                        + '全期間・全ストア: 期間/ストア/キーワードを解除（発送準備中トグルは維持）（' + allCount + '件）\n'
+                        + 'ゴミ箱とまとめ子商品は常に除外します。';
+                }
+                document.getElementById('tax-csv-modal').classList.remove('hidden');
+                return;
+            }
+            const opts = scope === 'all'
+                ? { scope: 'all', includeShipping: state.includeShipping }
+                : Object.assign({ scope: 'filtered' }, state);
+            const result = buildTaxCsvContent(allItems, opts);
+            closeTaxCsvModal();
+            if (result.count === 0) {
+                showToast('確定申告CSVの対象商品がありません');
+                return;
+            }
+            const blob = new Blob([result.content], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const now = new Date();
+            const pad = (n) => String(n).padStart(2, '0');
+            const fname = 'tax_sales_' + now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) + '_' + pad(now.getHours()) + pad(now.getMinutes()) + '.csv';
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fname;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            showToast('確定申告用売上CSVをダウンロードしました (' + result.count + '件)');
+        }
+
         function updateStats() {
+            refreshStatStoreOptions();
             // MERGED（まとめ内包済み）子商品とゴミ箱商品は通常有効件数から除外
             const active = allItems.filter(i => !isItemTrashed(i) && i.status !== 'MERGED' && !(i.mergedParentId && i.mergedParentId > 0));
             const trashed = allItems.filter(i => isItemTrashed(i) && !(i.status === 'MERGED' && i.mergedParentId && i.mergedParentId > 0));
@@ -3294,39 +4075,63 @@
             const draft = active.filter(i => i.status === 'DRAFT' || i.status === 'DRAFT_DONE');
             const shipping = active.filter(i => i.status === 'SHIPPING');
             const sold = active.filter(i => i.status === 'SOLD');
-            // レビュー §30.4-5: 売上集計は売却系 (SOLD + SHIPPING)、フィルタ件数は状態ごとに分離する
-            const soldFamily = active.filter(i => isSoldFamilyStatus(i.status));
 
-            const totalSales = soldFamily.reduce((sum, i) => sum + (i.soldPrice > 0 ? i.soldPrice : (i.price || 0)), 0);
-            const totalProfit = soldFamily.reduce((sum, i) => sum + (i.profit || 0), 0);
-
-            let totalFee = 0;
-            let totalShipping = 0;
-            let totalExpense = 0;
-
-            soldFamily.forEach(i => {
-                const sp = i.soldPrice > 0 ? i.soldPrice : (i.price || 0);
-                const feeRate = i.feeRatePercent != null ? i.feeRatePercent : pcSettings.defaultFeeRatePercent;
-                const shipping = i.shippingCost != null ? i.shippingCost : pcSettings.defaultShippingCost;
-                const expense = i.expenseCost != null ? i.expenseCost : pcSettings.defaultExpenseCost;
-                totalFee += Math.floor(sp * feeRate / 100);
-                totalShipping += shipping;
-                totalExpense += expense;
+            // Phase 2: 期間・ストア・発送準備中トグル・検索連動で集計 (ステータスタブとは連動しない)。
+            // 利益は未クランプ raw 純利益 (原価控除後・マイナスそのまま)。
+            const state = getStatControlState();
+            const selection = selectSalesItems(allItems, state);
+            const totals = summarizeSalesItems(selection.items);
+            const listedForStat = listed.filter(i => {
+                if (state.query && !matchesStatSearch(i, state.query)) return false;
+                if (state.store === 'ALL') return true;
+                if (state.store === '__UNSET__') return parseListedStores(i.listedStores).length === 0;
+                return parseListedStores(i.listedStores).includes(state.store);
             });
 
-            const margin = totalSales > 0 ? ((totalProfit / totalSales) * 100).toFixed(1) : '0.0';
-            const avgPrice = soldFamily.length > 0 ? Math.round(totalSales / soldFamily.length) : 0;
+            const margin = totals.sales > 0 ? ((totals.net / totals.sales) * 100).toFixed(1) : '0.0';
+            const avgPrice = totals.count > 0 ? Math.round(totals.sales / totals.count) : 0;
 
-            document.getElementById('stat-listed-count').innerText = listed.length + '品';
-            document.getElementById('stat-sold-count').innerText = soldFamily.length + '品';
-            document.getElementById('stat-total-sales').innerText = '¥' + totalSales.toLocaleString();
-            document.getElementById('stat-total-profit').innerText = '¥' + totalProfit.toLocaleString();
-            document.getElementById('stat-profit-margin').innerText = margin + '%';
-            document.getElementById('stat-avg-price').innerText = '¥' + avgPrice.toLocaleString();
+            document.getElementById('stat-listed-count').innerText = listedForStat.length + '品';
+            document.getElementById('stat-sold-count').innerText = totals.count + '品';
+            document.getElementById('stat-total-sales').innerText = formatYen(totals.sales);
+            const profitEl = document.getElementById('stat-total-profit');
+            profitEl.innerText = formatYen(totals.net);
+            profitEl.style.color = totals.net < 0 ? '#e11d48' : '';
+            const marginEl = document.getElementById('stat-profit-margin');
+            marginEl.innerText = margin + '%';
+            marginEl.style.color = totals.net < 0 ? '#e11d48' : '';
+            document.getElementById('stat-avg-price').innerText = formatYen(avgPrice);
 
-            document.getElementById('stat-total-fee').innerText = '¥' + totalFee.toLocaleString();
-            document.getElementById('stat-total-shipping').innerText = '¥' + totalShipping.toLocaleString();
-            document.getElementById('stat-total-expense').innerText = '¥' + totalExpense.toLocaleString();
+            document.getElementById('stat-total-fee').innerText = formatYen(totals.fee);
+            document.getElementById('stat-total-shipping').innerText = formatYen(totals.shipping);
+            document.getElementById('stat-total-expense').innerText = formatYen(totals.expense);
+            const payoutEl = document.getElementById('stat-total-payout');
+            if (payoutEl) {
+                payoutEl.innerText = formatYen(totals.payout);
+                payoutEl.style.color = totals.payout < 0 ? '#e11d48' : '';
+            }
+            const costEl = document.getElementById('stat-total-cost');
+            if (costEl) costEl.innerText = formatYen(totals.cost);
+
+            // 任意期間の入力欄・検索連動バッジ・売却日未設定警告
+            const customRow = document.getElementById('stat-custom-range');
+            if (customRow) {
+                customRow.classList.toggle('hidden', state.range !== 'CUSTOM');
+                customRow.classList.toggle('flex', state.range === 'CUSTOM');
+            }
+            const badge = document.getElementById('stat-search-badge');
+            if (badge) {
+                const showBadge = !!(state.linkSearch && state.queryRaw);
+                badge.classList.toggle('hidden', !showBadge);
+                badge.textContent = showBadge ? '🔍 "' + state.queryRaw + '" で集計中' : '';
+            }
+            const unsetBtn = document.getElementById('stat-unset-soldat-btn');
+            if (unsetBtn) {
+                const unsetCount = selection.unsetSoldAtItems.length;
+                unsetBtn.classList.toggle('hidden', unsetCount === 0 && !unsetSoldAtOnly);
+                unsetBtn.textContent = '⚠ 売却日未設定: ' + unsetCount + '件'
+                    + (unsetSoldAtOnly ? '（表示中・クリックで解除）' : '（クリックで表示）');
+            }
 
             document.getElementById('count-all').innerText = active.length;
             document.getElementById('count-draft').innerText = draft.length;
@@ -3352,6 +4157,7 @@
         }
 
         function setFilter(filter) {
+            unsetSoldAtOnly = false;
             currentFilter = filter;
             const filterSelect = document.getElementById('filter-select');
             if (filterSelect && filterSelect.value !== filter) {
@@ -3674,7 +4480,18 @@
             const query = document.getElementById('search-input').value.trim().toLowerCase();
 
             const isTrashView = currentFilter === 'TRASH';
+            const cardStoreSel = (document.getElementById('card-store-filter') || {}).value || 'ALL';
+            const unsetOverrideActive = unsetSoldAtOnly && allItems.some(i => !isItemTrashed(i)
+                && i.status !== 'MERGED' && !(i.mergedParentId && i.mergedParentId > 0)
+                && isSoldFamilyStatus(i.status) && !(Number(i.soldAt) > 0));
             let items = allItems.filter(item => {
+                if (unsetOverrideActive) {
+                    // 売却日未設定の確認表示: ステータスタブに依らず未設定の売却系のみ
+                    if (isItemTrashed(item) || item.status === 'MERGED' || (item.mergedParentId && item.mergedParentId > 0)) return false;
+                    if (!isSoldFamilyStatus(item.status) || Number(item.soldAt) > 0) return false;
+                    if (!matchesCardStoreFilter(item, cardStoreSel)) return false;
+                    return !query || matchesStatSearch(item, query);
+                }
                 const trashed = isItemTrashed(item);
                 if (isTrashView) {
                     if (!trashed) return false;
@@ -3688,11 +4505,10 @@
                     if (currentFilter === 'SHIPPING' && item.status !== 'SHIPPING') return false;
                     if (currentFilter === 'SOLD' && item.status !== 'SOLD') return false;
                 }
+                if (!matchesCardStoreFilter(item, cardStoreSel)) return false;
 
                 if (query) {
-                    const title = (item.title || '').toLowerCase();
-                    const desc = (item.description || '').toLowerCase();
-                    return title.includes(query) || desc.includes(query);
+                    return matchesStatSearch(item, query);
                 }
                 return true;
             });
@@ -3747,6 +4563,7 @@
                     if (emptySub) emptySub.innerText = '検索条件や絞り込みを変えてお試しください';
                 }
                 emptyState.classList.remove('hidden');
+                updateStats();
                 return;
             }
             emptyState.classList.add('hidden');
@@ -3818,6 +4635,7 @@
                                 <span class='text-[11px] font-mono shrink-0 ${titleLen > 65 ? 'text-rose-600 font-bold' : 'text-slate-500'}'>${titleLen}/65字</span>
                             </div>
                             <p class='text-[11px] text-slate-500 line-clamp-2 mt-0.5 leading-tight'>${escapeHtml(item.description || '')}</p>
+                            <div data-store-badges='${item.id}' class='flex-wrap gap-1 mt-1' style='display:none'></div>
                         </div>
 
                         ${!trashed ? `
@@ -3856,6 +4674,8 @@
                     </div>
                 </div>`;
             }).join('');
+            decorateItemCards(items);
+            updateStats();
         }
 
         // onclick='...' 属性へ文字列を安全に埋め込むための JS 文字列リテラル化 (シングルクォートと < をエスケープ)

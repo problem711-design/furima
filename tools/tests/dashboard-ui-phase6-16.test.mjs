@@ -120,7 +120,7 @@ test('§52 項目1: #toast が z-[200] 最前面で _hideTimer により連打�
     assert.ok(classSet.has('translate-y-20'));
 });
 
-test('§52 項目2: 全 17 モーダル背景が bindSafeBackdropClose 経由となりドラッグアウトで閉じない', () => {
+test('§52 項目2: 全 19 モーダル背景が bindSafeBackdropClose 経由となりドラッグアウトで閉じない', () => {
     const html = readFileSync(htmlPath, 'utf8');
     const modalIds = [
         'batch-edit-modal',
@@ -139,7 +139,9 @@ test('§52 項目2: 全 17 モーダル背景が bindSafeBackdropClose 経由と
         'edit-modal',
         'settings-modal',
         'template-editor-modal',
-        'confirm-modal'
+        'confirm-modal',
+        'sales-breakdown-modal',
+        'tax-csv-modal'
     ];
     for (const id of modalIds) {
         const line = html.split('\n').find(l => l.includes(`id='${id}'`));
@@ -172,7 +174,8 @@ test('§52 項目2: 全 17 モーダル背景が bindSafeBackdropClose 経由と
         'closeClaudeReferencesModal', 'closeClaudeReferencePicker', 'closeClaudeReferencePreview', 'closeClaudeCustomRegisterModal',
         'closePhotoTrashModal', 'closePhotoTrashPreview', 'closeClaudeJobsModal',
         'closeCleanupModal', 'closeAddModal', 'closeEditModal', 'closeSettingsModal',
-        'closeTemplateEditorModal', 'closeConfirmDialog'
+        'closeTemplateEditorModal', 'closeConfirmDialog',
+        'closeSalesBreakdownModal', 'closeTaxCsvModal'
     ];
     const sandbox = {
         document: {
@@ -306,4 +309,189 @@ test('Phase 1b レビュー修正: 売却日入力の秒表示と最後のスト
     // 新規追加モーダルの初期出品ストア (アクティブストア優先、無ければ最初のストア)
     assert.ok(html.includes('let initialStoreId = presetStoreId(activePreset);'), 'openAddModal の初期ストア決定がない');
     assert.ok(html.includes('listed: initialStoreId ? [initialStoreId] : []'), 'openAddModal の初期 listedStores 設定がない');
+});
+
+
+// ===== Phase 2 (Build 9): 売上ダッシュボード・確定申告CSV 契約 =====
+function phase2Context() {
+    const html = readFileSync(htmlPath, 'utf8');
+    const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+    const parts = [
+        'function isItemTrashed',
+        'function isSoldFamilyStatus',
+        'function calcItemSalesFigures',
+        'function formatYen',
+        'function statRangeBounds',
+        'function matchesStatSearch',
+        'function matchesSoldStoreFilter',
+        'function selectSalesItems',
+        'function summarizeSalesItems',
+        'function formatTaxCsvDate',
+        'function selectTaxCsvItems',
+        'function buildTaxCsvContent',
+        'function csvEscape',
+        'function checkIsBundle'
+    ].map(marker => extractJsBlock(script, marker));
+    const ctx = vm.createContext({
+        pcSettings: { defaultFeeRatePercent: 5, defaultShippingCost: 210, defaultExpenseCost: 55 },
+        resolveStoreName: (id) => ({ yahoo_furima: 'Yahoo!フリマ', mercari: 'メルカリ' }[id] || id)
+    });
+    vm.runInContext(parts.join('\n')
+        + '\nglobalThis.__calc = calcItemSalesFigures;'
+        + '\nglobalThis.__bounds = statRangeBounds;'
+        + '\nglobalThis.__select = selectSalesItems;'
+        + '\nglobalThis.__tax = buildTaxCsvContent;', ctx);
+    return { html, script, ctx };
+}
+
+test('Phase 2: 集計コントロール・集計表モーダル・確定申告CSVボタンの要素契約', () => {
+    const html = readFileSync(htmlPath, 'utf8');
+    for (const id of ['stat-range-select', 'stat-store-select', 'stat-date-from', 'stat-date-to',
+        'stat-include-shipping', 'stat-link-search', 'stat-search-badge', 'stat-unset-soldat-btn',
+        'card-store-filter', 'stat-total-payout', 'stat-total-cost',
+        'sales-breakdown-modal', 'sales-monthly-table', 'sales-store-table',
+        'sales-detail-month', 'sales-detail-store', 'sales-detail-table',
+        'tax-csv-modal', 'tax-csv-scope-summary']) {
+        assert.ok(html.includes(`id='${id}'`), `#${id} がない`);
+    }
+    for (const value of ['ALL_TIME', 'THIS_MONTH', 'LAST_MONTH', 'THIS_WEEK', 'THIS_YEAR', 'LAST_YEAR', 'CUSTOM', '__UNSET__']) {
+        assert.ok(html.includes(`value='${value}'`), `期間/ストア選択肢 ${value} がない`);
+    }
+    // 既定ON: 発送準備中含む・検索連動
+    for (const id of ['stat-include-shipping', 'stat-link-search']) {
+        const line = html.split('\n').find(l => l.includes(`id='${id}'`));
+        assert.ok(line && line.includes('checked'), `#${id} が既定ONでない`);
+    }
+    assert.ok(html.includes('発送準備中 (SHIPPING) も売上に含める'), '発送準備中トグルの文言がない');
+    assert.ok(html.includes('📊 月別・サイト別集計表を開く'), '集計表ボタンがない');
+    assert.ok(html.includes('確定申告用売上CSV出力'), '確定申告CSVボタンがない');
+    assert.ok(html.includes('function downloadTaxCsv('), 'downloadTaxCsv がない');
+    assert.ok(html.includes('function downloadPcCsv()'), '既存 downloadPcCsv が消えている');
+    assert.ok(html.includes('v1.7 (Build 9)'), 'バージョン表記が Build 9 でない');
+    // カードのストアバッジ・取下げ確認チップ
+    assert.ok(html.includes('data-store-badges='), 'カードのストアバッジ枠がない');
+    assert.ok(html.includes('他ストア取下げ確認'), '他ストア取下げ確認チップがない');
+    assert.ok(html.includes('function decorateItemCards('), 'decorateItemCards がない');
+    // 検索連動バッジ文言と currentFilter 非連動
+    assert.ok(html.includes('で集計中'), '検索連動バッジ文言がない');
+    const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+    const updateStatsSrc = extractJsBlock(script, 'function updateStats');
+    assert.ok(!updateStatsSrc.includes('currentFilter'), 'updateStats が currentFilter と連動している');
+    const renderItemsSrc = extractJsBlock(script, 'function renderItems');
+    assert.ok(renderItemsSrc.includes('updateStats()'), 'renderItems 末尾から updateStats を呼んでいない');
+});
+
+test('Phase 2: calcItemSalesFigures が注記1の raw 利益・実績手数料優先を守る', () => {
+    const { ctx } = phase2Context();
+    // 料率計算 + 原価控除でマイナス (クランプしない)
+    const neg = ctx.__calc({ status: 'SOLD', price: 1000, soldPrice: 1000, useCustomSettings: false, costPrice: 900, actualFeeCost: null });
+    assert.equal(neg.effectiveFee, 50);
+    assert.equal(neg.grossProfitRaw, 1000 - 50 - 210 - 55);
+    assert.equal(neg.netProfitRaw, 685 - 900);
+    assert.equal(neg.payoutEstimateRaw, 1000 - 50 - 210);
+    // 実績手数料 0 / 59 を優先 (null でないときだけ)
+    assert.equal(ctx.__calc({ status: 'SOLD', price: 1200, soldPrice: 1200, actualFeeCost: 0 }).effectiveFee, 0);
+    assert.equal(ctx.__calc({ status: 'SOLD', price: 1200, soldPrice: 1200, actualFeeCost: 59 }).effectiveFee, 59);
+    assert.equal(ctx.__calc({ status: 'SOLD', price: 1200, soldPrice: 1200, actualFeeCost: 0 }).hasActualFee, true);
+    // soldPrice 未入力は出品額流用 / カスタム設定OFFでは既定値
+    const fallback = ctx.__calc({ status: 'SHIPPING', price: 2000, soldPrice: 0, useCustomSettings: false, feeRatePercent: 10, shippingCost: 999, expenseCost: 999 });
+    assert.equal(fallback.basePrice, 2000);
+    assert.equal(fallback.effectiveFee, 100);
+    assert.equal(fallback.effectiveShipping, 210);
+    // カスタム設定ONでは個別値
+    const custom = ctx.__calc({ status: 'SOLD', price: 2000, soldPrice: 1800, useCustomSettings: true, feeRatePercent: 10, shippingCost: 160, expenseCost: 20, costPrice: 300 });
+    assert.equal(custom.basePrice, 1800);
+    assert.equal(custom.effectiveFee, 180);
+    assert.equal(custom.netProfitRaw, 1800 - 180 - 160 - 20 - 300);
+    // 新フィールド全空でもエラーにならない (注記8)
+    const empty = ctx.__calc({ status: 'SOLD' });
+    assert.equal(empty.basePrice, 0);
+    assert.equal(empty.netProfitRaw, -210 - 55);
+});
+
+test('Phase 2: statRangeBounds の期間境界 (月曜始まりの今週・任意期間)', () => {
+    const { ctx } = phase2Context();
+    const now = new Date(2026, 11, 18, 12, 0, 0).getTime(); // 2026-12-18 (金)
+    const thisMonth = ctx.__bounds('THIS_MONTH', '', '', now);
+    assert.equal(thisMonth.startMs, new Date(2026, 11, 1).getTime());
+    assert.equal(thisMonth.endMs, new Date(2027, 0, 1).getTime());
+    const lastMonth = ctx.__bounds('LAST_MONTH', '', '', now);
+    assert.equal(lastMonth.startMs, new Date(2026, 10, 1).getTime());
+    assert.equal(lastMonth.endMs, new Date(2026, 11, 1).getTime());
+    const thisWeek = ctx.__bounds('THIS_WEEK', '', '', now);
+    assert.equal(new Date(thisWeek.startMs).getDay(), 1, '今週の開始が月曜でない');
+    assert.equal(thisWeek.endMs - thisWeek.startMs, 7 * 24 * 60 * 60 * 1000);
+    const custom = ctx.__bounds('CUSTOM', '2026-01-05', '2026-01-31', now);
+    assert.equal(custom.startMs, new Date(2026, 0, 5).getTime());
+    assert.equal(custom.endMs, new Date(2026, 1, 1).getTime());
+    const all = ctx.__bounds('ALL_TIME', '', '', now);
+    assert.equal(all.startMs, null);
+    assert.equal(all.endMs, null);
+});
+
+test('Phase 2: selectSalesItems が注記4・ストア・検索・発送準備中トグルを守る', () => {
+    const { ctx } = phase2Context();
+    const dec = new Date(2026, 11, 10).getTime();
+    const nov = new Date(2026, 10, 10).getTime();
+    const items = [
+        { id: 1, status: 'SOLD', soldAt: dec, soldStore: 'yahoo_furima', title: 'ブレスレット', externalOrderId: 'z111' },
+        { id: 2, status: 'SOLD', soldAt: nov, soldStore: 'mercari', title: 'ピアス' },
+        { id: 3, status: 'SHIPPING', soldAt: dec, soldStore: '', title: 'ブレスレット 青' },
+        { id: 4, status: 'SOLD', soldAt: 0, soldStore: 'yahoo_furima', title: '売却日なし' },
+        { id: 5, status: 'SOLD', soldAt: dec, soldStore: 'yahoo_furima', title: 'ゴミ箱', deletedAt: dec },
+        { id: 6, status: 'MERGED', mergedParentId: 9, soldAt: dec, title: 'まとめ子' },
+        { id: 7, status: 'LISTED', soldAt: dec, title: '出品中' }
+    ];
+    const now = new Date(2026, 11, 18).getTime();
+    // 今月: 売却日未設定は集計外 + 警告対象、ゴミ箱/まとめ子/出品中は除外
+    const thisMonth = ctx.__select(items, { range: 'THIS_MONTH', nowMs: now });
+    assert.deepEqual(JSON.parse(JSON.stringify(thisMonth.items.map(i => i.id))), [1, 3]);
+    assert.deepEqual(JSON.parse(JSON.stringify(thisMonth.unsetSoldAtItems.map(i => i.id))), [4]);
+    // 全期間でも売却日未設定は集計外 + 警告対象 (注記4、Androidと統一)
+    const allTime = ctx.__select(items, { range: 'ALL_TIME', nowMs: now });
+    assert.deepEqual(JSON.parse(JSON.stringify(allTime.items.map(i => i.id))), [1, 2, 3]);
+    assert.equal(allTime.unsetSoldAtItems.length, 1);
+    // 確定申告CSV全期間出力用 includeUnsetSoldAt ではメモ付き包含対象になる
+    const withUnset = ctx.__select(items, { range: 'ALL_TIME', includeUnsetSoldAt: true, nowMs: now });
+    assert.deepEqual(JSON.parse(JSON.stringify(withUnset.items.map(i => i.id))), [1, 2, 3, 4]);
+    // 発送準備中OFFで SOLD のみ
+    const soldOnly = ctx.__select(items, { range: 'ALL_TIME', includeShipping: false, nowMs: now });
+    assert.deepEqual(JSON.parse(JSON.stringify(soldOnly.items.map(i => i.id))), [1, 2]);
+    // ストア絞り込み / 未設定
+    assert.deepEqual(JSON.parse(JSON.stringify(ctx.__select(items, { store: 'mercari' }).items.map(i => i.id))), [2]);
+    assert.deepEqual(JSON.parse(JSON.stringify(ctx.__select(items, { store: '__UNSET__' }).items.map(i => i.id))), [3]);
+    // 検索連動: タイトル・外部ID
+    assert.deepEqual(JSON.parse(JSON.stringify(ctx.__select(items, { query: 'ブレスレット' }).items.map(i => i.id))), [1, 3]);
+    assert.deepEqual(JSON.parse(JSON.stringify(ctx.__select(items, { query: 'z111' }).items.map(i => i.id))), [1]);
+});
+
+test('Phase 2: 確定申告CSVが17列・BOM/CRLF・並び順・要確認メモを守る', () => {
+    const { ctx } = phase2Context();
+    const items = [
+        { id: 2, status: 'SOLD', title: '後, "引用" あり', price: 1000, soldPrice: 0, soldAt: 0, createdAt: new Date(2026, 0, 2).getTime(), soldStore: '', syncUuid: 'uuid-2', externalOrderId: '', costPrice: 2000, actualFeeCost: null, mergedChildTitles: '子A、子B', mergedChildCount: 2 },
+        { id: 1, status: 'SHIPPING', title: '先の商品', price: 1200, soldPrice: 1200, soldAt: new Date(2026, 11, 17).getTime(), createdAt: new Date(2026, 11, 1).getTime(), soldStore: 'yahoo_furima', syncUuid: 'uuid-1', externalOrderId: 'z732628626', costPrice: 0, actualFeeCost: 59 },
+        { id: 3, status: 'SOLD', title: 'ゴミ箱', price: 500, soldPrice: 500, soldAt: new Date(2026, 11, 1).getTime(), deletedAt: 123 },
+        { id: 4, status: 'MERGED', mergedParentId: 2, title: 'まとめ子', price: 500, soldPrice: 500, soldAt: new Date(2026, 11, 1).getTime() }
+    ];
+    const result = ctx.__tax(items, { scope: 'all', includeShipping: true });
+    assert.equal(result.count, 2);
+    assert.ok(result.content.startsWith('\uFEFF'), 'UTF-8 BOM がない');
+    assert.ok(result.content.includes('\r\n'), 'CRLF でない');
+    const lines = result.content.slice(1).split('\r\n').filter(l => l.length > 0);
+    assert.equal(lines[0], '売却日,出品日,管理ID,同期UUID,外部商品ID,販売ストア,品名,ステータス,売上金額(税込),販売手数料,送料,振込対象額目安,梱包・資材経費,仕入れ原価,差引純利益,手数料計上区分,摘要・要確認メモ');
+    assert.equal(lines[0].split(',').length, 17);
+    // soldAt 昇順 (未設定は末尾): id=1 が先、id=2 が後
+    assert.ok(lines[1].startsWith('2026/12/17,2026/12/01,1,'), '1行目の並び/日付が違う: ' + lines[1]);
+    assert.ok(lines[1].includes('"z732628626"'), '外部商品IDがない');
+    assert.ok(lines[1].includes('発送準備中'), 'ステータス表記がない');
+    assert.ok(lines[1].includes(',1200,59,210,931,55,0,876,'), '実績手数料59円の金額列が違う: ' + lines[1]);
+    assert.ok(lines[1].includes('"実績固定"'), '手数料計上区分が実績固定でない');
+    assert.ok(lines[2].startsWith('未設定,2026/01/02,2,'), '売却日未設定行が違う: ' + lines[2]);
+    assert.ok(lines[2].includes('"後, ""引用"" あり"'), 'RFC4180 エスケープが違う: ' + lines[2]);
+    assert.ok(lines[2].includes('"料率(5%)"'), '手数料計上区分が料率でない');
+    assert.ok(lines[2].includes('売却日未設定; 実売却額未入力(出品額流用); 販売ストア未設定; まとめ同梱: 子A、子B'), '要確認メモが違う: ' + lines[2]);
+    // マイナス純利益がそのまま出る (1000 - 50 - 210 - 55 - 2000 = -1315)
+    assert.ok(lines[2].includes(',-1315,'), 'マイナス純利益がクランプされている: ' + lines[2]);
+    // 発送準備中OFFでは SHIPPING を除く
+    assert.equal(ctx.__tax(items, { scope: 'all', includeShipping: false }).count, 1);
 });

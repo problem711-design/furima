@@ -316,7 +316,9 @@ fun MainTabsContainer(
                     viewModel = viewModel
                 )
                 2 -> SalesAnalysisScreen(
-                    viewModel = viewModel
+                    viewModel = viewModel,
+                    onNavigateToEdit = onNavigateToEdit,
+                    onNavigateToList = { selectedTab = 0 }
                 )
                 3 -> SettingsStorageScreen(
                     viewModel = viewModel

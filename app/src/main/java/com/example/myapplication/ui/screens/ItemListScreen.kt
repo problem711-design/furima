@@ -456,9 +456,11 @@ fun ItemListScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // 期間トグル [ 今週 | 今月 | 全期間 ]
+                    // 期間トグル [ 今週 | 今月 | 全期間 ] (先月/今年/任意期間は売上分析画面で選択)
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.selectableGroup()) {
-                        TimeRange.values().forEach { range ->
+                        val quickRanges = listOf(TimeRange.THIS_WEEK, TimeRange.THIS_MONTH, TimeRange.ALL_TIME)
+                        val displayedRanges = if (timeRange in quickRanges) quickRanges else quickRanges + timeRange
+                        displayedRanges.forEach { range ->
                             val isSelected = timeRange == range
                             Box(
                                 modifier = Modifier
