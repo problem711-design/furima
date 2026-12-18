@@ -91,7 +91,7 @@ test('Phase 3: 入口UI・モーダル・単一script・バージョン表記の
     }
     assert.ok(html.includes("'/api/items/batch-reconcile'"), 'batch-reconcile への fetch がない');
     assert.ok(html.includes('タイトルもCSV表記に揃える'), 'タイトル整列オプションがない');
-    assert.ok(html.includes('v1.7 (Build 10)'), 'バージョン表記が Build 10 でない');
+    assert.ok(html.includes('v1.7 (Build 11)'), 'バージョン表記が Build 11 でない');
     // CSV由来文字列は textContent 表示 (行描画に innerHTML 文字列埋め込みを使わない)
     const renderSrc = extractJsBlock(script, 'function renderCsvReconcileModal');
     assert.ok(renderSrc.includes('titleEl.textContent = csvRow.title'), 'CSVタイトルが textContent でない');

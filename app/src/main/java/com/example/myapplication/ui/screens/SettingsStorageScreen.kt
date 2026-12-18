@@ -175,6 +175,7 @@ fun SettingsStorageScreen(
                 autoCleanupSoldDays = cleanupDays,
                 activePresetId = targetActiveId,
                 presets = syncedPresets,
+                stores = currentSettings.stores,
                 titleTemplates = targetTitleTemplates,
                 descriptionTemplates = targetDescTemplates,
                 promptTemplates = targetPromptTemplates

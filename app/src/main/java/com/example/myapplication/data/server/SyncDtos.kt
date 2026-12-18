@@ -60,6 +60,16 @@ data class SyncFeePresetDto(
     @param:Json(name = "csvFormatHint") val csvFormatHint: String? = ""
 )
 
+// ストア分離ステップ1: 独立ストア定義。旧サーバー応答では stores キー自体が無いため、
+// SyncSettingsDto.stores は nullable (null = 旧形式、プリセットからマイグレーションする)。
+@JsonClass(generateAdapter = true)
+data class SyncStoreDefinitionDto(
+    @param:Json(name = "id") val id: String,
+    @param:Json(name = "name") val name: String,
+    @param:Json(name = "storeColor") val storeColor: String? = "",
+    @param:Json(name = "csvFormatHint") val csvFormatHint: String? = ""
+)
+
 @JsonClass(generateAdapter = true)
 data class SyncTextTemplateDto(
     @param:Json(name = "id") val id: String,
@@ -74,6 +84,7 @@ data class SyncSettingsDto(
     @param:Json(name = "defaultExpenseCost") val defaultExpenseCost: Int,
     @param:Json(name = "activePresetId") val activePresetId: String,
     @param:Json(name = "presets") val presets: List<SyncFeePresetDto>,
+    @param:Json(name = "stores") val stores: List<SyncStoreDefinitionDto>? = null,
     @param:Json(name = "titleTemplates") val titleTemplates: List<SyncTextTemplateDto> = emptyList(),
     @param:Json(name = "descriptionTemplates") val descriptionTemplates: List<SyncTextTemplateDto> = emptyList(),
     @param:Json(name = "promptTemplates") val promptTemplates: List<SyncTextTemplateDto> = emptyList(),

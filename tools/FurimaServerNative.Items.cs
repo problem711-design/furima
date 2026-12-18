@@ -1338,7 +1338,27 @@ internal partial class FurimaServerNative
         {
             cfg.presets = DefaultSettingsConfig.CreateDefault().presets;
         }
-        DefaultSettingsConfig.NormalizeFeePresets(cfg.presets);
+
+        // ストア分離ステップ1: stores 配列があれば独立ストアとして受信し、
+        // 無ければ (旧クライアント) null のままにして正規化側でプリセットから
+        // マイグレーション復元する。
+        JArray storesArr = dsObj["stores"] as JArray;
+        if (storesArr != null)
+        {
+            cfg.stores = new List<SalesStoreConfig>();
+            foreach (JObject sToken in storesArr)
+            {
+                if (sToken == null) continue;
+                cfg.stores.Add(new SalesStoreConfig
+                {
+                    id = sToken.Value<string>("id") ?? "",
+                    name = sToken.Value<string>("name") ?? "",
+                    storeColor = sToken.Value<string>("storeColor") ?? "",
+                    csvFormatHint = sToken.Value<string>("csvFormatHint") ?? ""
+                });
+            }
+        }
+        DefaultSettingsConfig.NormalizeStoresAndPresets(cfg);
 
         JArray titleTplArr = dsObj["titleTemplates"] as JArray;
         if (titleTplArr != null)

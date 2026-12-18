@@ -4,7 +4,12 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.example.myapplication.data.local.DefaultSettings
 import com.example.myapplication.data.local.FeePreset
+import com.example.myapplication.data.local.StoreDefinition
+import com.example.myapplication.data.local.deriveLegacyPresetStoreFields
+import com.example.myapplication.data.local.migrateStoresFromPresets
 import com.example.myapplication.data.local.normalizeFeePresets
+import com.example.myapplication.data.local.normalizeStores
+import com.example.myapplication.data.local.syncStoresWithPresetChanges
 import com.example.myapplication.data.local.TextTemplate
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
@@ -44,6 +49,26 @@ class DefaultSettingsManager(context: Context) {
         }
         // 旧JSON互換: Gson が入れた実行時 null の補正と、isStore 未設定プリセットの自動昇格。
         val normalizedPresets = normalizeFeePresets(presets)
+
+        // ストア分離ステップ1: stores が未保存 (旧バージョン) ならプリセットから
+        // マイグレーションし、保存済みなら正規化して legacy フィールドを導出する。
+        val storesJson = prefs.getString("stores_json", null)
+        val loadedStores = if (!storesJson.isNullOrBlank()) {
+            try {
+                val type = object : TypeToken<List<StoreDefinition>>() {}.type
+                gson.fromJson<List<StoreDefinition>>(storesJson, type)
+            } catch (e: Exception) {
+                null
+            }
+        } else {
+            null
+        }
+        val normalizedStores = if (loadedStores != null) {
+            normalizeStores(loadedStores, normalizedPresets)
+        } else {
+            normalizeStores(migrateStoresFromPresets(normalizedPresets), normalizedPresets)
+        }
+        val derivedPresets = deriveLegacyPresetStoreFields(normalizedPresets, normalizedStores)
 
         val titleTemplatesJson = prefs.getString("title_templates_json", null)
         val titleTemplates = if (!titleTemplatesJson.isNullOrBlank()) {
@@ -89,7 +114,8 @@ class DefaultSettingsManager(context: Context) {
             thumbnailMaxDimension = thumbDim,
             autoCleanupSoldDays = cleanupDays,
             activePresetId = activePresetId,
-            presets = normalizedPresets,
+            presets = derivedPresets,
+            stores = normalizedStores,
             titleTemplates = titleTemplates,
             descriptionTemplates = descriptionTemplates,
             promptTemplates = promptTemplates,
@@ -97,16 +123,34 @@ class DefaultSettingsManager(context: Context) {
         )
     }
 
-    fun updateSettings(newSettings: DefaultSettings, stampNow: Boolean = true) {
-        val resolvedPresets = normalizeFeePresets(
+    // syncStoresFromPresetChanges: 既存 UI のプリセット isStore 操作を stores へ反映するか。
+    // サーバーから受け取った設定をそのまま適用する経路では false にし、サーバーの
+    // stores を正とする (ステップ3のストア管理 UI でも false を使う想定)。
+    fun updateSettings(
+        newSettings: DefaultSettings,
+        stampNow: Boolean = true,
+        syncStoresFromPresetChanges: Boolean = true
+    ) {
+        val normalizedPresets = normalizeFeePresets(
             newSettings.presets.ifEmpty { DefaultSettings.defaultPresets }
         )
+        val resolvedStores = if (syncStoresFromPresetChanges) {
+            syncStoresWithPresetChanges(
+                previousPresets = _settings.value.presets,
+                nextPresets = normalizedPresets,
+                stores = newSettings.stores
+            )
+        } else {
+            normalizeStores(newSettings.stores, normalizedPresets)
+        }
+        val resolvedPresets = deriveLegacyPresetStoreFields(normalizedPresets, resolvedStores)
         val resolvedUpdatedAt = if (stampNow) System.currentTimeMillis() else newSettings.settingsUpdatedAt
         val resolvedSettings = newSettings.copy(
             defaultFeeRatePercent = newSettings.defaultFeeRatePercent.coerceAtLeast(0),
             defaultShippingCost = newSettings.defaultShippingCost.coerceAtLeast(0),
             defaultExpenseCost = newSettings.defaultExpenseCost.coerceAtLeast(0),
             presets = resolvedPresets,
+            stores = resolvedStores,
             settingsUpdatedAt = resolvedUpdatedAt
         )
         prefs.edit()
@@ -118,6 +162,7 @@ class DefaultSettingsManager(context: Context) {
             .putInt("cleanup_days", resolvedSettings.autoCleanupSoldDays)
             .putString("active_preset_id", resolvedSettings.activePresetId)
             .putString("fee_presets_json", gson.toJson(resolvedSettings.presets))
+            .putString("stores_json", gson.toJson(resolvedSettings.stores))
             .putString("title_templates_json", gson.toJson(resolvedSettings.titleTemplates))
             .putString("description_templates_json", gson.toJson(resolvedSettings.descriptionTemplates))
             .putString("prompt_templates_json", gson.toJson(resolvedSettings.promptTemplates))

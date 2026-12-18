@@ -1,0 +1,223 @@
+// ストア分離ステップ1 (Build 11): 独立 stores 基盤・マイグレーション・判定ヘルパーの検証。
+// dashboard.html の inline script から対象範囲を抽出して VM 評価する。
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(here, '..', '..');
+const htmlPath = path.join(repoRoot, 'tools', 'web', 'dashboard.html');
+
+function extractJsBlock(src, marker) {
+    const start = src.indexOf(marker);
+    assert.ok(start >= 0, 'marker が見つからない: ' + marker);
+    const braceStart = src.indexOf('{', start);
+    let depth = 0;
+    for (let i = braceStart; i < src.length; i++) {
+        const ch = src[i];
+        if (ch === '{') depth++;
+        else if (ch === '}') {
+            depth--;
+            if (depth === 0) return src.slice(start, i + 1);
+        }
+    }
+    throw new Error('波括弧が閉じない: ' + marker);
+}
+
+const DEFAULT_PRESETS = [
+    { id: 'yahoo_furima', name: 'Yahoo!フリマ (基本)', feeRatePercent: 5, shippingCost: 210, expenseCost: 55, isStore: true, storeId: 'yahoo_furima', storeColor: '#EF4444', csvFormatHint: 'yahoo_furima' },
+    { id: 'mercari', name: 'メルカリ (ネコポス/ゆうパケット)', feeRatePercent: 10, shippingCost: 210, expenseCost: 55, isStore: true, storeId: 'mercari', storeColor: '#DC2626', csvFormatHint: '' },
+    { id: 'rakuma', name: '楽天ラクマ (かんたんラクマパック)', feeRatePercent: 10, shippingCost: 180, expenseCost: 55, isStore: true, storeId: 'rakuma', storeColor: '#2563EB', csvFormatHint: '' },
+    { id: 'yupaket_mini', name: 'ゆうパケットポストmini', feeRatePercent: 5, shippingCost: 160, expenseCost: 20, isStore: false, storeId: 'yahoo_furima', storeColor: '', csvFormatHint: '' }
+];
+
+function storeContext() {
+    const html = readFileSync(htmlPath, 'utf8');
+    const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+    // normalizePresetsForUi から parseListedStores の手前まで (stores 基盤一式)
+    const start = script.indexOf('function normalizePresetsForUi');
+    const end = script.indexOf('function parseListedStores');
+    assert.ok(start >= 0 && end > start, 'stores 基盤の範囲が見つからない');
+    const region = script.slice(start, end);
+    const parseListed = extractJsBlock(script, 'function parseListedStores');
+    const ctx = vm.createContext({
+        pcSettings: { presets: DEFAULT_PRESETS, stores: undefined }
+    });
+    vm.runInContext(region + '\n' + parseListed
+        + '\nglobalThis.__migrate = migrateStoresFromPresets;'
+        + '\nglobalThis.__normalizeStores = normalizeStoresForUi;'
+        + '\nglobalThis.__normalizeSettings = normalizeSettingsStores;'
+        + '\nglobalThis.__syncChanges = syncStoresWithPresetChanges;'
+        + '\nglobalThis.__derive = deriveLegacyPresetStoreFields;'
+        + '\nglobalThis.__matchesByStatus = matchesStoreSetByStatus;'
+        + '\nglobalThis.__matchesSales = matchesSalesTargetStores;'
+        + '\nglobalThis.__summaryLabel = storeFilterSummaryLabel;'
+        + '\nglobalThis.__resolveName = resolveStoreName;'
+        + '\nglobalThis.__searchScopes = SEARCH_SCOPES;', ctx);
+    return { html, script, ctx };
+}
+
+test('ステップ1: 単一script・stores 基盤の存在・検索対象型', () => {
+    const { html, script, ctx } = storeContext();
+    new vm.Script(script, { filename: 'DashboardHtml.store-separation.js' });
+    assert.equal((html.match(/<script>/g) || []).length, 1, 'inline script が1つでない');
+    assert.deepEqual([...ctx.__searchScopes], ['ALL', 'TITLE', 'DESCRIPTION']);
+    assert.ok(html.includes('stores: Array.isArray(data.stores)'), 'fetchSettings が stores を読んでいない');
+    assert.ok(html.includes('syncStoresWithPresetChanges('), '保存時の stores 同期がない');
+});
+
+test('ステップ1: マイグレーションで既定3ストア名が整理され独自ストアは保持される', () => {
+    const { ctx } = storeContext();
+    const presets = [...DEFAULT_PRESETS, {
+        id: 'custom_shop', name: '自前ショップ (送料込み)', feeRatePercent: 0, shippingCost: 0,
+        expenseCost: 0, isStore: true, storeId: 'custom_shop', storeColor: '#123456', csvFormatHint: 'custom'
+    }];
+    const stores = ctx.__migrate(presets);
+    assert.deepEqual([...stores.map(s => s.id)], ['yahoo_furima', 'mercari', 'rakuma', 'custom_shop']);
+    assert.equal(stores[0].name, 'Yahoo!フリマ');
+    assert.equal(stores[1].name, 'メルカリ');
+    assert.equal(stores[2].name, '楽天ラクマ');
+    assert.equal(stores[3].name, '自前ショップ (送料込み)');
+    assert.equal(stores[3].storeColor, '#123456');
+});
+
+test('ステップ1: stores 欠落設定はマイグレーション復元され legacy が導出される', () => {
+    const { ctx } = storeContext();
+    const normalized = ctx.__normalizeSettings({ presets: DEFAULT_PRESETS });
+    assert.deepEqual([...normalized.stores.map(s => s.id)], ['yahoo_furima', 'mercari', 'rakuma']);
+    assert.equal(normalized.stores[0].name, 'Yahoo!フリマ');
+    const yahoo = normalized.presets.find(p => p.id === 'yahoo_furima');
+    assert.equal(yahoo.isStore, true);
+    assert.equal(yahoo.storeColor, '#EF4444');
+    const yupaket = normalized.presets.find(p => p.id === 'yupaket_mini');
+    assert.equal(yupaket.isStore, false);
+    assert.equal(yupaket.storeId, 'yahoo_furima');
+});
+
+test('ステップ1: stores 0件保護と重複除去', () => {
+    const { ctx } = storeContext();
+    const fallback = ctx.__normalizeStores([], []);
+    assert.deepEqual([...fallback.map(s => s.id)], ['yahoo_furima', 'mercari', 'rakuma']);
+    const deduped = ctx.__normalizeStores([
+        { id: '', name: '空' },
+        { id: 'mercari', name: 'メルカリ' },
+        { id: 'mercari', name: '重複' }
+    ], []);
+    assert.deepEqual([...deduped.map(s => s.id)], ['mercari']);
+    // 空白のみ ID は除去され、空白のみ名称は ID へフォールバックする
+    const whitespace = ctx.__normalizeStores([
+        { id: ' ', name: '空白ID' },
+        { id: ' mercari ', name: ' ' }
+    ], []);
+    assert.deepEqual([...whitespace.map(s => s.id)], ['mercari']);
+    assert.equal(whitespace[0].name, 'mercari');
+});
+
+test('ステップ1: stores 存在時は削除済みストアを復活させない', () => {
+    const { ctx } = storeContext();
+    // stores が存在する場合は stores を正とし、isStore プリセットが残っていても
+    // 削除済みストア (rakuma 等) を補完しない
+    const stores = ctx.__normalizeStores(
+        [{ id: 'mercari', name: 'メルカリ', storeColor: '#DC2626', csvFormatHint: '' }],
+        DEFAULT_PRESETS
+    );
+    assert.deepEqual([...stores.map(s => s.id)], ['mercari']);
+    // legacy 導出で rakuma プリセットは発送プリセットへ戻る
+    const derived = ctx.__derive(DEFAULT_PRESETS, stores);
+    const rakuma = derived.find(p => p.id === 'rakuma');
+    assert.equal(rakuma.isStore, false);
+    assert.equal(rakuma.storeId, '');
+    assert.equal(rakuma.storeColor, '');
+    // stores が空のときだけマイグレーション復元する
+    const restored = ctx.__normalizeStores([], DEFAULT_PRESETS);
+    assert.deepEqual([...restored.map(s => s.id)], ['yahoo_furima', 'mercari', 'rakuma']);
+    // プリセット未変更の保存でも復活しない
+    const allStores = ctx.__migrate(DEFAULT_PRESETS);
+    const withoutRakuma = allStores.filter(s => s.id !== 'rakuma');
+    assert.deepEqual(
+        [...ctx.__syncChanges(DEFAULT_PRESETS, DEFAULT_PRESETS, withoutRakuma).map(s => s.id)],
+        ['yahoo_furima', 'mercari']
+    );
+});
+
+test('ステップ1: プリセット isStore 切替・削除が stores へ反映される', () => {
+    const { ctx } = storeContext();
+    const stores = ctx.__migrate(DEFAULT_PRESETS);
+    const toggledOff = DEFAULT_PRESETS.map(p => p.id === 'mercari'
+        ? { ...p, isStore: false, storeId: '', storeColor: '' } : p);
+    assert.deepEqual(
+        [...ctx.__syncChanges(DEFAULT_PRESETS, toggledOff, stores).map(s => s.id)],
+        ['yahoo_furima', 'rakuma']
+    );
+    const deleted = DEFAULT_PRESETS.filter(p => p.id !== 'rakuma');
+    assert.deepEqual(
+        [...ctx.__syncChanges(DEFAULT_PRESETS, deleted, stores).map(s => s.id)],
+        ['yahoo_furima', 'mercari']
+    );
+    const added = [...DEFAULT_PRESETS, {
+        id: 'custom_1', name: '新規ストア', feeRatePercent: 5, shippingCost: 200,
+        expenseCost: 50, isStore: true, storeId: 'custom_1', storeColor: '#000000', csvFormatHint: ''
+    }];
+    assert.ok(ctx.__syncChanges(DEFAULT_PRESETS, added, stores)
+        .some(s => s.id === 'custom_1' && s.name === '新規ストア'));
+});
+
+test('ステップ1: 独自ストアのリネームは stores へ追随し既定ストア名は保護される', () => {
+    const { ctx } = storeContext();
+    const custom = {
+        id: 'custom_shop', name: '自前ショップ', feeRatePercent: 0, shippingCost: 0,
+        expenseCost: 0, isStore: true, storeId: 'custom_shop', storeColor: '#123456', csvFormatHint: ''
+    };
+    const previous = [...DEFAULT_PRESETS, custom];
+    const stores = ctx.__migrate(previous);
+    const renamed = previous.map(p => {
+        if (p.id === 'custom_shop') return { ...p, name: '自前ショップ改' };
+        if (p.id === 'yahoo_furima') return { ...p, name: 'Yahoo!フリマ (改名)' };
+        return p;
+    });
+    const after = ctx.__syncChanges(previous, renamed, stores);
+    assert.equal(after.find(s => s.id === 'custom_shop').name, '自前ショップ改');
+    assert.equal(after.find(s => s.id === 'yahoo_furima').name, 'Yahoo!フリマ');
+});
+
+test('ステップ1: 状態連動ストア判定と売上ストア判定', () => {
+    const { ctx } = storeContext();
+    const listed = { status: 'LISTED', listedStores: 'yahoo_furima,mercari', soldStore: '' };
+    const sold = { status: 'SOLD', listedStores: 'yahoo_furima,mercari', soldStore: 'mercari' };
+    const unsetListed = { status: 'LISTED', listedStores: '', soldStore: '' };
+    const unsetSold = { status: 'SHIPPING', listedStores: 'yahoo_furima', soldStore: '' };
+
+    assert.equal(ctx.__matchesByStatus(listed, 'LISTED', new Set()), true);
+    assert.equal(ctx.__matchesByStatus(listed, 'LISTED', new Set(['mercari'])), true);
+    assert.equal(ctx.__matchesByStatus(listed, 'LISTED', new Set(['rakuma'])), false);
+    // SOLD は soldStore 基準 (listedStores にあっても成約先で判定)
+    assert.equal(ctx.__matchesByStatus(sold, 'SOLD', new Set(['mercari'])), true);
+    assert.equal(ctx.__matchesByStatus(sold, 'SOLD', new Set(['yahoo_furima'])), false);
+    // ALL はアイテムのステータスで基準切替
+    assert.equal(ctx.__matchesByStatus(listed, 'ALL', new Set(['yahoo_furima'])), true);
+    assert.equal(ctx.__matchesByStatus(sold, 'ALL', new Set(['yahoo_furima'])), false);
+    // 未設定
+    assert.equal(ctx.__matchesByStatus(unsetListed, 'LISTED', new Set(['__UNSET__'])), true);
+    assert.equal(ctx.__matchesByStatus(unsetListed, 'LISTED', new Set(['mercari'])), false);
+    assert.equal(ctx.__matchesByStatus(unsetSold, 'SHIPPING', new Set(['__UNSET__'])), true);
+
+    assert.equal(ctx.__matchesSales(sold, new Set()), true);
+    assert.equal(ctx.__matchesSales(sold, new Set(['rakuma', 'mercari'])), true);
+    assert.equal(ctx.__matchesSales(sold, new Set(['rakuma'])), false);
+    assert.equal(ctx.__matchesSales(unsetSold, new Set(['__UNSET__'])), true);
+});
+
+test('ステップ1: 要約ラベル生成', () => {
+    const { ctx } = storeContext();
+    assert.equal(ctx.__summaryLabel(new Set()), '全ストア');
+    assert.equal(ctx.__summaryLabel(new Set(['mercari'])), 'メルカリ');
+    assert.equal(ctx.__summaryLabel(new Set(['yahoo_furima', 'mercari'])), 'Yahoo!フリマ・メルカリ');
+    assert.equal(
+        ctx.__summaryLabel(new Set(['yahoo_furima', 'mercari', 'rakuma'])),
+        'Yahoo!フリマ ほか2件'
+    );
+    assert.equal(ctx.__summaryLabel(new Set(['__UNSET__'])), '未設定');
+});
