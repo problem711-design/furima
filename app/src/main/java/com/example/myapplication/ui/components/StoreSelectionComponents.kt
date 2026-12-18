@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -116,6 +117,9 @@ internal fun StoreMultiSelectDropdown(
     Box(modifier = modifier) {
         OutlinedButton(
             onClick = { expanded = true },
+            // 狭幅ヘッダーでもラベルが省略されにくいよう左右パディングを詰める
+            // (タッチターゲットは heightIn(min = 48.dp) で維持)
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
@@ -247,7 +251,8 @@ internal fun SingleSelectDropdown(
     onSelect: (String) -> Unit,
     testTag: String,
     modifier: Modifier = Modifier,
-    emptyLabel: String = "未選択"
+    emptyLabel: String = "未選択",
+    enabled: Boolean = true
 ) {
     var expanded by remember { mutableStateOf(false) }
     val selectedOption = options.firstOrNull { it.value == selectedValue }
@@ -255,6 +260,10 @@ internal fun SingleSelectDropdown(
     Box(modifier = modifier) {
         OutlinedButton(
             onClick = { expanded = true },
+            enabled = enabled,
+            // 狭幅ヘッダーでもラベルが省略されにくいよう左右パディングを詰める
+            // (タッチターゲットは heightIn(min = 48.dp) で維持)
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)

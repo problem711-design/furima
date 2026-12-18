@@ -651,8 +651,15 @@ fun SalesAnalysisScreen(
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     if (computed.storeRows.isEmpty()) {
+                        // 絞り込み中の空状態と未登録の空状態で文言を分ける
+                        val isFilteringStores = salesOptions.selectedStoreFilters.isNotEmpty() ||
+                            (salesOptions.linkSearchQuery && searchQuery.isNotBlank())
                         Text(
-                            "ストアの登録も売却データもまだありません。",
+                            if (isFilteringStores) {
+                                "絞り込み条件に該当するストアデータがありません。"
+                            } else {
+                                "ストアの登録も売却データもまだありません。"
+                            },
                             style = FurimaTheme.textRoles.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

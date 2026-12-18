@@ -65,7 +65,7 @@
 
     <!-- ナビゲーションバー (Yahoo!フリマ出品支援ヘッダー) -->
     <header class='bg-indigo-700 text-white shadow-md sticky top-0 z-30'>
-        <div class='max-w-[1800px] mx-auto px-2 sm:px-4 h-11 max-[559px]:h-auto max-[559px]:py-1.5 flex items-center justify-between gap-1.5 sm:gap-3 max-[559px]:flex-wrap'>
+        <div class='max-w-[1800px] mx-auto px-2 sm:px-4 h-11 max-[900px]:h-auto max-[900px]:py-1 max-[559px]:py-1.5 flex items-center justify-between gap-1.5 sm:gap-3 max-[900px]:flex-wrap'>
             <!-- 左側: タイトル & Yahoo!フリマショートカット -->
             <div class='flex items-center gap-1.5 sm:gap-2 shrink-0'>
                 <i class='fa-solid fa-boxes-stacked text-base text-indigo-200'></i>
@@ -79,7 +79,7 @@
             </div>
 
             <!-- 中央・右側: ステータスフィルター (広幅: チップ / 狭幅: ドロップダウン) & 検索ボックス -->
-            <div class='flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 justify-end py-0.5 max-[559px]:basis-full'>
+            <div class='flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0 flex-1 justify-end py-0.5 max-[559px]:basis-full'>
                 <!-- ステータスはドロップダウンへ一本化。旧チップは要素ID契約のため非表示で保持 -->
                 <div class='hidden items-center gap-1 bg-indigo-800/60 p-0.5 rounded-lg shrink-0' aria-hidden='true'>
                     <button onclick='setFilter("ALL")' id='filter-all' class='filter-btn px-2 py-0.5 text-xs font-bold rounded bg-white text-indigo-800 shadow-sm transition'>すべて (<span id='count-all'>0</span>)</button>
@@ -2394,14 +2394,16 @@
             document.addEventListener("click", () => { closeStoreFilterDropdowns(null); });
             document.addEventListener("keydown", (ev) => {
                 if (ev.key !== "Escape") return;
-                const anyOpen = STORE_FILTER_DROPDOWNS.some(cfg => {
+                const openCfg = STORE_FILTER_DROPDOWNS.find(cfg => {
                     const panel = document.getElementById(cfg.panelId);
                     return panel && !panel.classList.contains("hidden");
                 });
-                if (anyOpen) {
+                if (openCfg) {
                     ev.preventDefault();
                     ev.stopPropagation();
                     closeStoreFilterDropdowns(null);
+                    const btn = document.getElementById(openCfg.btnId);
+                    if (btn) btn.focus();
                 }
             }, true);
             renderAllStoreFilterDropdowns();
@@ -3473,6 +3475,9 @@
                 settingsStoreFormNew = false;
                 settingsSelectedStoreId = savedStoreId;
                 settingsLastFilledStoreId = '';
+                // ストア色・親ストア選択肢の変更をプリセットフォーム DOM へ再同期する
+                // (古い非表示値のまま保存すると色巻き戻り・削除ストア復活が起きる)
+                settingsLastFilledPresetId = '';
                 renderSettingsModalLists();
             }
         }
@@ -3502,6 +3507,11 @@
                 settingsStoreFormNew = false;
                 settingsSelectedStoreId = nextStores.length > 0 ? nextStores[0].id : '';
                 settingsLastFilledStoreId = '';
+                // プリセットフォーム DOM (isStore 非表示値・親ストア選択) を再同期し、
+                // 削除したストアが次のプリセット保存で復活しないようにする
+                settingsLastFilledPresetId = '';
+                const parentSel = document.getElementById("setting-preset-parent-store");
+                if (parentSel && parentSel.value === editId) parentSel.value = "";
                 renderSettingsModalLists();
             }
         }
@@ -3839,8 +3849,8 @@
                 return;
             }
             const isStoreInput = document.getElementById("setting-preset-is-store").checked;
-            const colorRaw = document.getElementById("setting-preset-store-color").value.trim();
-            const storeColor = isValidStoreColor(colorRaw) ? colorRaw : "";
+            // ストア色はストア管理側が正。非表示の色欄 DOM 値は読まない
+            // (ストア側で色変更後に古い DOM 値で保存すると色が巻き戻るため)。
             const parentStore = document.getElementById("setting-preset-parent-store").value;
             const nextPresets = normalizePresetsForUi(pcSettings.presets || []);
             let savedPresetId = editId;
@@ -3860,7 +3870,7 @@
                         id: editId, name, feeRatePercent: fee, shippingCost: ship, expenseCost: exp,
                         isStore,
                         storeId: isStore ? ((existing.isStore && existing.storeId) ? existing.storeId : editId) : parentStore,
-                        storeColor: isStore ? storeColor : "",
+                        storeColor: isStore ? (existing.storeColor || "") : "",
                         csvFormatHint: existing.csvFormatHint || ""
                     };
                 }
@@ -3876,7 +3886,7 @@
                     id: newId, name, feeRatePercent: fee, shippingCost: ship, expenseCost: exp,
                     isStore: isStoreInput,
                     storeId: isStoreInput ? newId : parentStore,
-                    storeColor: isStoreInput ? storeColor : "",
+                    storeColor: "",
                     csvFormatHint: ""
                 });
                 nextActiveId = newId;

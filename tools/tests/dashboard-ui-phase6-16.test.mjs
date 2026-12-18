@@ -306,10 +306,14 @@ test('Phase 1b レビュー修正: 売却日入力の秒表示と最後のスト
     assert.ok(html.includes('プリセットを削除しても対応ストアは消えない'),
         'プリセット削除でストアが消えない旨の明示がない');
     assert.ok(html.includes('最後の1件のストアは削除できません'), 'ストア管理側の最後のストア削除ブロックの通知文言がない');
-    // 非ストアでは色欄を隠し、保存時も storeColor を空にする
+    // 非ストアでは色欄を隠し、保存時も storeColor を空にする。
+    // ストア色はストア管理側が正のため、編集保存では既存色を保持し
+    // 非表示の色欄 DOM 値は読まない (レビュー High 1: 色巻き戻り防止)
     assert.ok(html.includes("id='setting-preset-store-color-row'"), '#setting-preset-store-color-row がない');
-    assert.ok(html.includes('storeColor: isStore ? storeColor : ""'), '編集保存時の storeColor クリアがない');
-    assert.ok(html.includes('storeColor: isStoreInput ? storeColor : ""'), '新規保存時の storeColor クリアがない');
+    assert.ok(html.includes('storeColor: isStore ? (existing.storeColor || "") : ""'),
+        '編集保存時の storeColor 保持/クリアがない');
+    assert.ok(!html.includes('getElementById("setting-preset-store-color").value.trim()'),
+        'プリセット保存が非表示の色欄 DOM 値を読んでいる');
     // 新規追加モーダルの初期出品ストア (アクティブストア優先、無ければ最初のストア)
     assert.ok(html.includes('let initialStoreId = presetStoreId(activePreset);'), 'openAddModal の初期ストア決定がない');
     assert.ok(html.includes('listed: initialStoreId ? [initialStoreId] : []'), 'openAddModal の初期 listedStores 設定がない');

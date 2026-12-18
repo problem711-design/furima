@@ -546,8 +546,16 @@ fun SettingsStorageScreen(
         var editFeeText by remember(target.id) { mutableStateOf(target.feeRatePercent.toString()) }
         var editShippingText by remember(target.id) { mutableStateOf(target.shippingCost.toString()) }
         var editExpenseText by remember(target.id) { mutableStateOf(target.expenseCost.toString()) }
+        // 自身の id が登録ストアと一致するプリセットは親ストア変更不可 (PC と統一)。
+        // 「なし」を選べても保存時に deriveLegacy で黙って戻る状態を UI で塞ぐ。
+        val isOwnStorePreset = storesList.any { it.id == target.id }
         // 親ストア (legacy ストアプリセットでは自身のストアIDが入っている)
-        var editParentStoreId by remember(target.id) { mutableStateOf(target.storeId.orEmpty()) }
+        var editParentStoreId by remember(target.id) {
+            mutableStateOf(
+                target.storeId.orEmpty()
+                    .ifBlank { if (isOwnStorePreset) target.id else "" }
+            )
+        }
 
         AlertDialog(
             onDismissRequest = { presetToEdit = null },
@@ -588,12 +596,13 @@ fun SettingsStorageScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("preset_edit_expense_input")
                     )
-                    // ストア分離ステップ3: 親ストア選択 (任意)
+                    // ストア分離ステップ3: 親ストア選択 (任意、ストア自身のプリセットは変更不可)
                     ParentStoreField(
                         stores = storesList.toList(),
                         selectedStoreId = editParentStoreId,
                         onSelectStoreId = { editParentStoreId = it },
-                        testTagPrefix = "preset_edit"
+                        testTagPrefix = "preset_edit",
+                        enabled = !isOwnStorePreset
                     )
                 }
             },

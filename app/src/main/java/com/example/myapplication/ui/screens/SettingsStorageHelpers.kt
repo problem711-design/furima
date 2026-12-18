@@ -259,7 +259,9 @@ internal fun ParentStoreField(
     stores: List<StoreDefinition>,
     selectedStoreId: String,
     onSelectStoreId: (String) -> Unit,
-    testTagPrefix: String
+    testTagPrefix: String,
+    // 自身の id が登録ストアと一致するプリセットでは false (PC と統一し変更不可)
+    enabled: Boolean = true
 ) {
     Text(
         text = "親ストア (任意)",
@@ -282,10 +284,15 @@ internal fun ParentStoreField(
         onSelect = onSelectStoreId,
         testTag = "${testTagPrefix}_parent_store_dropdown",
         modifier = Modifier.fillMaxWidth(),
-        emptyLabel = "なし"
+        emptyLabel = "なし",
+        enabled = enabled
     )
     Text(
-        text = "プリセット適用時に出品ストアへ自動連動します（手数料率はプリセット側で保持）",
+        text = if (enabled) {
+            "プリセット適用時に出品ストアへ自動連動します（手数料率はプリセット側で保持）"
+        } else {
+            "このプリセットはストア自身のため親ストアは変更できません"
+        },
         style = FurimaTheme.textRoles.caption,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )

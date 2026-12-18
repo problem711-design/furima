@@ -370,3 +370,41 @@ test('ステップ2: ヘッダー/売上/設定ドロップダウンの要素契
     assert.ok(html.includes('最後の1件のストアは削除できません'),
         '最後のストア削除不可の理由明示がない');
 });
+
+// ===== ストア分離ステップ2+3 レビュー修正 (High 1): プリセットフォーム再同期 =====
+test('レビューHigh1: ストア削除→同IDプリセット再保存で削除ストアが復活しない', () => {
+    const { html, script, ctx } = step2Context();
+    // DOM 契約: ストア保存・削除の成功時にプリセットフォーム再充填を強制する
+    for (const fn of ['async function saveStoreFromForm', 'async function deleteStoreFromForm']) {
+        const block = extractJsBlock(script, fn);
+        assert.ok(block.includes("settingsLastFilledPresetId = '';"),
+            fn + ' がプリセットフォーム再同期 (settingsLastFilledPresetId リセット) をしていない');
+    }
+    // 純粋関数経路: 削除で掃除されたプリセットをそのまま再保存しても復活しない
+    const stores = ctx.__migrate(DEFAULT_PRESETS);
+    const withoutMercari = stores.filter(s => s.id !== 'mercari');
+    const cleaned = ctx.__cleanPresets(DEFAULT_PRESETS, 'mercari');
+    const resaved = cleaned.map(p => ({ ...p })); // 再充填後のフォーム保存相当 (isStore=false)
+    const synced = ctx.__syncChanges(cleaned, resaved, withoutMercari);
+    assert.deepEqual([...synced.map(s => s.id)], ['yahoo_furima', 'rakuma']);
+    assert.ok(html.includes('parentSel.value === editId'),
+        '削除ストアを指す親ストア選択のクリアがない');
+});
+
+test('レビューHigh1: ストア色変更→プリセット再保存で色が巻き戻らない', () => {
+    const { script, ctx } = step2Context();
+    // DOM 契約: savePresetFromForm は非表示の色欄 DOM 値を読まず既存値を保持する
+    const block = extractJsBlock(script, 'async function savePresetFromForm');
+    assert.ok(!block.includes('setting-preset-store-color'),
+        'savePresetFromForm が非表示の色欄 DOM 値を読んでいる');
+    assert.ok(block.includes('existing.storeColor'),
+        'savePresetFromForm が既存プリセットのストア色を保持していない');
+    // 純粋関数経路: ストア側で色変更後、legacy 導出済みプリセットを再保存しても新色が残る
+    const stores = ctx.__migrate(DEFAULT_PRESETS)
+        .map(s => s.id === 'yahoo_furima' ? { ...s, storeColor: '#00AA55' } : s);
+    const derived = ctx.__derive(DEFAULT_PRESETS, stores);
+    assert.equal(derived.find(p => p.id === 'yahoo_furima').storeColor, '#00AA55');
+    const synced = ctx.__syncChanges(DEFAULT_PRESETS, derived, stores);
+    assert.equal(synced.find(s => s.id === 'yahoo_furima').storeColor, '#00AA55',
+        'プリセット再保存でストア色が旧色へ巻き戻った');
+});
