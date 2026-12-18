@@ -287,7 +287,7 @@
                     </div>
                     <div class='bg-slate-50 p-2 rounded border border-slate-100 flex items-center justify-between text-[11px]'>
                         <span class='text-slate-600 font-medium'>バージョン</span>
-                        <span class='font-mono font-bold text-slate-700'>v1.7 (Build 7)</span>
+                        <span class='font-mono font-bold text-slate-700'>v1.7 (Build 8)</span>
                     </div>
                     <button onclick='openCleanupModal()' class='w-full bg-amber-700 hover:bg-amber-800 text-white font-medium py-1.5 px-2.5 rounded-lg text-xs flex items-center justify-center gap-1.5 transition'>
                         <i class='fa-solid fa-broom text-xs'></i> 売却30日経過写真の整理
@@ -378,6 +378,45 @@
                         <input type='number' id='batch-price-value' aria-label='価格の増減値' value='-100' oninput='document.getElementById("batch-enable-price").checked=true; updateBatchEditPreview();' class='p-2 border border-slate-300 rounded bg-white text-xs font-mono' placeholder='例: -100'>
                     </div>
                     <p class='text-[11px] text-slate-500'>※ 値下げ時は「-100」または「-10」のようにマイナス入力してください（0円未満は0円にクランプ）。</p>
+                </div>
+
+                <!-- 4. 売却日 -->
+                <div class='border border-slate-200 rounded-lg p-3 bg-slate-50 space-y-2'>
+                    <label class='flex items-center gap-2 font-bold text-slate-800 cursor-pointer'>
+                        <input type='checkbox' id='batch-enable-sold-at' onchange='updateBatchEditPreview()' class='w-4 h-4 text-indigo-600 rounded'>
+                        <span>売却日を変更</span>
+                    </label>
+                    <input type='datetime-local' step='1' id='batch-sold-at' aria-label='変更後の売却日' oninput='document.getElementById("batch-enable-sold-at").checked=true; updateBatchEditPreview();' class='w-full p-2 border border-slate-300 rounded bg-white text-xs'>
+                    <p class='text-[11px] text-slate-500'>※ 売却系（発送準備中・売却済み）の商品にのみ反映されます。空欄のままでは売却日は変わりません。</p>
+                </div>
+
+                <!-- 5. 出品ストア -->
+                <div class='border border-slate-200 rounded-lg p-3 bg-slate-50 space-y-2'>
+                    <label class='flex items-center gap-2 font-bold text-slate-800 cursor-pointer'>
+                        <input type='checkbox' id='batch-enable-listed-stores' onchange='updateBatchEditPreview()' class='w-4 h-4 text-indigo-600 rounded'>
+                        <span>出品ストアを変更</span>
+                    </label>
+                    <div id='batch-listed-stores' class='flex flex-wrap gap-1.5'></div>
+                    <p class='text-[11px] text-slate-500'>※ 複数選択可。未選択のまま適用すると出品ストアを全解除します。</p>
+                </div>
+
+                <!-- 6. 成約ストア -->
+                <div class='border border-slate-200 rounded-lg p-3 bg-slate-50 space-y-2'>
+                    <label class='flex items-center gap-2 font-bold text-slate-800 cursor-pointer'>
+                        <input type='checkbox' id='batch-enable-sold-store' onchange='updateBatchEditPreview()' class='w-4 h-4 text-indigo-600 rounded'>
+                        <span>成約ストアを変更</span>
+                    </label>
+                    <div id='batch-sold-store' class='flex flex-wrap gap-1.5'></div>
+                    <p class='text-[11px] text-slate-500'>※ 売却系（発送準備中・売却済み）の商品にのみ反映されます。「未選択」で成約ストアをクリアします。</p>
+                </div>
+
+                <!-- 7. 仕入れ原価 -->
+                <div class='border border-slate-200 rounded-lg p-3 bg-slate-50 space-y-2'>
+                    <label class='flex items-center gap-2 font-bold text-slate-800 cursor-pointer'>
+                        <input type='checkbox' id='batch-enable-cost-price' onchange='updateBatchEditPreview()' class='w-4 h-4 text-indigo-600 rounded'>
+                        <span>仕入れ原価を変更</span>
+                    </label>
+                    <input type='number' min='0' id='batch-cost-price' aria-label='変更後の仕入れ原価' oninput='document.getElementById("batch-enable-cost-price").checked=true; updateBatchEditPreview();' class='w-full p-2 border border-slate-300 rounded bg-white text-xs font-mono' placeholder='空欄時は0円'>
                 </div>
 
                 <!-- サンプルプレビュー -->
@@ -975,6 +1014,41 @@
                     </div>
                 </div>
 
+                <!-- 出品ストア・売却情報 (Phase 1b) -->
+                <div class='space-y-3'>
+                    <div>
+                        <span class='block font-bold text-slate-700 mb-1.5'>出品中のストア（複数選択可・任意）</span>
+                        <div id='add-listed-stores' class='flex flex-wrap gap-1.5'></div>
+                    </div>
+                    <div id='add-sold-fields' class='hidden space-y-3 bg-rose-50 border border-rose-200 rounded-xl p-3.5'>
+                        <div>
+                            <span class='block font-bold text-slate-700 mb-1.5'>成約ストア（単一選択・任意）</span>
+                            <div id='add-sold-store' class='flex flex-wrap gap-1.5'></div>
+                            <p id='add-sold-store-hint' class='hidden text-[11px] font-bold text-amber-700 mt-1.5'>複数のストアに出品中です。成約したストアを選んでください（任意・未選択のまま保存もできます）。</p>
+                        </div>
+                        <div class='grid grid-cols-1 sm:grid-cols-2 gap-3'>
+                            <div>
+                                <label for='add-sold-at' class='block font-bold text-slate-700 mb-1'>売却日</label>
+                                <input type='datetime-local' step='1' id='add-sold-at' class='w-full p-2 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500'>
+                                <p class='text-[11px] text-slate-500 mt-0.5'>空欄のまま保存すると既存値（未設定なら現在時刻）になります。</p>
+                            </div>
+                            <div>
+                                <label for='add-external-order-id' class='block font-bold text-slate-700 mb-1'>外部商品ID / 取引ID（任意）</label>
+                                <input type='text' id='add-external-order-id' placeholder='例: z732628626' class='w-full p-2 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500'>
+                            </div>
+                            <div>
+                                <label for='add-actual-fee' class='block font-bold text-slate-700 mb-1'>実績手数料（円・任意）</label>
+                                <input type='number' min='0' id='add-actual-fee' oninput='calcModalProfit("add")' placeholder='空欄時は料率で自動計算' class='w-full p-2 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500'>
+                                <p class='text-[11px] text-slate-500 mt-0.5'>手数料無料キャンペーン時は 0 を入力してください。</p>
+                            </div>
+                            <div>
+                                <label for='add-cost-price' class='block font-bold text-slate-700 mb-1'>仕入れ原価（円・任意）</label>
+                                <input type='number' min='0' id='add-cost-price' placeholder='空欄時は0円' class='w-full p-2 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500'>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- ③ 費用設定・プリセット & 利益シミュレーション -->
                 <div class='bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-3'>
                     <div class='flex items-center justify-between gap-2'>
@@ -1125,6 +1199,41 @@
                     </div>
                 </div>
 
+                <!-- 出品ストア・売却情報 (Phase 1b) -->
+                <div class='space-y-3'>
+                    <div>
+                        <span class='block font-bold text-slate-700 mb-1.5'>出品中のストア（複数選択可・任意）</span>
+                        <div id='edit-listed-stores' class='flex flex-wrap gap-1.5'></div>
+                    </div>
+                    <div id='edit-sold-fields' class='hidden space-y-3 bg-rose-50 border border-rose-200 rounded-xl p-3.5'>
+                        <div>
+                            <span class='block font-bold text-slate-700 mb-1.5'>成約ストア（単一選択・任意）</span>
+                            <div id='edit-sold-store' class='flex flex-wrap gap-1.5'></div>
+                            <p id='edit-sold-store-hint' class='hidden text-[11px] font-bold text-amber-700 mt-1.5'>複数のストアに出品中です。成約したストアを選んでください（任意・未選択のまま保存もできます）。</p>
+                        </div>
+                        <div class='grid grid-cols-1 sm:grid-cols-2 gap-3'>
+                            <div>
+                                <label for='edit-sold-at' class='block font-bold text-slate-700 mb-1'>売却日</label>
+                                <input type='datetime-local' step='1' id='edit-sold-at' class='w-full p-2 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500'>
+                                <p class='text-[11px] text-slate-500 mt-0.5'>空欄のまま保存すると既存値（未設定なら現在時刻）になります。</p>
+                            </div>
+                            <div>
+                                <label for='edit-external-order-id' class='block font-bold text-slate-700 mb-1'>外部商品ID / 取引ID（任意）</label>
+                                <input type='text' id='edit-external-order-id' placeholder='例: z732628626' class='w-full p-2 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500'>
+                            </div>
+                            <div>
+                                <label for='edit-actual-fee' class='block font-bold text-slate-700 mb-1'>実績手数料（円・任意）</label>
+                                <input type='number' min='0' id='edit-actual-fee' oninput='calcModalProfit("edit")' placeholder='空欄時は料率で自動計算' class='w-full p-2 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500'>
+                                <p class='text-[11px] text-slate-500 mt-0.5'>手数料無料キャンペーン時は 0 を入力してください。</p>
+                            </div>
+                            <div>
+                                <label for='edit-cost-price' class='block font-bold text-slate-700 mb-1'>仕入れ原価（円・任意）</label>
+                                <input type='number' min='0' id='edit-cost-price' placeholder='空欄時は0円' class='w-full p-2 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500'>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- ③ 費用設定・プリセット & 利益シミュレーション -->
                 <div class='bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-3'>
                     <div class='flex items-center justify-between gap-2'>
@@ -1230,6 +1339,27 @@
                             <div class='flex items-end gap-1'>
                                 <button type='button' onclick='savePresetFromForm()' class='flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-1.5 px-2 rounded transition'>保存</button>
                                 <button type='button' onclick='resetPresetForm()' class='bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold py-1.5 px-2 rounded transition'>クリア</button>
+                            </div>
+                        </div>
+                        <div class='space-y-2 pt-1 border-t border-slate-200'>
+                            <label class='flex items-center gap-2 font-bold text-slate-700 cursor-pointer'>
+                                <input type='checkbox' id='setting-preset-is-store' onchange='updatePresetStoreFormState()' class='w-4 h-4 text-indigo-600 rounded'>
+                                <span>出品・成約ストアとして使う</span>
+                            </label>
+                            <p id='setting-preset-store-hint' class='hidden text-[11px] font-bold text-amber-700'>最後の1件のストアのため外せません（ストアが0件になると保存時に自動で戻ります）。別のプリセットをストアにしてから外してください。</p>
+                            <div class='grid grid-cols-1 sm:grid-cols-2 gap-2'>
+                                <div id='setting-preset-store-color-row'>
+                                    <label for='setting-preset-store-color' class='block text-[11px] text-slate-500 mb-0.5'>ストア色（任意）</label>
+                                    <div class='flex items-center gap-1.5'>
+                                        <input type='color' id='setting-preset-store-color-picker' aria-label='ストア色ピッカー' value='#475569' oninput='onPresetStoreColorPickerInput()' class='w-9 h-8 p-0.5 border border-slate-300 rounded bg-white shrink-0'>
+                                        <input type='text' id='setting-preset-store-color' placeholder='#EF4444（空欄は既定色）' oninput='onPresetStoreColorTextInput()' class='flex-1 min-w-0 p-1.5 border border-slate-300 rounded bg-white font-mono'>
+                                        <button type='button' onclick='clearPresetStoreColor()' class='px-2 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded transition shrink-0'>色なし</button>
+                                    </div>
+                                </div>
+                                <div id='setting-preset-parent-store-row'>
+                                    <label for='setting-preset-parent-store' class='block text-[11px] text-slate-500 mb-0.5'>親ストア（配送プリセット用・任意）</label>
+                                    <select id='setting-preset-parent-store' class='w-full p-1.5 border border-slate-300 rounded bg-white'></select>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -1393,10 +1523,10 @@
             defaultExpenseCost: 55,
             activePresetId: 'yahoo_furima',
             presets: [
-                { id: 'yahoo_furima', name: 'Yahoo!フリマ (基本)', feeRatePercent: 5, shippingCost: 210, expenseCost: 55 },
-                { id: 'mercari', name: 'メルカリ (ネコポス/ゆうパケット)', feeRatePercent: 10, shippingCost: 210, expenseCost: 55 },
-                { id: 'rakuma', name: '楽天ラクマ (かんたんラクマパック)', feeRatePercent: 10, shippingCost: 180, expenseCost: 55 },
-                { id: 'yupaket_mini', name: 'ゆうパケットポストmini', feeRatePercent: 5, shippingCost: 160, expenseCost: 20 }
+                { id: "yahoo_furima", name: "Yahoo!フリマ (基本)", feeRatePercent: 5, shippingCost: 210, expenseCost: 55, isStore: true, storeId: "yahoo_furima", storeColor: "#EF4444", csvFormatHint: "yahoo_furima" },
+                { id: "mercari", name: "メルカリ (ネコポス/ゆうパケット)", feeRatePercent: 10, shippingCost: 210, expenseCost: 55, isStore: true, storeId: "mercari", storeColor: "#DC2626", csvFormatHint: "" },
+                { id: "rakuma", name: "楽天ラクマ (かんたんラクマパック)", feeRatePercent: 10, shippingCost: 180, expenseCost: 55, isStore: true, storeId: "rakuma", storeColor: "#2563EB", csvFormatHint: "" },
+                { id: "yupaket_mini", name: "ゆうパケットポストmini", feeRatePercent: 5, shippingCost: 160, expenseCost: 20, isStore: false, storeId: "yahoo_furima", storeColor: "", csvFormatHint: "" }
             ],
             titleTemplates: [],
             descriptionTemplates: [],
@@ -1408,6 +1538,211 @@
             if (val === '' || val === null || val === undefined) return fallback;
             const n = parseInt(val, 10);
             return (!isNaN(n) && n >= 0) ? n : fallback;
+        }
+
+        // Phase 1b: ストア (プリセットの isStore / storeId) 関連ヘルパー。
+        // 動的リストは createElement + textContent で構築し、innerHTML へ文字列を埋め込まない。
+        let modalStoreState = {
+            edit: { listed: [], sold: "" },
+            add: { listed: [], sold: "" }
+        };
+        let batchStoreState = { listed: [], sold: "" };
+
+        // 旧データ互換: ストア属性キーが無いプリセットに既定値を補い、
+        // isStore が 1 件も無い場合はサーバー正規化と同じ規則で自動昇格する。
+        function normalizePresetsForUi(presets) {
+            const list = (Array.isArray(presets) ? presets : []).map(p => ({
+                ...p,
+                isStore: !!p.isStore,
+                storeId: p.storeId || "",
+                storeColor: p.storeColor || "",
+                csvFormatHint: p.csvFormatHint || ""
+            }));
+            if (!list.some(p => p.isStore)) {
+                list.forEach(p => {
+                    if (p.id !== "yupaket_mini" && !p.storeId) {
+                        p.isStore = true;
+                        p.storeId = p.id || "";
+                    }
+                });
+            }
+            return list;
+        }
+
+        function presetStoreId(preset) {
+            if (!preset) return "";
+            if (preset.isStore) return preset.storeId || preset.id || "";
+            return preset.storeId || "";
+        }
+
+        function getStorePresets() {
+            return (pcSettings.presets || []).filter(p => p.isStore);
+        }
+
+        function resolveStoreName(storeId) {
+            const found = getStorePresets().find(p => presetStoreId(p) === storeId);
+            return found ? found.name : storeId;
+        }
+
+        function isValidStoreColor(color) {
+            return /^#[0-9a-fA-F]{6}$/.test(color || "");
+        }
+
+        function parseListedStores(value) {
+            const seen = new Set();
+            const result = [];
+            String(value || "").split(",").forEach(part => {
+                const sid = part.trim();
+                if (sid && !seen.has(sid)) { seen.add(sid); result.push(sid); }
+            });
+            return result;
+        }
+
+        // ストアプリセット一覧＋選択済みだがプリセットに無いID (削除済みストア等) も残して解除可能にする。
+        function storeChipEntries(selectedIds) {
+            const entries = getStorePresets().map(p => ({ id: presetStoreId(p), name: p.name, color: p.storeColor || "" }));
+            (selectedIds || []).forEach(sid => {
+                if (sid && !entries.some(e => e.id === sid)) entries.push({ id: sid, name: sid, color: "" });
+            });
+            return entries;
+        }
+
+        function buildStoreChip(entry, selected, onClick) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.setAttribute("aria-pressed", selected ? "true" : "false");
+            btn.className = "px-2.5 py-1 rounded-md text-[11px] font-bold border transition inline-flex items-center gap-1.5 " + (selected
+                ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
+                : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100");
+            if (isValidStoreColor(entry.color)) {
+                const dot = document.createElement("span");
+                dot.className = "w-2.5 h-2.5 rounded-full border border-black/20 shrink-0";
+                dot.style.backgroundColor = entry.color;
+                btn.appendChild(dot);
+            }
+            const label = document.createElement("span");
+            label.textContent = entry.name;
+            btn.appendChild(label);
+            btn.addEventListener("click", onClick);
+            return btn;
+        }
+
+        function appendEmptyStoreNote(container) {
+            const empty = document.createElement("span");
+            empty.className = "text-[11px] text-slate-500";
+            empty.textContent = "ストアプリセットが未登録です（設定画面で登録できます）";
+            container.appendChild(empty);
+        }
+
+        function renderStoreChips(prefix) {
+            const state = modalStoreState[prefix];
+            if (!state) return;
+            const listedContainer = document.getElementById(prefix + "-listed-stores");
+            if (listedContainer) {
+                listedContainer.innerHTML = "";
+                const entries = storeChipEntries(state.listed);
+                if (entries.length === 0) appendEmptyStoreNote(listedContainer);
+                entries.forEach(entry => {
+                    listedContainer.appendChild(buildStoreChip(entry, state.listed.includes(entry.id), () => {
+                        if (state.listed.includes(entry.id)) {
+                            state.listed = state.listed.filter(sid => sid !== entry.id);
+                        } else {
+                            state.listed.push(entry.id);
+                        }
+                        renderStoreChips(prefix);
+                        updateSoldStoreHint(prefix);
+                    }));
+                });
+            }
+            const soldContainer = document.getElementById(prefix + "-sold-store");
+            if (soldContainer) {
+                soldContainer.innerHTML = "";
+                soldContainer.appendChild(buildStoreChip({ id: "", name: "未選択", color: "" }, state.sold === "", () => {
+                    state.sold = "";
+                    renderStoreChips(prefix);
+                    updateSoldStoreHint(prefix);
+                }));
+                storeChipEntries(state.sold ? [state.sold] : []).forEach(entry => {
+                    soldContainer.appendChild(buildStoreChip(entry, state.sold === entry.id, () => {
+                        state.sold = (state.sold === entry.id) ? "" : entry.id;
+                        renderStoreChips(prefix);
+                        updateSoldStoreHint(prefix);
+                    }));
+                });
+            }
+        }
+
+        function updateSoldStoreHint(prefix) {
+            const hint = document.getElementById(prefix + "-sold-store-hint");
+            if (!hint) return;
+            const status = document.getElementById(prefix + "-status")?.value || "";
+            const state = modalStoreState[prefix];
+            const show = !!state && isSoldFamilyStatus(status) && state.listed.length >= 2 && !state.sold;
+            hint.classList.toggle("hidden", !show);
+        }
+
+        function toDateTimeLocalValue(ms) {
+            const d = new Date(ms);
+            if (isNaN(d.getTime())) return "";
+            const pad = n => String(n).padStart(2, "0");
+            return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
+        }
+
+        // 保存 payload 用の新フィールド収集 (全て任意。非売却系では売却系項目を空へ正規化し、
+        // listedStores / costPrice は残す。soldAt 空欄は 0 = 既存値/現在時刻をサーバーに委ねる)。
+        function collectModalStoreFields(prefix, status) {
+            const state = modalStoreState[prefix] || { listed: [], sold: "" };
+            const soldFamily = isSoldFamilyStatus(status);
+            const actualFeeRaw = (document.getElementById(prefix + "-actual-fee")?.value || "").trim();
+            const soldAtRaw = document.getElementById(prefix + "-sold-at")?.value || "";
+            const soldAtMs = soldAtRaw ? new Date(soldAtRaw).getTime() : 0;
+            return {
+                listedStores: state.listed.join(","),
+                soldStore: soldFamily ? state.sold : "",
+                costPrice: parseNonNegInt(document.getElementById(prefix + "-cost-price")?.value, 0),
+                actualFeeCost: (soldFamily && actualFeeRaw !== "") ? parseNonNegInt(actualFeeRaw, 0) : null,
+                externalOrderId: soldFamily ? (document.getElementById(prefix + "-external-order-id")?.value || "").trim() : "",
+                soldAt: (soldFamily && soldAtMs > 0) ? soldAtMs : 0
+            };
+        }
+
+        function renderBatchStoreChips() {
+            const listedContainer = document.getElementById("batch-listed-stores");
+            if (listedContainer) {
+                listedContainer.innerHTML = "";
+                const entries = storeChipEntries(batchStoreState.listed);
+                if (entries.length === 0) appendEmptyStoreNote(listedContainer);
+                entries.forEach(entry => {
+                    listedContainer.appendChild(buildStoreChip(entry, batchStoreState.listed.includes(entry.id), () => {
+                        if (batchStoreState.listed.includes(entry.id)) {
+                            batchStoreState.listed = batchStoreState.listed.filter(sid => sid !== entry.id);
+                        } else {
+                            batchStoreState.listed.push(entry.id);
+                        }
+                        document.getElementById("batch-enable-listed-stores").checked = true;
+                        renderBatchStoreChips();
+                        updateBatchEditPreview();
+                    }));
+                });
+            }
+            const soldContainer = document.getElementById("batch-sold-store");
+            if (soldContainer) {
+                soldContainer.innerHTML = "";
+                soldContainer.appendChild(buildStoreChip({ id: "", name: "未選択", color: "" }, batchStoreState.sold === "", () => {
+                    batchStoreState.sold = "";
+                    document.getElementById("batch-enable-sold-store").checked = true;
+                    renderBatchStoreChips();
+                    updateBatchEditPreview();
+                }));
+                storeChipEntries(batchStoreState.sold ? [batchStoreState.sold] : []).forEach(entry => {
+                    soldContainer.appendChild(buildStoreChip(entry, batchStoreState.sold === entry.id, () => {
+                        batchStoreState.sold = (batchStoreState.sold === entry.id) ? "" : entry.id;
+                        document.getElementById("batch-enable-sold-store").checked = true;
+                        renderBatchStoreChips();
+                        updateBatchEditPreview();
+                    }));
+                });
+            }
         }
 
         function getHeaders() {
@@ -1905,7 +2240,7 @@
                         defaultShippingCost: parseNonNegInt(data.defaultShippingCost, 210),
                         defaultExpenseCost: parseNonNegInt(data.defaultExpenseCost, 55),
                         activePresetId: data.activePresetId || 'yahoo_furima',
-                        presets: (Array.isArray(data.presets) && data.presets.length > 0) ? data.presets : pcSettings.presets,
+                        presets: (Array.isArray(data.presets) && data.presets.length > 0) ? normalizePresetsForUi(data.presets) : pcSettings.presets,
                         titleTemplates: Array.isArray(data.titleTemplates) ? data.titleTemplates : [],
                         descriptionTemplates: Array.isArray(data.descriptionTemplates) ? data.descriptionTemplates : [],
                         promptTemplates: Array.isArray(data.promptTemplates) ? data.promptTemplates : [],
@@ -2141,7 +2476,7 @@
                     defaultShippingCost: parseNonNegInt(saved.defaultShippingCost, nextSettings.defaultShippingCost),
                     defaultExpenseCost: parseNonNegInt(saved.defaultExpenseCost, nextSettings.defaultExpenseCost),
                     activePresetId: saved.activePresetId || nextSettings.activePresetId,
-                    presets: (Array.isArray(saved.presets) && saved.presets.length > 0) ? saved.presets : nextSettings.presets,
+                    presets: normalizePresetsForUi((Array.isArray(saved.presets) && saved.presets.length > 0) ? saved.presets : nextSettings.presets),
                     titleTemplates: Array.isArray(saved.titleTemplates) ? saved.titleTemplates : [],
                     descriptionTemplates: Array.isArray(saved.descriptionTemplates) ? saved.descriptionTemplates : [],
                     promptTemplates: Array.isArray(saved.promptTemplates) ? saved.promptTemplates : [],
@@ -2299,26 +2634,90 @@
         }
 
         function renderSettingsModalLists() {
-            const pContainer = document.getElementById('settings-presets-list');
+            const pContainer = document.getElementById("settings-presets-list");
             if (pContainer) {
                 const presets = pcSettings.presets || [];
-                pContainer.innerHTML = presets.map((p, idx) => {
+                pContainer.innerHTML = "";
+                presets.forEach((p, idx) => {
                     const isDef = p.id === pcSettings.activePresetId;
-                    return `<div class='flex items-center justify-between gap-2 p-2.5 rounded-lg border ${isDef ? 'bg-indigo-50 border-indigo-400' : 'bg-white border-slate-200'}'>
-                        <div class='min-w-0 flex-1'>
-                            <div class='flex items-center gap-1.5'>
-                                ${isDef ? `<span class='bg-indigo-600 text-white text-[11px] font-bold px-1.5 py-0.5 rounded'>★ デフォルト</span>` : ''}
-                                <span class='font-bold text-slate-800 truncate'>${escapeHtml(p.name)}</span>
-                            </div>
-                            <p class='text-[11px] text-slate-500 mt-0.5'>手数料 ${p.feeRatePercent}% / 送料 ¥${p.shippingCost} / 経費 ¥${p.expenseCost}</p>
-                        </div>
-                        <div class='flex items-center gap-1 shrink-0'>
-                            ${!isDef ? `<button type='button' onclick='setDefaultPresetByIndex(${idx})' class='px-2 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded text-[11px] font-bold transition'>標準にする</button>` : ''}
-                            <button type='button' onclick='editPresetByIndex(${idx})' class='px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[11px] font-bold transition' title='編集' aria-label='編集'><i class='fa-solid fa-pen'></i></button>
-                            ${presets.length > 1 ? `<button type='button' onclick='deletePresetByIndex(${idx})' class='px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded text-[11px] font-bold transition' title='削除' aria-label='削除'><i class='fa-solid fa-trash'></i></button>` : ''}
-                        </div>
-                    </div>`;
-                }).join('');
+                    const row = document.createElement("div");
+                    row.className = "flex items-center justify-between gap-2 p-2.5 rounded-lg border " + (isDef ? "bg-indigo-50 border-indigo-400" : "bg-white border-slate-200");
+                    const info = document.createElement("div");
+                    info.className = "min-w-0 flex-1";
+                    const titleRow = document.createElement("div");
+                    titleRow.className = "flex items-center gap-1.5 flex-wrap";
+                    if (isDef) {
+                        const defBadge = document.createElement("span");
+                        defBadge.className = "bg-indigo-600 text-white text-[11px] font-bold px-1.5 py-0.5 rounded";
+                        defBadge.textContent = "★ デフォルト";
+                        titleRow.appendChild(defBadge);
+                    }
+                    if (p.isStore) {
+                        const storeBadge = document.createElement("span");
+                        storeBadge.className = "text-white text-[11px] font-bold px-1.5 py-0.5 rounded";
+                        storeBadge.style.backgroundColor = isValidStoreColor(p.storeColor) ? p.storeColor : "#475569";
+                        storeBadge.textContent = "ストア";
+                        titleRow.appendChild(storeBadge);
+                    } else if (p.storeId) {
+                        const parentBadge = document.createElement("span");
+                        parentBadge.className = "bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-bold px-1.5 py-0.5 rounded";
+                        parentBadge.textContent = "親ストア: " + resolveStoreName(p.storeId);
+                        titleRow.appendChild(parentBadge);
+                    }
+                    const nameSpan = document.createElement("span");
+                    nameSpan.className = "font-bold text-slate-800 truncate";
+                    nameSpan.textContent = p.name;
+                    titleRow.appendChild(nameSpan);
+                    const detail = document.createElement("p");
+                    detail.className = "text-[11px] text-slate-500 mt-0.5";
+                    detail.textContent = "手数料 " + p.feeRatePercent + "% / 送料 ¥" + p.shippingCost + " / 経費 ¥" + p.expenseCost;
+                    info.appendChild(titleRow);
+                    info.appendChild(detail);
+                    const actions = document.createElement("div");
+                    actions.className = "flex items-center gap-1 shrink-0";
+                    if (!isDef) {
+                        const defBtn = document.createElement("button");
+                        defBtn.type = "button";
+                        defBtn.className = "px-2 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded text-[11px] font-bold transition";
+                        defBtn.textContent = "標準にする";
+                        defBtn.addEventListener("click", () => setDefaultPresetByIndex(idx));
+                        actions.appendChild(defBtn);
+                    }
+                    const editBtn = document.createElement("button");
+                    editBtn.type = "button";
+                    editBtn.className = "px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[11px] font-bold transition";
+                    editBtn.title = "編集";
+                    editBtn.setAttribute("aria-label", "編集");
+                    const editIcon = document.createElement("i");
+                    editIcon.className = "fa-solid fa-pen";
+                    editBtn.appendChild(editIcon);
+                    editBtn.addEventListener("click", () => editPresetByIndex(idx));
+                    actions.appendChild(editBtn);
+                    // 最後の1件のストアは削除不可 (ストア0件は正規化で自動昇格して戻るため)
+                    const isLastStore = !!(p.isStore && presets.filter(x => x.isStore).length <= 1);
+                    if (isLastStore) {
+                        const lastStoreNote = document.createElement("span");
+                        lastStoreNote.className = "text-[11px] text-slate-500 px-1";
+                        lastStoreNote.textContent = "最後のストア";
+                        actions.appendChild(lastStoreNote);
+                    } else if (presets.length > 1) {
+                        const delBtn = document.createElement("button");
+                        delBtn.type = "button";
+                        delBtn.className = "px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded text-[11px] font-bold transition";
+                        delBtn.title = "削除";
+                        delBtn.setAttribute("aria-label", "削除");
+                        const delIcon = document.createElement("i");
+                        delIcon.className = "fa-solid fa-trash";
+                        delBtn.appendChild(delIcon);
+                        delBtn.addEventListener("click", () => deletePresetByIndex(idx));
+                        actions.appendChild(delBtn);
+                    }
+                    row.appendChild(info);
+                    row.appendChild(actions);
+                    pContainer.appendChild(row);
+                });
+                refreshPresetParentStoreOptions();
+                updatePresetStoreFormState();
             }
 
             renderTemplateListHtml('settings-title-tpl-list', pcSettings.titleTemplates || [], 'title');
@@ -2360,24 +2759,105 @@
             await savePcSettingsPayload(next, '「' + p.name + '」をデフォルトに設定しました');
         }
 
+        // 親ストア選択肢をストアプリセットから再構築する (現在の選択は可能な限り維持)。
+        function refreshPresetParentStoreOptions() {
+            const sel = document.getElementById("setting-preset-parent-store");
+            if (!sel) return;
+            const current = sel.value;
+            const editId = document.getElementById("setting-preset-edit-id")?.value || "";
+            sel.innerHTML = "";
+            const noneOpt = document.createElement("option");
+            noneOpt.value = "";
+            noneOpt.textContent = "指定なし";
+            sel.appendChild(noneOpt);
+            getStorePresets().forEach(p => {
+                const sid = presetStoreId(p);
+                if (!sid || sid === editId) return;
+                const opt = document.createElement("option");
+                opt.value = sid;
+                opt.textContent = p.name;
+                sel.appendChild(opt);
+            });
+            sel.value = Array.from(sel.options).some(o => o.value === current) ? current : "";
+        }
+
+        // 全ストアOFF防止: 最後の1件のストアは isStore を外せない (外すと保存時正規化で
+        // 自動昇格して戻るため)。親ストア欄は isStore OFF のときだけ表示する。
+        function updatePresetStoreFormState() {
+            const checkbox = document.getElementById("setting-preset-is-store");
+            if (!checkbox) return;
+            const editId = document.getElementById("setting-preset-edit-id")?.value || "";
+            const presets = pcSettings.presets || [];
+            const editing = presets.find(p => p.id === editId);
+            const storeCount = presets.filter(p => p.isStore).length;
+            const isLastStore = !!(editing && editing.isStore && storeCount <= 1);
+            if (isLastStore) checkbox.checked = true;
+            checkbox.disabled = isLastStore;
+            const hint = document.getElementById("setting-preset-store-hint");
+            if (hint) hint.classList.toggle("hidden", !isLastStore);
+            const parentRow = document.getElementById("setting-preset-parent-store-row");
+            if (parentRow) parentRow.classList.toggle("hidden", checkbox.checked);
+            // ストア色はストアのときだけ意味を持つため OFF 時は隠す
+            const colorRow = document.getElementById("setting-preset-store-color-row");
+            if (colorRow) colorRow.classList.toggle("hidden", !checkbox.checked);
+        }
+
+        function onPresetStoreColorTextInput() {
+            const text = document.getElementById("setting-preset-store-color");
+            const picker = document.getElementById("setting-preset-store-color-picker");
+            if (text && picker && isValidStoreColor(text.value.trim())) picker.value = text.value.trim();
+        }
+
+        function onPresetStoreColorPickerInput() {
+            const text = document.getElementById("setting-preset-store-color");
+            const picker = document.getElementById("setting-preset-store-color-picker");
+            if (text && picker) text.value = picker.value;
+        }
+
+        function clearPresetStoreColor() {
+            const text = document.getElementById("setting-preset-store-color");
+            if (text) text.value = "";
+        }
+
         function editPresetByIndex(idx) {
             const p = (pcSettings.presets || [])[idx];
             if (!p) return;
-            document.getElementById('setting-preset-edit-id').value = p.id;
-            document.getElementById('setting-preset-name').value = p.name;
-            document.getElementById('setting-preset-fee').value = p.feeRatePercent;
-            document.getElementById('setting-preset-ship').value = p.shippingCost;
-            document.getElementById('setting-preset-exp').value = p.expenseCost;
-            document.getElementById('setting-preset-form-title').innerText = '✎ プリセットを編集中';
+            document.getElementById("setting-preset-edit-id").value = p.id;
+            document.getElementById("setting-preset-name").value = p.name;
+            document.getElementById("setting-preset-fee").value = p.feeRatePercent;
+            document.getElementById("setting-preset-ship").value = p.shippingCost;
+            document.getElementById("setting-preset-exp").value = p.expenseCost;
+            document.getElementById("setting-preset-is-store").checked = !!p.isStore;
+            const color = isValidStoreColor(p.storeColor) ? p.storeColor : "";
+            document.getElementById("setting-preset-store-color").value = color;
+            if (color) document.getElementById("setting-preset-store-color-picker").value = color;
+            refreshPresetParentStoreOptions();
+            const parentSel = document.getElementById("setting-preset-parent-store");
+            const parentValue = (!p.isStore && p.storeId) ? p.storeId : "";
+            if (parentValue && !Array.from(parentSel.options).some(o => o.value === parentValue)) {
+                // 親ストアが削除済み等で選択肢に無い既存値も落とさず保持する。
+                const opt = document.createElement("option");
+                opt.value = parentValue;
+                opt.textContent = parentValue;
+                parentSel.appendChild(opt);
+            }
+            parentSel.value = parentValue;
+            updatePresetStoreFormState();
+            document.getElementById("setting-preset-form-title").innerText = "✎ プリセットを編集中";
         }
 
         function resetPresetForm() {
-            document.getElementById('setting-preset-edit-id').value = '';
-            document.getElementById('setting-preset-name').value = '';
-            document.getElementById('setting-preset-fee').value = '10';
-            document.getElementById('setting-preset-ship').value = '210';
-            document.getElementById('setting-preset-exp').value = '55';
-            document.getElementById('setting-preset-form-title').innerText = '＋ 新しいプリセットを追加';
+            document.getElementById("setting-preset-edit-id").value = "";
+            document.getElementById("setting-preset-name").value = "";
+            document.getElementById("setting-preset-fee").value = "10";
+            document.getElementById("setting-preset-ship").value = "210";
+            document.getElementById("setting-preset-exp").value = "55";
+            document.getElementById("setting-preset-is-store").checked = false;
+            document.getElementById("setting-preset-store-color").value = "";
+            refreshPresetParentStoreOptions();
+            document.getElementById("setting-preset-parent-store").value = "";
+            updatePresetStoreFormState();
+            document.getElementById("setting-preset-form-title").innerText = "＋ 新しいプリセットを追加";
         }
 
         function resetTemplateForm(category) {
@@ -2395,7 +2875,11 @@
                 document.getElementById('setting-preset-name').focus();
                 return;
             }
-            const nextPresets = (pcSettings.presets || []).map(p => ({ ...p }));
+            const isStoreInput = document.getElementById("setting-preset-is-store").checked;
+            const colorRaw = document.getElementById("setting-preset-store-color").value.trim();
+            const storeColor = isValidStoreColor(colorRaw) ? colorRaw : "";
+            const parentStore = document.getElementById("setting-preset-parent-store").value;
+            const nextPresets = normalizePresetsForUi(pcSettings.presets || []);
             let nextActiveId = pcSettings.activePresetId;
             let defFee = pcSettings.defaultFeeRatePercent;
             let defShip = pcSettings.defaultShippingCost;
@@ -2404,7 +2888,17 @@
             if (editId) {
                 const idx = nextPresets.findIndex(p => p.id === editId);
                 if (idx >= 0) {
-                    nextPresets[idx] = { id: editId, name, feeRatePercent: fee, shippingCost: ship, expenseCost: exp };
+                    const existing = nextPresets[idx];
+                    const storeCount = nextPresets.filter(p => p.isStore).length;
+                    // 全ストアOFF防止 (UI の disabled に加えた保存時の二重ガード)。
+                    const isStore = isStoreInput || (existing.isStore && storeCount <= 1);
+                    nextPresets[idx] = {
+                        id: editId, name, feeRatePercent: fee, shippingCost: ship, expenseCost: exp,
+                        isStore,
+                        storeId: isStore ? ((existing.isStore && existing.storeId) ? existing.storeId : editId) : parentStore,
+                        storeColor: isStore ? storeColor : "",
+                        csvFormatHint: existing.csvFormatHint || ""
+                    };
                 }
                 if (nextActiveId === editId) {
                     defFee = fee;
@@ -2413,7 +2907,13 @@
                 }
             } else {
                 const newId = 'custom_' + Date.now();
-                nextPresets.push({ id: newId, name, feeRatePercent: fee, shippingCost: ship, expenseCost: exp });
+                nextPresets.push({
+                    id: newId, name, feeRatePercent: fee, shippingCost: ship, expenseCost: exp,
+                    isStore: isStoreInput,
+                    storeId: isStoreInput ? newId : parentStore,
+                    storeColor: isStoreInput ? storeColor : "",
+                    csvFormatHint: ""
+                });
                 nextActiveId = newId;
                 defFee = fee;
                 defShip = ship;
@@ -2437,9 +2937,17 @@
                 return;
             }
             const target = presets[idx];
-            if (!target || !(await showConfirm('プリセット「' + target.name + '」を削除しますか？', { danger: true, confirmLabel: '削除する' }))) return;
+            if (!target) return;
+            // 最後の1件のストアは削除不可 (ストア0件は正規化で自動昇格して戻るため)
+            const isLastStore = !!(target.isStore && presets.filter(x => x.isStore).length <= 1);
+            if (isLastStore) {
+                notifyError('最後の1件のストアは削除できません。別のプリセットをストアにしてから削除してください');
+                return;
+            }
+            if (!(await showConfirm('プリセット「' + target.name + '」を削除しますか？', { danger: true, confirmLabel: '削除する' }))) return;
             const currentPresets = pcSettings.presets || [];
-            if (currentPresets.length <= 1 || !currentPresets[idx] || currentPresets[idx].id !== target.id) {
+            if (currentPresets.length <= 1 || !currentPresets[idx] || currentPresets[idx].id !== target.id ||
+                (currentPresets[idx].isStore && currentPresets.filter(x => x.isStore).length <= 1)) {
                 notifyError('対象のプリセットが変更されたため、削除を中止しました');
                 return;
             }
@@ -2986,14 +3494,31 @@
             const ids = Array.from(selectedItemIds);
             if (ids.length === 0) return;
             document.getElementById('batch-edit-count').innerText = ids.length;
-            document.getElementById('batch-enable-status').checked = false;
-            document.getElementById('batch-enable-preset').checked = false;
-            document.getElementById('batch-enable-price').checked = false;
+            document.getElementById("batch-enable-status").checked = false;
+            document.getElementById("batch-enable-preset").checked = false;
+            document.getElementById("batch-enable-price").checked = false;
+            document.getElementById("batch-enable-sold-at").checked = false;
+            document.getElementById("batch-enable-listed-stores").checked = false;
+            document.getElementById("batch-enable-sold-store").checked = false;
+            document.getElementById("batch-enable-cost-price").checked = false;
+            document.getElementById("batch-sold-at").value = "";
+            document.getElementById("batch-cost-price").value = "";
+            batchStoreState = { listed: [], sold: "" };
 
-            const sel = document.getElementById('batch-preset-select');
+            const sel = document.getElementById("batch-preset-select");
             const presets = pcSettings.presets || [];
-            sel.innerHTML = `<option value='__DEFAULT__'>基本設定に従う (${pcSettings.defaultFeeRatePercent}% / 送料¥${pcSettings.defaultShippingCost} / 経費¥${pcSettings.defaultExpenseCost})</option>` +
-                presets.map((p, idx) => `<option value='${idx}'>${escapeHtml(p.name)} (${p.feeRatePercent}% / 送料¥${p.shippingCost} / 経費¥${p.expenseCost})</option>`).join('');
+            sel.innerHTML = "";
+            const defaultOpt = document.createElement("option");
+            defaultOpt.value = "__DEFAULT__";
+            defaultOpt.textContent = "基本設定に従う (" + pcSettings.defaultFeeRatePercent + "% / 送料¥" + pcSettings.defaultShippingCost + " / 経費¥" + pcSettings.defaultExpenseCost + ")";
+            sel.appendChild(defaultOpt);
+            presets.forEach((p, idx) => {
+                const opt = document.createElement("option");
+                opt.value = String(idx);
+                opt.textContent = p.name + " (" + p.feeRatePercent + "% / 送料¥" + p.shippingCost + " / 経費¥" + p.expenseCost + ")";
+                sel.appendChild(opt);
+            });
+            renderBatchStoreChips();
 
             updateBatchEditPreview();
             document.getElementById('batch-edit-modal').classList.remove('hidden');
@@ -3004,12 +3529,16 @@
         }
 
         function updateBatchEditPreview() {
-            const enableStatus = document.getElementById('batch-enable-status').checked;
-            const enablePreset = document.getElementById('batch-enable-preset').checked;
-            const enablePrice = document.getElementById('batch-enable-price').checked;
-            const btn = document.getElementById('batch-edit-submit-btn');
-            const preview = document.getElementById('batch-edit-preview');
-            const hasAny = enableStatus || enablePreset || enablePrice;
+            const enableStatus = document.getElementById("batch-enable-status").checked;
+            const enablePreset = document.getElementById("batch-enable-preset").checked;
+            const enablePrice = document.getElementById("batch-enable-price").checked;
+            const enableSoldAt = document.getElementById("batch-enable-sold-at").checked;
+            const enableListedStores = document.getElementById("batch-enable-listed-stores").checked;
+            const enableSoldStore = document.getElementById("batch-enable-sold-store").checked;
+            const enableCostPrice = document.getElementById("batch-enable-cost-price").checked;
+            const btn = document.getElementById("batch-edit-submit-btn");
+            const preview = document.getElementById("batch-edit-preview");
+            const hasAny = enableStatus || enablePreset || enablePrice || enableSoldAt || enableListedStores || enableSoldStore || enableCostPrice;
             if (btn) btn.disabled = !hasAny;
 
             const selectedItems = allItems.filter(i => selectedItemIds.has(i.id));
@@ -3031,18 +3560,46 @@
                 else if (mode === 'DELTA_YEN') newPrice = Math.max(0, oldPrice + val);
                 else if (mode === 'DELTA_PERCENT') newPrice = Math.max(0, oldPrice + Math.trunc((oldPrice * val) / 100));
             }
-            preview.innerHTML = `<p class='font-bold'>変更サンプル (先頭1件: ${escapeHtml(sample.title || '無題')})</p>` +
-                `<p>状態: ${beforeStatus} ➔ ${afterStatus} ／ 価格: ¥${oldPrice.toLocaleString()} ➔ ¥${newPrice.toLocaleString()}</p>`;
-            preview.classList.remove('hidden');
+            preview.innerHTML = "";
+            const previewTitle = document.createElement("p");
+            previewTitle.className = "font-bold";
+            previewTitle.textContent = "変更サンプル (先頭1件: " + (sample.title || "無題") + ")";
+            preview.appendChild(previewTitle);
+            const previewLines = [
+                "状態: " + beforeStatus + " ➔ " + afterStatus + " ／ 価格: ¥" + oldPrice.toLocaleString() + " ➔ ¥" + newPrice.toLocaleString()
+            ];
+            if (enableSoldAt) {
+                const soldAtValue = document.getElementById("batch-sold-at").value;
+                previewLines.push("売却日: " + (soldAtValue ? soldAtValue.replace("T", " ") : "空欄（変更なし）") + "（売却系のみ）");
+            }
+            if (enableListedStores) {
+                previewLines.push("出品ストア: " + (batchStoreState.listed.length > 0 ? batchStoreState.listed.map(resolveStoreName).join("、") : "なし（全解除）"));
+            }
+            if (enableSoldStore) {
+                previewLines.push("成約ストア: " + (batchStoreState.sold ? resolveStoreName(batchStoreState.sold) : "未選択（クリア）") + "（売却系のみ）");
+            }
+            if (enableCostPrice) {
+                previewLines.push("仕入れ原価: ¥" + parseNonNegInt(document.getElementById("batch-cost-price").value, 0).toLocaleString());
+            }
+            previewLines.forEach(line => {
+                const lineElem = document.createElement("p");
+                lineElem.textContent = line;
+                preview.appendChild(lineElem);
+            });
+            preview.classList.remove("hidden");
         }
 
         async function submitBatchEdit() {
             const ids = Array.from(selectedItemIds);
             if (ids.length === 0) return;
-            const enableStatus = document.getElementById('batch-enable-status').checked;
-            const enablePreset = document.getElementById('batch-enable-preset').checked;
-            const enablePrice = document.getElementById('batch-enable-price').checked;
-            if (!enableStatus && !enablePreset && !enablePrice) return;
+            const enableStatus = document.getElementById("batch-enable-status").checked;
+            const enablePreset = document.getElementById("batch-enable-preset").checked;
+            const enablePrice = document.getElementById("batch-enable-price").checked;
+            const enableSoldAt = document.getElementById("batch-enable-sold-at").checked;
+            const enableListedStores = document.getElementById("batch-enable-listed-stores").checked;
+            const enableSoldStore = document.getElementById("batch-enable-sold-store").checked;
+            const enableCostPrice = document.getElementById("batch-enable-cost-price").checked;
+            if (!enableStatus && !enablePreset && !enablePrice && !enableSoldAt && !enableListedStores && !enableSoldStore && !enableCostPrice) return;
 
             let useCustomSettings = false;
             let feeRatePercent = pcSettings.defaultFeeRatePercent;
@@ -3069,9 +3626,21 @@
                 feeRatePercent,
                 shippingCost,
                 expenseCost,
-                priceMode: enablePrice ? document.getElementById('batch-price-mode').value : 'NONE',
-                priceValue: enablePrice ? (parseInt(document.getElementById('batch-price-value').value || '0', 10) || 0) : 0
+                priceMode: enablePrice ? document.getElementById("batch-price-mode").value : "NONE",
+                priceValue: enablePrice ? (parseInt(document.getElementById("batch-price-value").value || "0", 10) || 0) : 0,
+                applyListedStores: enableListedStores,
+                listedStores: batchStoreState.listed.join(","),
+                applySoldStore: enableSoldStore,
+                soldStore: batchStoreState.sold,
+                applyCostPrice: enableCostPrice,
+                costPrice: parseNonNegInt(document.getElementById("batch-cost-price").value, 0)
             };
+            // soldAt は指定時のみ送る (未送信ならサーバーが既存値/現在時刻を維持する)。
+            if (enableSoldAt) {
+                const soldAtRaw = document.getElementById("batch-sold-at").value;
+                const soldAtMs = soldAtRaw ? new Date(soldAtRaw).getTime() : 0;
+                if (soldAtMs > 0) payload.soldAt = soldAtMs;
+            }
 
             try {
                 const res = await fetch('/api/items/batch-update', {
@@ -5397,10 +5966,15 @@
                     btn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-300 bg-white text-slate-600 hover:bg-slate-100 transition';
                 }
             });
-            const soldGroup = document.getElementById(prefix + '-sold-price-group');
+            const soldGroup = document.getElementById(prefix + "-sold-price-group");
             if (soldGroup) {
-                soldGroup.className = isSoldFamilyStatus(status) ? 'block' : 'hidden';
+                soldGroup.className = isSoldFamilyStatus(status) ? "block" : "hidden";
             }
+            const soldFields = document.getElementById(prefix + "-sold-fields");
+            if (soldFields) {
+                soldFields.classList.toggle("hidden", !isSoldFamilyStatus(status));
+            }
+            updateSoldStoreHint(prefix);
             calcModalProfit(prefix);
         }
 
@@ -5431,24 +6005,43 @@
                     : ('デフォルト設定 (手数料' + pcSettings.defaultFeeRatePercent + '% / 送料' + pcSettings.defaultShippingCost + '円 / 経費' + pcSettings.defaultExpenseCost + '円)');
             }
 
-            container.innerHTML = (pcSettings.presets || []).map((p, idx) => {
+            container.innerHTML = "";
+            (pcSettings.presets || []).forEach((p, idx) => {
                 const isSelected = useCustom
                     ? (curFee === p.feeRatePercent && curShip === p.shippingCost && curExp === p.expenseCost)
                     : (p.id === pcSettings.activePresetId);
-                const cls = isSelected
-                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100';
-                return `<button type='button' onclick='applyPresetByIndex("${prefix}", ${idx})' class='px-2.5 py-1 rounded-md text-[11px] font-bold border transition ${cls}'>${escapeHtml(p.name)} (${p.feeRatePercent}% / ¥${p.shippingCost})</button>`;
-            }).join('');
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "px-2.5 py-1 rounded-md text-[11px] font-bold border transition " + (isSelected
+                    ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
+                    : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100");
+                btn.textContent = p.name + " (" + p.feeRatePercent + "% / ¥" + p.shippingCost + ")";
+                btn.addEventListener("click", () => applyPresetByIndex(prefix, idx));
+                container.appendChild(btn);
+            });
         }
 
         function applyPresetByIndex(prefix, idx) {
             const preset = (pcSettings.presets || [])[idx];
             if (!preset) return;
-            document.getElementById(prefix + '-use-custom').checked = true;
-            document.getElementById(prefix + '-fee-rate').value = preset.feeRatePercent;
-            document.getElementById(prefix + '-shipping').value = preset.shippingCost;
-            document.getElementById(prefix + '-expense').value = preset.expenseCost;
+            document.getElementById(prefix + "-use-custom").checked = true;
+            document.getElementById(prefix + "-fee-rate").value = preset.feeRatePercent;
+            document.getElementById(prefix + "-shipping").value = preset.shippingCost;
+            document.getElementById(prefix + "-expense").value = preset.expenseCost;
+            // プリセット適用時は実績手数料をリセットして料率計算に戻す (注記9)。
+            const actualFeeInput = document.getElementById(prefix + "-actual-fee");
+            if (actualFeeInput) actualFeeInput.value = "";
+            // ストア (isStore または親ストア付き配送プリセット) なら出品ストアへ自動追加し、
+            // 売却系で成約ストア未選択なら自動選択する。
+            const sid = presetStoreId(preset);
+            const state = modalStoreState[prefix];
+            if (sid && state) {
+                if (!state.listed.includes(sid)) state.listed.push(sid);
+                const status = document.getElementById(prefix + "-status")?.value || "";
+                if (isSoldFamilyStatus(status) && !state.sold) state.sold = sid;
+                renderStoreChips(prefix);
+                updateSoldStoreHint(prefix);
+            }
             toggleCustomSettings(prefix);
         }
 
@@ -5514,13 +6107,15 @@
                 ? parseNonNegInt(document.getElementById(prefix + '-expense').value, pcSettings.defaultExpenseCost)
                 : pcSettings.defaultExpenseCost;
 
-            const fee = Math.floor(basePrice * feeRate / 100);
+            const actualFeeRaw = (document.getElementById(prefix + "-actual-fee")?.value || "").trim();
+            const useActualFee = isSoldFamilyStatus(status) && actualFeeRaw !== "";
+            const fee = useActualFee ? parseNonNegInt(actualFeeRaw, 0) : Math.floor(basePrice * feeRate / 100);
             const profit = Math.max(0, basePrice - fee - shipping - expense);
             const margin = basePrice > 0 ? Math.round((profit / basePrice) * 100) : 0;
 
             const formulaElem = document.getElementById(prefix + '-profit-formula');
             if (formulaElem) {
-                formulaElem.innerText = '売価 ¥' + basePrice.toLocaleString() + ' - 手数料(' + feeRate + '%) ¥' + fee.toLocaleString() + ' - 送料 ¥' + shipping.toLocaleString() + ' - 経費 ¥' + expense.toLocaleString();
+                formulaElem.innerText = "売価 ¥" + basePrice.toLocaleString() + (useActualFee ? " - 手数料(実績) ¥" : " - 手数料(" + feeRate + "%) ¥") + fee.toLocaleString() + " - 送料 ¥" + shipping.toLocaleString() + " - 経費 ¥" + expense.toLocaleString();
             }
             const valueElem = document.getElementById(prefix + '-profit-value');
             if (valueElem) {
@@ -5599,8 +6194,15 @@
             document.getElementById('edit-fee-rate').value = (item.feeRatePercent != null) ? item.feeRatePercent : pcSettings.defaultFeeRatePercent;
             document.getElementById('edit-expense').value = (item.expenseCost != null) ? item.expenseCost : pcSettings.defaultExpenseCost;
 
-            checkTitleLength('edit');
-            setModalStatus('edit', item.status || 'LISTED');
+            modalStoreState.edit = { listed: parseListedStores(item.listedStores), sold: item.soldStore || "" };
+            document.getElementById("edit-sold-at").value = (item.soldAt && item.soldAt > 0) ? toDateTimeLocalValue(item.soldAt) : "";
+            document.getElementById("edit-external-order-id").value = item.externalOrderId || "";
+            document.getElementById("edit-actual-fee").value = (item.actualFeeCost != null) ? item.actualFeeCost : "";
+            document.getElementById("edit-cost-price").value = (item.costPrice && item.costPrice > 0) ? item.costPrice : "";
+            renderStoreChips("edit");
+
+            checkTitleLength("edit");
+            setModalStatus("edit", item.status || "LISTED");
             toggleCustomSettings('edit');
             renderEditModalPhotos(item.id);
 
@@ -5756,13 +6358,14 @@
                     headers: getHeaders(),
                     body: JSON.stringify({
                         title, price, soldPrice, status, description,
-                        useCustomSettings, shippingCost, feeRatePercent, expenseCost
+                        useCustomSettings, shippingCost, feeRatePercent, expenseCost,
+                        ...collectModalStoreFields("edit", status)
                     })
                 });
 
                 if (res.ok) {
                     const result = await res.json();
-                    if (result.status === 'ok') {
+                    if (result.status === "ok") {
                         closeEditModal();
                         showToast('商品情報を更新しました！');
                         fetchItems();
@@ -5954,7 +6557,20 @@
             document.getElementById('add-use-custom').checked = false;
             document.getElementById('add-shipping').value = pcSettings.defaultShippingCost;
             document.getElementById('add-fee-rate').value = pcSettings.defaultFeeRatePercent;
-            document.getElementById('add-expense').value = pcSettings.defaultExpenseCost;
+            document.getElementById("add-expense").value = pcSettings.defaultExpenseCost;
+            // 初期出品ストアはアクティブプリセットのストア、無ければ最初のストア (Androidと揃える)
+            const activePreset = (pcSettings.presets || []).find(p => p.id === pcSettings.activePresetId);
+            let initialStoreId = presetStoreId(activePreset);
+            if (!initialStoreId) {
+                const firstStore = getStorePresets()[0];
+                initialStoreId = firstStore ? presetStoreId(firstStore) : "";
+            }
+            modalStoreState.add = { listed: initialStoreId ? [initialStoreId] : [], sold: "" };
+            document.getElementById("add-sold-at").value = "";
+            document.getElementById("add-external-order-id").value = "";
+            document.getElementById("add-actual-fee").value = "";
+            document.getElementById("add-cost-price").value = "";
+            renderStoreChips("add");
             clearPendingAddPhotos();
             setModalStatus('add', 'DRAFT');
             toggleCustomSettings('add');
@@ -6000,7 +6616,8 @@
                     headers: getHeaders(),
                     body: JSON.stringify({
                         title, price, soldPrice, status, description,
-                        useCustomSettings, shippingCost, feeRatePercent, expenseCost
+                        useCustomSettings, shippingCost, feeRatePercent, expenseCost,
+                        ...collectModalStoreFields("add", status)
                     })
                 });
 

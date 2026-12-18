@@ -1,6 +1,7 @@
 package com.example.myapplication.ui.screens
 
 import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -67,6 +69,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -82,6 +85,7 @@ import com.example.myapplication.data.local.DefaultSettings
 import com.example.myapplication.data.local.FeePreset
 import com.example.myapplication.data.local.TextTemplate
 import com.example.myapplication.ui.FleaMarketViewModel
+import com.example.myapplication.ui.components.parseStoreColorOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -209,12 +213,17 @@ fun SettingsStorageScreen(
         var newFeeText by remember { mutableStateOf("10") }
         var newShippingText by remember { mutableStateOf("210") }
         var newExpenseText by remember { mutableStateOf("55") }
+        var newIsStore by remember { mutableStateOf(false) }
+        var newStoreColor by remember { mutableStateOf("") }
 
         AlertDialog(
             onDismissRequest = { showAddPresetDialog = false },
             title = { Text("新しい費用プリセットを追加", style = FurimaTheme.textRoles.title) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     OutlinedTextField(
                         value = newName,
                         onValueChange = { newName = it },
@@ -246,18 +255,33 @@ fun SettingsStorageScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("preset_add_expense_input")
                     )
+                    // Phase 1b: ストア属性 (追加時は他ストアの有無によらず自由にON/OFF可)
+                    PresetStoreFields(
+                        isStore = newIsStore,
+                        onIsStoreChange = { newIsStore = it },
+                        isLastStore = false,
+                        storeColor = newStoreColor,
+                        onStoreColorChange = { newStoreColor = it },
+                        testTagPrefix = "preset_add"
+                    )
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
                         if (newName.isNotBlank()) {
+                            val newPresetId = "custom_${System.currentTimeMillis()}"
                             val newPreset = FeePreset(
-                                id = "custom_${System.currentTimeMillis()}",
+                                id = newPresetId,
                                 name = newName.trim(),
                                 feeRatePercent = (newFeeText.toIntOrNull() ?: 10).coerceAtLeast(0),
                                 shippingCost = (newShippingText.toIntOrNull() ?: 210).coerceAtLeast(0),
-                                expenseCost = (newExpenseText.toIntOrNull() ?: 55).coerceAtLeast(0)
+                                expenseCost = (newExpenseText.toIntOrNull() ?: 55).coerceAtLeast(0),
+                                // Phase 1b: ストア属性を落とさず保存する (ストア時は自身のidをstoreIdに)
+                                isStore = newIsStore,
+                                storeId = if (newIsStore) newPresetId else "",
+                                storeColor = if (newIsStore) newStoreColor else "",
+                                csvFormatHint = ""
                             )
                             presetsList.add(newPreset)
                             activePresetId = newPreset.id
@@ -295,12 +319,20 @@ fun SettingsStorageScreen(
         var editFeeText by remember(target.id) { mutableStateOf(target.feeRatePercent.toString()) }
         var editShippingText by remember(target.id) { mutableStateOf(target.shippingCost.toString()) }
         var editExpenseText by remember(target.id) { mutableStateOf(target.expenseCost.toString()) }
+        var editIsStore by remember(target.id) { mutableStateOf(target.isStore) }
+        var editStoreColor by remember(target.id) { mutableStateOf(target.storeColor.orEmpty()) }
+        // 全ストアOFF防止: このプリセット以外にストアが無ければ最後の1件として外せない
+        // (全OFFで保存すると normalizeFeePresets の自動昇格で戻ってしまうため)
+        val isLastStore = target.isStore && presetsList.none { it.isStore && it.id != target.id }
 
         AlertDialog(
             onDismissRequest = { presetToEdit = null },
             title = { Text("プリセットを編集", style = FurimaTheme.textRoles.title) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     OutlinedTextField(
                         value = editName,
                         onValueChange = { editName = it },
@@ -332,17 +364,41 @@ fun SettingsStorageScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("preset_edit_expense_input")
                     )
+                    // Phase 1b: ストア属性 (最後の1件のストアは外せない)
+                    PresetStoreFields(
+                        isStore = editIsStore,
+                        onIsStoreChange = { editIsStore = it },
+                        isLastStore = isLastStore,
+                        storeColor = editStoreColor,
+                        onStoreColorChange = { editStoreColor = it },
+                        testTagPrefix = "preset_edit"
+                    )
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
                         if (editName.isNotBlank()) {
+                            // Phase 1b: isStore/storeId/storeColor/csvFormatHint を落とさない。
+                            // ストアONで storeId が空なら自身の id を補う。元々非ストアの親ストア
+                            // 紐づけ (yupaket_mini 型) は保持し、既存ストアを OFF にした場合は
+                            // storeId/storeColor を残さない。csvFormatHint は copy で維持。
                             val updatedPreset = target.copy(
                                 name = editName.trim(),
                                 feeRatePercent = (editFeeText.toIntOrNull() ?: target.feeRatePercent).coerceAtLeast(0),
                                 shippingCost = (editShippingText.toIntOrNull() ?: target.shippingCost).coerceAtLeast(0),
-                                expenseCost = (editExpenseText.toIntOrNull() ?: target.expenseCost).coerceAtLeast(0)
+                                expenseCost = (editExpenseText.toIntOrNull() ?: target.expenseCost).coerceAtLeast(0),
+                                isStore = editIsStore,
+                                // 既存ストアを OFF にした場合は自身の ID を残さない
+                                // (残ると親ストア紐づけとして誤解釈される)。元々非ストアの
+                                // 親ストア紐づけ (yupaket_mini 型) は保持する。
+                                storeId = when {
+                                    editIsStore -> target.storeId.orEmpty().ifBlank { target.id }
+                                    !target.isStore -> target.storeId.orEmpty()
+                                    else -> ""
+                                },
+                                storeColor = if (editIsStore) editStoreColor else "",
+                                csvFormatHint = target.csvFormatHint.orEmpty()
                             )
                             val idx = presetsList.indexOfFirst { it.id == target.id }
                             if (idx >= 0) {
@@ -382,7 +438,16 @@ fun SettingsStorageScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        if (presetsList.size > 1) {
+                        // 最後の1件のストアは削除不可 (ストア0件は正規化で自動昇格して戻るため)
+                        val isLastStore = preset.isStore &&
+                            presetsList.none { it.isStore && it.id != preset.id }
+                        if (isLastStore) {
+                            Toast.makeText(
+                                context,
+                                "最後の1件のストアは削除できません。別のプリセットをストアにしてから削除してください",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        } else if (presetsList.size > 1) {
                             presetsList.removeAll { it.id == preset.id }
                             if (activePresetId == preset.id) {
                                 val fallback = presetsList.first()
@@ -687,8 +752,33 @@ fun SettingsStorageScreen(
                                                 style = FurimaTheme.textRoles.body,
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                                                 maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
                                             )
+                                            // Phase 1b: ストアプリセットの目印
+                                            if (preset.isStore) {
+                                                val dotColor = parseStoreColorOrNull(preset.storeColor)
+                                                if (dotColor != null) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(10.dp)
+                                                            .clip(CircleShape)
+                                                            .background(dotColor)
+                                                    )
+                                                }
+                                                Surface(
+                                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                                    shape = RoundedCornerShape(6.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "ストア",
+                                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                        style = FurimaTheme.textRoles.badge,
+                                                        fontWeight = FontWeight.Bold,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                                    )
+                                                }
+                                            }
                                         }
                                         Text(
                                             text = "手数料 ${preset.feeRatePercent}% / 送料 ¥${preset.shippingCost} / 経費 ¥${preset.expenseCost}",
@@ -742,7 +832,16 @@ fun SettingsStorageScreen(
                                         )
                                     }
 
-                                    if (presetsList.size > 1) {
+                                    // 最後の1件のストアは削除ボタンを出さず理由を表示する
+                                    val isLastStorePreset = preset.isStore &&
+                                        presetsList.none { it.isStore && it.id != preset.id }
+                                    if (isLastStorePreset) {
+                                        Text(
+                                            text = "最後のストア",
+                                            style = FurimaTheme.textRoles.caption,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    } else if (presetsList.size > 1) {
                                         IconButton(
                                             onClick = { presetToDelete = preset },
                                             modifier = Modifier.testTag("delete_preset_${preset.id}")

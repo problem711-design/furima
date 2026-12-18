@@ -280,6 +280,15 @@ class FleaMarketViewModel(application: Application) : AndroidViewModel(applicati
         existingFilePaths: List<String>,
         onSkippedInvalidPhotos: (Int) -> Unit = {},
         onError: (String) -> Unit = {},
+        // Phase 1b (Step 1-5): ストア・売却実績系 (すべて任意。null = 既存値維持)。
+        // actualFeeCost は updateActualFeeCost = true のときだけ反映される (null 明示リセット含む)。
+        soldAtOverride: Long? = null,
+        listedStores: String? = null,
+        soldStore: String? = null,
+        costPrice: Int? = null,
+        actualFeeCost: Int? = null,
+        updateActualFeeCost: Boolean = false,
+        externalOrderId: String? = null,
         onSuccess: () -> Unit
     ) {
         viewModelScope.launch {
@@ -291,7 +300,14 @@ class FleaMarketViewModel(application: Application) : AndroidViewModel(applicati
                     feeRatePercent = feeRatePercent, expenseCost = expenseCost,
                     useCustomSettings = useCustomSettings, imageUris = imageUris,
                     existingFilePaths = existingFilePaths,
-                    onSkippedInvalidPhotos = { skippedCount = it }
+                    onSkippedInvalidPhotos = { skippedCount = it },
+                    soldAtOverride = soldAtOverride,
+                    listedStores = listedStores,
+                    soldStore = soldStore,
+                    costPrice = costPrice,
+                    actualFeeCost = actualFeeCost,
+                    updateActualFeeCost = updateActualFeeCost,
+                    externalOrderId = externalOrderId
                 )
                 if (skippedCount > 0) onSkippedInvalidPhotos(skippedCount)
                 triggerAutoSync()
@@ -358,6 +374,14 @@ class FleaMarketViewModel(application: Application) : AndroidViewModel(applicati
     fun updateItemStatus(item: ItemEntity, newStatus: String) {
         viewModelScope.launch {
             repository.updateItemStatus(item, newStatus)
+            triggerAutoSync()
+        }
+    }
+
+    /** Phase 1b: 成約ストア明示指定版 (複数ストア出品中の成約ダイアログ用。空文字は未設定のまま)。 */
+    fun updateItemStatusWithStore(item: ItemEntity, newStatus: String, soldStore: String) {
+        viewModelScope.launch {
+            repository.updateItemStatusWithStore(item, newStatus, soldStore)
             triggerAutoSync()
         }
     }

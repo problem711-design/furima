@@ -72,6 +72,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -165,8 +166,8 @@ fun ItemDetailScreen(
     val effectiveFeePercent = currentItem.getEffectiveFeeRatePercent(defaultSettings)
     val effectiveShipping = currentItem.getEffectiveShippingCost(defaultSettings)
     val effectiveExpense = currentItem.getEffectiveExpenseCost(defaultSettings)
-    val basePrice = if (isSoldFamilyStatus(currentItem.status) && currentItem.soldPrice > 0) currentItem.soldPrice else currentItem.price
-    val calculatedFee = (basePrice * effectiveFeePercent) / 100
+    // Phase 1b: 実績手数料があればそれを表示する (利益計算 getCalculatedProfit と一致させる)
+    val calculatedFee = currentItem.getEffectiveFeeCost(defaultSettings)
     val calculatedProfit = currentItem.getCalculatedProfit(defaultSettings)
 
     val startIdx = previewStartIndex
@@ -698,6 +699,22 @@ fun ItemDetailScreen(
                         Text("出品設定価格:", color = MaterialTheme.colorScheme.onSurfaceVariant, style = FurimaTheme.textRoles.bodySmall)
                         Text(formatter.format(currentItem.price), fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.metric)
                     }
+                    // Phase 1b: 出品ストア (設定時のみ)
+                    if (currentItem.listedStoreList().isNotEmpty()) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("出品ストア:", color = MaterialTheme.colorScheme.onSurfaceVariant, style = FurimaTheme.textRoles.bodySmall)
+                            Text(
+                                text = currentItem.listedStoreList()
+                                    .joinToString("、") { defaultSettings.resolveStoreName(it) },
+                                style = FurimaTheme.textRoles.bodySmall,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = 12.dp)
+                                    .testTag("detail_listed_stores")
+                            )
+                        }
+                    }
                     if (isSoldFamilyStatus(currentItem.status)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("実際の売却価格:", color = MaterialTheme.colorScheme.onSurfaceVariant, style = FurimaTheme.textRoles.bodySmall)
@@ -709,10 +726,63 @@ fun ItemDetailScreen(
                                 Text(dateFormat.format(Date(currentItem.soldAt)), style = FurimaTheme.textRoles.bodySmall)
                             }
                         }
+                        // Phase 1b: 成約ストア・外部ID (設定時のみ)
+                        if (currentItem.soldStore.isNotBlank()) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("成約ストア:", color = MaterialTheme.colorScheme.onSurfaceVariant, style = FurimaTheme.textRoles.bodySmall)
+                                Text(
+                                    text = defaultSettings.resolveStoreName(currentItem.soldStore),
+                                    style = FurimaTheme.textRoles.bodySmall,
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(start = 12.dp)
+                                        .testTag("detail_sold_store")
+                                )
+                            }
+                        }
+                        if (currentItem.externalOrderId.isNotBlank()) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("外部商品ID / 取引ID:", color = MaterialTheme.colorScheme.onSurfaceVariant, style = FurimaTheme.textRoles.bodySmall)
+                                Text(
+                                    text = currentItem.externalOrderId,
+                                    style = FurimaTheme.textRoles.bodySmall,
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(start = 12.dp)
+                                        .testTag("detail_external_order_id")
+                                )
+                            }
+                        }
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("販売手数料 (${effectiveFeePercent}%):", color = MaterialTheme.colorScheme.onSurfaceVariant, style = FurimaTheme.textRoles.bodySmall)
-                        Text(formatter.format(calculatedFee), style = FurimaTheme.textRoles.metric)
+                        // Phase 1b: 実績手数料が設定されていれば「実績」と明示する
+                        Text(
+                            if (currentItem.actualFeeCost != null) "販売手数料 (実績):" else "販売手数料 (${effectiveFeePercent}%):",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = FurimaTheme.textRoles.bodySmall
+                        )
+                        Text(
+                            formatter.format(calculatedFee),
+                            style = FurimaTheme.textRoles.metric,
+                            modifier = if (currentItem.actualFeeCost != null) {
+                                Modifier.testTag("detail_actual_fee")
+                            } else {
+                                Modifier
+                            }
+                        )
+                    }
+                    // Phase 1b: 仕入れ原価 (> 0 のときのみ)
+                    if (currentItem.costPrice > 0) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("仕入れ原価:", color = MaterialTheme.colorScheme.onSurfaceVariant, style = FurimaTheme.textRoles.bodySmall)
+                            Text(
+                                formatter.format(currentItem.costPrice),
+                                style = FurimaTheme.textRoles.metric,
+                                modifier = Modifier.testTag("detail_cost_price")
+                            )
+                        }
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("送料:", color = MaterialTheme.colorScheme.onSurfaceVariant, style = FurimaTheme.textRoles.bodySmall)

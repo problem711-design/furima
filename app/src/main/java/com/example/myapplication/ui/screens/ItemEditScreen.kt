@@ -127,11 +127,17 @@ import com.example.myapplication.ui.components.ClaudeJobCancelDialog
 import com.example.myapplication.ui.components.ClaudeSendDialog
 import com.example.myapplication.ui.components.ListingValidationBanner
 import com.example.myapplication.ui.components.evaluateListingWarnings
+import com.example.myapplication.ui.components.ListedStoresFilterChips
 import com.example.myapplication.ui.components.PhotoPreviewDialog
+import com.example.myapplication.ui.components.SoldDatePickerDialog
+import com.example.myapplication.ui.components.SoldStoreFilterChips
+import com.example.myapplication.ui.components.effectiveStoreIdOrEmpty
 import com.example.myapplication.ui.components.PreviewPhotoItem
 import com.example.myapplication.ui.components.toPreviewPhotoItem
 import java.io.File
 import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
@@ -165,6 +171,15 @@ fun ItemEditScreen(
     var feeRatePercentText by rememberSaveable(itemId) { mutableStateOf("") }
     var shippingCostText by rememberSaveable(itemId) { mutableStateOf("") }
     var expenseCostText by rememberSaveable(itemId) { mutableStateOf("") }
+
+    // Phase 1b (Step 1-5): ストア・売却実績系 (すべて完全任意。空・未選択でもエラーにしない)
+    var listedStoresCsv by rememberSaveable(itemId) { mutableStateOf("") }
+    var soldStore by rememberSaveable(itemId) { mutableStateOf("") }
+    var soldAtMillis by rememberSaveable(itemId) { mutableStateOf(0L) } // 0 = 未設定 (保存時は既存値/現在時刻)
+    var actualFeeCostText by rememberSaveable(itemId) { mutableStateOf("") } // 空 = 料率自動計算
+    var externalOrderIdText by rememberSaveable(itemId) { mutableStateOf("") }
+    var costPriceText by rememberSaveable(itemId) { mutableStateOf("") }
+    var showSoldDatePicker by remember { mutableStateOf(false) }
 
     val newImageUris = rememberSaveable(
         itemId,
@@ -201,6 +216,12 @@ fun ItemEditScreen(
     var initialFeeRatePercentText by rememberSaveable(itemId) { mutableStateOf("") }
     var initialShippingCostText by rememberSaveable(itemId) { mutableStateOf("") }
     var initialExpenseCostText by rememberSaveable(itemId) { mutableStateOf("") }
+    var initialListedStoresCsv by rememberSaveable(itemId) { mutableStateOf("") }
+    var initialSoldStore by rememberSaveable(itemId) { mutableStateOf("") }
+    var initialSoldAtMillis by rememberSaveable(itemId) { mutableStateOf(0L) }
+    var initialActualFeeCostText by rememberSaveable(itemId) { mutableStateOf("") }
+    var initialExternalOrderIdText by rememberSaveable(itemId) { mutableStateOf("") }
+    var initialCostPriceText by rememberSaveable(itemId) { mutableStateOf("") }
     var initialExistingFilePaths by rememberSaveable(
         itemId,
         stateSaver = listSaver<List<String>, String>(
@@ -305,6 +326,12 @@ fun ItemEditScreen(
                     feeRatePercentText = item.feeRatePercent.toString()
                     shippingCostText = item.shippingCost.toString()
                     expenseCostText = item.expenseCost.toString()
+                    listedStoresCsv = item.listedStores
+                    soldStore = item.soldStore
+                    soldAtMillis = item.soldAt ?: 0L
+                    actualFeeCostText = item.actualFeeCost?.toString() ?: ""
+                    externalOrderIdText = item.externalOrderId
+                    costPriceText = if (item.costPrice > 0) item.costPrice.toString() else ""
                     existingFilePaths.clear()
                     resolvedPairs.forEach { (targetPath, _) ->
                         if (!existingFilePaths.contains(targetPath)) {
@@ -317,6 +344,9 @@ fun ItemEditScreen(
             feeRatePercentText = defaultSettings.defaultFeeRatePercent.toString()
             shippingCostText = defaultSettings.defaultShippingCost.toString()
             expenseCostText = defaultSettings.defaultExpenseCost.toString()
+            // 新規作成時はアクティブストアを出品ストアの初期値にする (Repository の既定と同じ。
+            // ユーザーが外せば空のまま保存される: 完全任意)
+            listedStoresCsv = defaultSettings.activeStoreIdOrPreset()
         }
         if (!alreadyInitialized) {
             initialTitle = titleFieldValue.text
@@ -328,6 +358,12 @@ fun ItemEditScreen(
             initialFeeRatePercentText = feeRatePercentText
             initialShippingCostText = shippingCostText
             initialExpenseCostText = expenseCostText
+            initialListedStoresCsv = listedStoresCsv
+            initialSoldStore = soldStore
+            initialSoldAtMillis = soldAtMillis
+            initialActualFeeCostText = actualFeeCostText
+            initialExternalOrderIdText = externalOrderIdText
+            initialCostPriceText = costPriceText
             initialExistingFilePaths = existingFilePaths.toList()
             isInitialized = true
         }
@@ -459,6 +495,12 @@ fun ItemEditScreen(
             feeRatePercentText != initialFeeRatePercentText ||
             shippingCostText != initialShippingCostText ||
             expenseCostText != initialExpenseCostText ||
+            listedStoresCsv != initialListedStoresCsv ||
+            soldStore != initialSoldStore ||
+            soldAtMillis != initialSoldAtMillis ||
+            actualFeeCostText != initialActualFeeCostText ||
+            externalOrderIdText != initialExternalOrderIdText ||
+            costPriceText != initialCostPriceText ||
             existingFilePaths.toList() != initialExistingFilePaths ||
             newImageUris.isNotEmpty()
         )
@@ -698,6 +740,18 @@ fun ItemEditScreen(
         )
     }
 
+    // Phase 1b: 売却日変更 (日付だけ選び、時刻は既存値を保持する)
+    if (showSoldDatePicker) {
+        SoldDatePickerDialog(
+            initialMillis = soldAtMillis.takeIf { it > 0L },
+            onDateSelected = { picked ->
+                soldAtMillis = picked
+                showSoldDatePicker = false
+            },
+            onDismiss = { showSoldDatePicker = false }
+        )
+    }
+
     val formatter = NumberFormat.getCurrencyInstance(Locale.JAPAN)
     val inputPrice = priceText.toIntOrNull() ?: 0
     val inputSoldPrice = soldPriceText.toIntOrNull() ?: inputPrice
@@ -721,7 +775,13 @@ fun ItemEditScreen(
         defaultSettings.defaultExpenseCost
     }
 
-    val calculatedFee = (basePrice * effectiveFeePercent) / 100
+    // Phase 1b: 実績手数料が入力されていれば料率計算より優先する (空欄時は料率自動)
+    val inputActualFeeCost = if (isSoldFamilyStatus(status)) {
+        actualFeeCostText.trim().toIntOrNull()?.coerceAtLeast(0)
+    } else {
+        null
+    }
+    val calculatedFee = inputActualFeeCost ?: ((basePrice * effectiveFeePercent) / 100)
     val estimatedProfit = (basePrice - calculatedFee - effectiveShipping - effectiveExpense).coerceAtLeast(0)
 
     val startPreviewIdx = previewStartIndex
@@ -1443,6 +1503,23 @@ fun ItemEditScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
+            // Phase 1b: 出品中のストア (複数選択・完全任意)
+            Text(text = "出品中のストア（複数選択・任意）", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
+            Spacer(modifier = Modifier.height(4.dp))
+            ListedStoresFilterChips(
+                storePresets = defaultSettings.storePresets(),
+                selectedStoreIds = listedStoresCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() },
+                onToggleStore = { storeId ->
+                    val current = listedStoresCsv.split(",").map { it.trim() }
+                        .filter { it.isNotEmpty() }.distinct().toMutableList()
+                    if (storeId in current) current.remove(storeId) else current.add(storeId)
+                    listedStoresCsv = current.joinToString(",")
+                },
+                testTagPrefix = "edit_listed_store_chip"
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
             // 価格入力
             OutlinedTextField(
                 value = priceText,
@@ -1466,6 +1543,83 @@ fun ItemEditScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("item_sold_price_input")
+                )
+
+                // Phase 1b: 売却日 (任意変更。未設定のまま保存すると既存値/現在時刻になる)
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = "売却日", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
+                        Text(
+                            text = if (soldAtMillis > 0L) {
+                                SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.JAPAN).format(Date(soldAtMillis))
+                            } else {
+                                "未設定（保存時に現在時刻になります）"
+                            },
+                            style = FurimaTheme.textRoles.caption,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("edit_sold_at_value")
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { showSoldDatePicker = true },
+                        modifier = Modifier.testTag("edit_sold_at_button")
+                    ) {
+                        Text("売却日を変更", style = FurimaTheme.textRoles.bodySmall)
+                    }
+                }
+
+                // Phase 1b: 成約したストア (単一選択・完全任意)
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(text = "成約したストア（任意）", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
+                Spacer(modifier = Modifier.height(4.dp))
+                SoldStoreFilterChips(
+                    storePresets = defaultSettings.storePresets(),
+                    selectedStoreId = soldStore,
+                    onSelectStore = { soldStore = it },
+                    testTagPrefix = "edit_sold_store_chip"
+                )
+
+                // Phase 1b: 実績手数料 (空欄時は料率自動計算、無料キャンペーンは 0)
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = actualFeeCostText,
+                    onValueChange = { actualFeeCostText = it },
+                    label = { Text("実績手数料 (円・空欄時は料率で自動計算、無料なら0)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("edit_actual_fee_input")
+                )
+
+                // Phase 1b: 外部商品ID / 取引ID (完全任意)
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = externalOrderIdText,
+                    onValueChange = { externalOrderIdText = it },
+                    label = { Text("外部商品ID / 取引ID (任意)") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("edit_external_order_id_input")
+                )
+
+                // Phase 1b: 仕入れ原価 (完全任意。空欄は 0)
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = costPriceText,
+                    onValueChange = { costPriceText = it },
+                    label = { Text("仕入れ原価 (円・任意)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("edit_cost_price_input")
                 )
             }
 
@@ -1523,6 +1677,22 @@ fun ItemEditScreen(
                                             feeRatePercentText = preset.feeRatePercent.toString()
                                             shippingCostText = preset.shippingCost.toString()
                                             expenseCostText = preset.expenseCost.toString()
+                                            // Phase 1b: 対応ストアを出品ストアへ自動追加し、
+                                            // 実績手数料入力をクリアして料率計算へ戻す
+                                            val presetStoreId = preset.effectiveStoreIdOrEmpty()
+                                            if (presetStoreId.isNotBlank()) {
+                                                val current = listedStoresCsv.split(",").map { it.trim() }
+                                                    .filter { it.isNotEmpty() }.distinct().toMutableList()
+                                                if (presetStoreId !in current) {
+                                                    current.add(presetStoreId)
+                                                    listedStoresCsv = current.joinToString(",")
+                                                }
+                                                // 売却系で成約ストア未選択なら補完する (PC側と揃える)
+                                                if (isSoldFamilyStatus(status) && soldStore.isBlank()) {
+                                                    soldStore = presetStoreId
+                                                }
+                                            }
+                                            actualFeeCostText = ""
                                         },
                                         label = {
                                             Text(
@@ -1597,7 +1767,11 @@ fun ItemEditScreen(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "売価 ${formatter.format(basePrice)} - 手数料(${effectiveFeePercent}%) ${formatter.format(calculatedFee)} - 送料 ${formatter.format(effectiveShipping)} - 経費 ${formatter.format(effectiveExpense)}",
+                                text = if (inputActualFeeCost != null) {
+                                    "売価 ${formatter.format(basePrice)} - 手数料(実績) ${formatter.format(calculatedFee)} - 送料 ${formatter.format(effectiveShipping)} - 経費 ${formatter.format(effectiveExpense)}"
+                                } else {
+                                    "売価 ${formatter.format(basePrice)} - 手数料(${effectiveFeePercent}%) ${formatter.format(calculatedFee)} - 送料 ${formatter.format(effectiveShipping)} - 経費 ${formatter.format(effectiveExpense)}"
+                                },
                                 style = FurimaTheme.textRoles.caption,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
@@ -1664,6 +1838,16 @@ fun ItemEditScreen(
                             useCustomSettings = useCustomSettings,
                             imageUris = newImageUris.toList(),
                             existingFilePaths = existingFilePaths.toList(),
+                            // Phase 1b: ストア・売却実績系をすべて渡す (完全任意・空でもエラーにしない)。
+                            // actualFeeCost は updateActualFeeCost = true のときだけ反映されるため必ず立てる
+                            // (空欄 = null = 料率自動計算へ戻す)。
+                            soldAtOverride = soldAtMillis.takeIf { it > 0L },
+                            listedStores = listedStoresCsv,
+                            soldStore = soldStore,
+                            costPrice = costPriceText.trim().toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                            actualFeeCost = actualFeeCostText.trim().toIntOrNull()?.coerceAtLeast(0),
+                            updateActualFeeCost = true,
+                            externalOrderId = externalOrderIdText.trim(),
                             onSkippedInvalidPhotos = { skippedCount ->
                                 Toast.makeText(
                                     context,

@@ -56,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.myapplication.data.local.DefaultSettings
 import com.example.myapplication.data.local.ItemWithPhotos
 import com.example.myapplication.ui.theme.FurimaTheme
 import com.example.myapplication.data.local.isSoldFamilyStatus
@@ -73,7 +74,10 @@ fun ItemQuickActionDialog(
     onDuplicate: () -> Unit,
     onCopyText: () -> Unit,
     onUnmerge: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    // Phase 1b: 成約ストア選択ダイアログ用 (未指定時は従来どおり即変更)
+    defaultSettings: DefaultSettings = DefaultSettings(),
+    onSelectStatusWithStore: (String, String) -> Unit = { newStatus, _ -> onSelectStatus(newStatus) }
 ) {
     val haptic = LocalHapticFeedback.current
     val item = itemWithPhotos.item
@@ -102,6 +106,23 @@ fun ItemQuickActionDialog(
     var showDeleteConfirm by remember(item.id) { mutableStateOf(false) }
     var showUnmergeConfirm by remember(item.id) { mutableStateOf(false) }
     var isSubmitting by remember(item.id) { mutableStateOf(false) }
+    // Phase 1b: 成約ストア選択待ちの遷移先ステータス (null = 選択ダイアログ非表示)
+    var pendingSoldStatus by remember(item.id) { mutableStateOf<String?>(null) }
+
+    // Phase 1b: 売却系 (SOLD/SHIPPING) への変更時、出品ストアが2件以上で成約ストア未設定の場合のみ
+    // 「成約したストアを選択」ダイアログを挟む (任意・未選択でも進める。0〜1件は即変更し、
+    // 1件の場合は Repository 側で soldStore が自動セットされる)。
+    fun requestStatusChange(newStatus: String, immediate: () -> Unit) {
+        if (isSoldFamilyStatus(newStatus) &&
+            item.listedStoreList().size >= 2 &&
+            item.soldStore.isBlank()
+        ) {
+            pendingSoldStatus = newStatus
+        } else {
+            immediate()
+            onDismiss()
+        }
+    }
 
     if (showDeleteConfirm) {
         AlertDialog(
@@ -166,6 +187,22 @@ fun ItemQuickActionDialog(
                     Text("キャンセル")
                 }
             }
+        )
+        return
+    }
+
+    // Phase 1b: 成約ストア選択 (キャンセル時はクイック操作へ戻り、ステータスは変更しない)
+    pendingSoldStatus?.let { targetStatus ->
+        SoldStoreSelectDialog(
+            storePresets = defaultSettings.storePresets(),
+            candidateStoreIds = item.listedStoreList(),
+            resolveStoreName = { storeId -> defaultSettings.resolveStoreName(storeId) },
+            onConfirm = { selectedStoreId ->
+                pendingSoldStatus = null
+                onSelectStatusWithStore(targetStatus, selectedStoreId)
+                onDismiss()
+            },
+            onDismiss = { pendingSoldStatus = null }
         )
         return
     }
@@ -280,8 +317,9 @@ fun ItemQuickActionDialog(
                         testTagName = "quick_action_toggle_status",
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onToggleStatus()
-                            onDismiss()
+                            // Phase 1b: 「売却済みにする」方向だけ成約ストア選択の対象
+                            val toggleTargetStatus = if (isSold || isDraftLike) "LISTED" else "SOLD"
+                            requestStatusChange(toggleTargetStatus) { onToggleStatus() }
                         }
                     )
 
@@ -304,8 +342,8 @@ fun ItemQuickActionDialog(
                                 onClick = {
                                     if (item.status != code) {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        onSelectStatus(code)
-                                        onDismiss()
+                                        // Phase 1b: 売却系への変更時のみ成約ストア選択を挟む場合がある
+                                        requestStatusChange(code) { onSelectStatus(code) }
                                     }
                                 },
                                 label = { Text(statusLabelOf(code), style = FurimaTheme.textRoles.caption) },

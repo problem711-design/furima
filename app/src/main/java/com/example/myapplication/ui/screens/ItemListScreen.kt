@@ -189,6 +189,12 @@ fun ItemListScreen(
                 viewModel.updateItemStatus(itemWithPhotos.item, newStatus)
                 Toast.makeText(context, "「${statusLabelOf(newStatus)}」に変更しました", Toast.LENGTH_SHORT).show()
             },
+            // Phase 1b: 複数ストア出品中は成約ストア選択ダイアログを経由する
+            defaultSettings = defaultSettings,
+            onSelectStatusWithStore = { newStatus, soldStore ->
+                viewModel.updateItemStatusWithStore(itemWithPhotos.item, newStatus, soldStore)
+                Toast.makeText(context, "「${statusLabelOf(newStatus)}」に変更しました", Toast.LENGTH_SHORT).show()
+            },
             onNavigateToEdit = {
                 // サムネ長押し→編集選択時にダイレクトに商品編集画面へ遷移
                 onNavigateToEdit(itemWithPhotos.item.id)

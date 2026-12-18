@@ -21,6 +21,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -43,6 +44,8 @@ import com.example.myapplication.data.local.DefaultSettings
 import com.example.myapplication.data.local.ItemWithPhotos
 import com.example.myapplication.data.local.statusLabelOf
 import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -65,6 +68,17 @@ fun BatchEditDialog(
     var isNegativeDelta by remember { mutableStateOf(true) }
     var priceValueText by remember { mutableStateOf("100") }
 
+    // Phase 1b (Step 1-5): 売却日・出品ストア・成約ストア・原価の一括変更 (すべて完全任意)
+    var enableSoldAt by remember { mutableStateOf(false) }
+    var batchSoldAtMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    var showBatchSoldDatePicker by remember { mutableStateOf(false) }
+    var enableListedStores by remember { mutableStateOf(false) }
+    var batchListedStoreIds by remember { mutableStateOf<List<String>>(emptyList()) }
+    var enableSoldStore by remember { mutableStateOf(false) }
+    var batchSoldStore by remember { mutableStateOf("") }
+    var enableCostPrice by remember { mutableStateOf(false) }
+    var batchCostPriceText by remember { mutableStateOf("") }
+
     val formatter = remember { NumberFormat.getCurrencyInstance(Locale.JAPAN) }
     val selectedPreset = defaultSettings.presets.firstOrNull { it.id == selectedPresetId }
         ?: defaultSettings.presets.firstOrNull()
@@ -84,11 +98,37 @@ fun BatchEditDialog(
         shippingCost = if (!useDefaultSettings && selectedPreset != null) selectedPreset.shippingCost else defaultSettings.defaultShippingCost,
         expenseCost = if (!useDefaultSettings && selectedPreset != null) selectedPreset.expenseCost else defaultSettings.defaultExpenseCost,
         priceMode = if (enablePrice) priceMode else BatchPriceMode.NONE,
-        priceValue = signedPriceValue
+        priceValue = signedPriceValue,
+        // Phase 1b: enable* が true の項目だけ反映される (売却日・成約ストアは売却系アイテムのみ)
+        soldAtMillis = if (enableSoldAt) batchSoldAtMillis else null,
+        enableSoldAt = enableSoldAt,
+        listedStores = if (enableListedStores) batchListedStoreIds.joinToString(",") else null,
+        enableListedStores = enableListedStores,
+        soldStore = if (enableSoldStore) batchSoldStore else null,
+        enableSoldStore = enableSoldStore,
+        costPrice = if (enableCostPrice) {
+            batchCostPriceText.trim().toIntOrNull()?.coerceAtLeast(0) ?: 0
+        } else {
+            null
+        },
+        enableCostPrice = enableCostPrice
     )
 
-    val hasAnyChange = enableStatus || enableCostPreset || enablePrice
+    val hasAnyChange = enableStatus || enableCostPreset || enablePrice ||
+        enableSoldAt || enableListedStores || enableSoldStore || enableCostPrice
     val sampleItem = selectedItems.firstOrNull()?.item
+
+    // Phase 1b: 一括売却日の選択 (日付だけ選び、時刻は現在の選択値を保持する)
+    if (showBatchSoldDatePicker) {
+        SoldDatePickerDialog(
+            initialMillis = batchSoldAtMillis,
+            onDateSelected = { picked ->
+                batchSoldAtMillis = picked
+                showBatchSoldDatePicker = false
+            },
+            onDismiss = { showBatchSoldDatePicker = false }
+        )
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -274,6 +314,165 @@ fun BatchEditDialog(
                                 text = "※ 変更後の価格が 0円未満になる場合は 0円に自動調整されます",
                                 style = FurimaTheme.textRoles.caption,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                // 4. Phase 1b: 売却日一括変更 (売却系アイテムのみ反映)
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("売却日を変更", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
+                            Switch(
+                                checked = enableSoldAt,
+                                onCheckedChange = { enableSoldAt = it },
+                                modifier = Modifier.testTag("batch_edit_sold_at_switch")
+                            )
+                        }
+                        if (enableSoldAt) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.JAPAN)
+                                        .format(Date(batchSoldAtMillis)),
+                                    style = FurimaTheme.textRoles.body,
+                                    modifier = Modifier.testTag("batch_edit_sold_at_value")
+                                )
+                                OutlinedButton(
+                                    onClick = { showBatchSoldDatePicker = true },
+                                    modifier = Modifier.testTag("batch_edit_sold_at_button")
+                                ) {
+                                    Text("売却日を選択", style = FurimaTheme.textRoles.bodySmall)
+                                }
+                            }
+                            Text(
+                                text = "※ 売却済み・発送準備中の商品にのみ反映されます",
+                                style = FurimaTheme.textRoles.caption,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                // 5. Phase 1b: 出品ストア一括変更 (複数選択・未選択で適用すると空になる)
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("出品ストアを変更", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
+                            Switch(
+                                checked = enableListedStores,
+                                onCheckedChange = { enableListedStores = it },
+                                modifier = Modifier.testTag("batch_edit_listed_stores_switch")
+                            )
+                        }
+                        if (enableListedStores) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            ListedStoresFilterChips(
+                                storePresets = defaultSettings.storePresets(),
+                                selectedStoreIds = batchListedStoreIds,
+                                onToggleStore = { storeId ->
+                                    batchListedStoreIds = if (storeId in batchListedStoreIds) {
+                                        batchListedStoreIds - storeId
+                                    } else {
+                                        batchListedStoreIds + storeId
+                                    }
+                                },
+                                testTagPrefix = "batch_edit_listed_store_chip"
+                            )
+                            Text(
+                                text = "※ 未選択のまま適用すると全商品の出品ストアが空になります",
+                                style = FurimaTheme.textRoles.caption,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                // 6. Phase 1b: 成約ストア一括変更 (売却系アイテムのみ反映・未選択はクリア)
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("成約ストアを変更", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
+                            Switch(
+                                checked = enableSoldStore,
+                                onCheckedChange = { enableSoldStore = it },
+                                modifier = Modifier.testTag("batch_edit_sold_store_switch")
+                            )
+                        }
+                        if (enableSoldStore) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            SoldStoreFilterChips(
+                                storePresets = defaultSettings.storePresets(),
+                                selectedStoreId = batchSoldStore,
+                                onSelectStore = { batchSoldStore = it },
+                                testTagPrefix = "batch_edit_sold_store_chip"
+                            )
+                            Text(
+                                text = "※ 売却済み・発送準備中の商品にのみ反映されます（未選択はクリア）",
+                                style = FurimaTheme.textRoles.caption,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                // 7. Phase 1b: 仕入れ原価一括変更 (空欄は 0 円)
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("仕入れ原価を変更", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
+                            Switch(
+                                checked = enableCostPrice,
+                                onCheckedChange = { enableCostPrice = it },
+                                modifier = Modifier.testTag("batch_edit_cost_price_switch")
+                            )
+                        }
+                        if (enableCostPrice) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            OutlinedTextField(
+                                value = batchCostPriceText,
+                                onValueChange = { input ->
+                                    if (input.all { it.isDigit() }) batchCostPriceText = input
+                                },
+                                label = { Text("仕入れ原価 (円・空欄は0)") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("batch_edit_cost_price_input")
                             )
                         }
                     }

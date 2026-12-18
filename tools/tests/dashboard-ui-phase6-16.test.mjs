@@ -284,3 +284,26 @@ test('番号の統一 (Build 4): AI 側の番号チェック廃止と写真ご�
     const sendFn = html.slice(html.indexOf('async function sendViewerPhotosToClaude()'));
     assert.ok(sendFn.indexOf('const listText') < sendFn.indexOf("modeSel.value === 'stamp'"), 'listText の宣言位置が番号だけ分岐より後になっている');
 });
+
+test('Phase 1b レビュー修正: 売却日入力の秒表示と最後のストア削除ガード等の契約', () => {
+    const html = readFileSync(htmlPath, 'utf8');
+    // 売却日 datetime-local 3箇所すべてに step='1' (秒まで表示・編集可能)
+    for (const id of ['batch-sold-at', 'add-sold-at', 'edit-sold-at']) {
+        const line = html.split('\n').find(l => l.includes(`id='${id}'`));
+        assert.ok(line, `#${id} が見つからない`);
+        assert.ok(line.includes("step='1'"), `#${id} に step='1' がない`);
+    }
+    // 最後の1件のストアは削除ボタン非表示 + deletePresetByIndex でもブロック
+    assert.ok(html.includes('const isLastStore = !!(p.isStore && presets.filter(x => x.isStore).length <= 1);'),
+        'renderSettingsModalLists の最後のストア判定がない');
+    assert.ok(html.includes('const isLastStore = !!(target.isStore && presets.filter(x => x.isStore).length <= 1);'),
+        'deletePresetByIndex の最後のストア判定がない');
+    assert.ok(html.includes('最後の1件のストアは削除できません'), '最後のストア削除ブロックの通知文言がない');
+    // 非ストアでは色欄を隠し、保存時も storeColor を空にする
+    assert.ok(html.includes("id='setting-preset-store-color-row'"), '#setting-preset-store-color-row がない');
+    assert.ok(html.includes('storeColor: isStore ? storeColor : ""'), '編集保存時の storeColor クリアがない');
+    assert.ok(html.includes('storeColor: isStoreInput ? storeColor : ""'), '新規保存時の storeColor クリアがない');
+    // 新規追加モーダルの初期出品ストア (アクティブストア優先、無ければ最初のストア)
+    assert.ok(html.includes('let initialStoreId = presetStoreId(activePreset);'), 'openAddModal の初期ストア決定がない');
+    assert.ok(html.includes('listed: initialStoreId ? [initialStoreId] : []'), 'openAddModal の初期 listedStores 設定がない');
+});
