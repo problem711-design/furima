@@ -143,6 +143,16 @@ internal class MaintenanceExportHelper(
         CsvExporter.exportAndShareCsv(context, items, settings)
     }
 
+    // Phase 2: 確定申告用売上CSV (対象抽出は CsvExporter.generateTaxCsvContent 側でも行う)
+    suspend fun exportTaxCsvIntent(
+        context: Context,
+        items: List<ItemWithPhotos>,
+        settings: DefaultSettings,
+        includeShipping: Boolean
+    ): Intent? = withContext(Dispatchers.IO) {
+        CsvExporter.exportAndShareTaxCsv(context, items, settings, includeShipping)
+    }
+
     fun copyListingTemplate(context: Context, itemWithPhotos: ItemWithPhotos) {
         val item = itemWithPhotos.item
         val text = buildString {

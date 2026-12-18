@@ -165,18 +165,50 @@ class FleaMarketRepository(private val context: Context) {
             var totalProfit = 0
             var listedCount = 0
             var soldCount = 0
+            var totalFees = 0
+            var totalShipping = 0
+            var totalExpenses = 0
+            var totalCostPrice = 0
+            var totalGrossProfit = 0
+            var totalPayoutEstimate = 0
+            var missingSoldAtCount = 0
 
             for (item in items) {
+                if (item.status == "MERGED" || (item.mergedParentId ?: 0) > 0) continue
                 if (isSoldFamilyStatus(item.status)) {
+                    // 注記4: 売却日未設定は期間集計に入れず警告カウントへ回す。
+                    if ((item.soldAt ?: 0L) <= 0L) {
+                        missingSoldAtCount++
+                        continue
+                    }
                     soldCount++
                     val price = if (item.soldPrice > 0) item.soldPrice else item.price
                     totalSales += price
-                    totalProfit += item.getCalculatedProfit(settings)
+                    // 注記1: 統計は未クランプ raw 利益 (原価控除後の純利益) を使う。
+                    totalProfit += item.getNetProfitRaw(settings)
+                    totalFees += item.getEffectiveFeeCost(settings)
+                    totalShipping += item.getEffectiveShippingCost(settings)
+                    totalExpenses += item.getEffectiveExpenseCost(settings)
+                    totalCostPrice += item.costPrice
+                    totalGrossProfit += item.getGrossProfitRaw(settings)
+                    totalPayoutEstimate += item.getPayoutEstimateRaw(settings)
                 } else if (item.status == "LISTED") {
                     listedCount++
                 }
             }
-            SalesSummary(totalSales, totalProfit, listedCount, soldCount)
+            SalesSummary(
+                totalSales = totalSales,
+                totalProfit = totalProfit,
+                listedCount = listedCount,
+                soldCount = soldCount,
+                totalFees = totalFees,
+                totalShipping = totalShipping,
+                totalExpenses = totalExpenses,
+                totalCostPrice = totalCostPrice,
+                totalGrossProfit = totalGrossProfit,
+                totalPayoutEstimate = totalPayoutEstimate,
+                missingSoldAtCount = missingSoldAtCount
+            )
         }
     }
 

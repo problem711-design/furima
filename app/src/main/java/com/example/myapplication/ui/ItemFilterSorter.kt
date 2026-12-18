@@ -1,164 +1,491 @@
 package com.example.myapplication.ui
 
 import com.example.myapplication.data.local.DefaultSettings
+import com.example.myapplication.data.local.ItemEntity
 import com.example.myapplication.data.local.ItemWithPhotos
 import com.example.myapplication.data.local.SalesSummary
 import com.example.myapplication.data.local.isSoldFamilyStatus
 import java.util.Calendar
+import java.util.Locale
 
 enum class SortOption(val label: String) {
-    DATE_DESC("出品が新しい順"),
-    DATE_ASC("出品が古い順"),
-    SOLD_DATE_DESC("売却日が新しい順"),
-    PRICE_DESC("価格が高い順"),
-    PRICE_ASC("価格が安い順"),
-    PROFIT_DESC("純利益が高い順")
+DATE_DESC("出品が新しい順"),
+DATE_ASC("出品が古い順"),
+SOLD_DATE_DESC("売却日が新しい順"),
+PRICE_DESC("価格が高い順"),
+PRICE_ASC("価格が安い順"),
+PROFIT_DESC("純利益が高い順")
 }
 
+// Phase 2 (Step 2-1): 期間区分を拡張。CUSTOM は customStartMs / customEndMs で範囲指定する。
 enum class TimeRange(val label: String) {
-    THIS_WEEK("今週"),
-    THIS_MONTH("今月"),
-    ALL_TIME("全期間")
+THIS_WEEK("今週"),
+THIS_MONTH("今月"),
+LAST_MONTH("先月"),
+THIS_YEAR("今年"),
+LAST_YEAR("去年"),
+ALL_TIME("全期間"),
+CUSTOM("任意期間")
+}
+
+/**
+* Phase 2: 売上集計の絞り込みオプション一式 (ViewModel の状態として保持する)。
+* ストア・外部IDは完全任意なので、未設定でもエラーにしない (計画書 注記8)。
+*/
+data class SalesFilterOptions(
+// CUSTOM の開始・終了 (epoch ms、両端含む)。null は無制限側として扱う。
+val customStartMs: Long? = null,
+val customEndMs: Long? = null,
+// true: SHIPPING (発送準備中) も売上に含める (従来動作)。false: SOLD のみ。
+val includeShippingInSales: Boolean = true,
+// "ALL" = 全ストア、"__UNSET__" = 販売ストア未設定、それ以外はストアID。
+val selectedStoreFilter: String = STORE_FILTER_ALL,
+// true のとき検索キーワードに一致する商品だけを集計する (既定 ON)。
+val linkSearchQuery: Boolean = true
+)
+
+const val STORE_FILTER_ALL = "ALL"
+const val STORE_FILTER_UNSET = "__UNSET__"
+
+/** ストア別・月別サマリーの1行分。金額はすべて未クランプ raw 値の合計 (注記1)。 */
+data class SalesBreakdownRow(
+val key: String,
+val label: String,
+val soldCount: Int = 0,
+val listedCount: Int = 0,
+val totalSales: Int = 0,
+val totalFees: Int = 0,
+val totalShipping: Int = 0,
+val totalPayoutEstimate: Int = 0,
+val totalExpenses: Int = 0,
+val totalCostPrice: Int = 0,
+val totalGrossProfit: Int = 0,
+val totalNetProfit: Int = 0
+) {
+val profitMarginPercent: Int
+get() = if (totalSales > 0) ((totalNetProfit.toDouble() / totalSales) * 100).toInt() else 0
 }
 
 data class GalleryExportResult(
-    val savedCount: Int = 0,
-    val fetchedFromServerCount: Int = 0,
-    val fallbackLocalCount: Int = 0,
-    val usedThumbnailOnlyCount: Int = 0
+val savedCount: Int = 0,
+val fetchedFromServerCount: Int = 0,
+val fallbackLocalCount: Int = 0,
+val usedThumbnailOnlyCount: Int = 0
 )
 
 internal object ItemFilterSorter {
-    fun matchesSearchQuery(text: String, query: String): Boolean {
-        val q = query.trim()
-        if (q.isBlank()) return true
-        val lowerText = text.lowercase()
+fun matchesSearchQuery(text: String, query: String): Boolean {
+val q = query.trim()
+if (q.isBlank()) return true
+val lowerText = text.lowercase()
 
-        // 1. 完全一致フレーズ検索: "..." で囲まれている場合
-        if (q.startsWith("\"") && q.endsWith("\"") && q.length > 2) {
-            val exactPhrase = q.substring(1, q.length - 1).lowercase()
-            return lowerText.contains(exactPhrase)
-        }
-
-        // 2. OR 検索: 大文字の " OR " または " | " で区切られている場合
-        if (q.contains(" OR ") || q.contains(" | ")) {
-            val terms = q.split(Regex(" OR | \\| ")).map { it.trim().lowercase() }.filter { it.isNotBlank() }
-            return terms.any { lowerText.contains(it) }
-        }
-
-        // 3. AND 検索: 半角または全角スペースで区切られた全単語を含む
-        val words = q.split(Regex("[\\s　]+")).map { it.trim().lowercase() }.filter { it.isNotBlank() }
-        return words.all { lowerText.contains(it) }
-    }
-
-    fun filterAndSortItems(
-        items: List<ItemWithPhotos>,
-        query: String,
-        status: String,
-        sort: SortOption,
-        settings: DefaultSettings
-    ): List<ItemWithPhotos> {
-        return items.filter { itemWithPhotos ->
-            val item = itemWithPhotos.item
-            val itemFullText = "${item.title} ${item.description}"
-            val matchesQuery = matchesSearchQuery(itemFullText, query)
-
-            val matchesStatus = when (status) {
-                "LISTED" -> item.status == "LISTED"
-                "SOLD" -> item.status == "SOLD"
-                "SHIPPING" -> item.status == "SHIPPING"
-                "DRAFT" -> item.status == "DRAFT" || item.status == "DRAFT_DONE"
-                else -> true
-            }
-
-            matchesQuery && matchesStatus
-        }.sortedWith { a, b ->
-            when (sort) {
-                SortOption.DATE_DESC -> b.item.createdAt.compareTo(a.item.createdAt)
-                SortOption.DATE_ASC -> a.item.createdAt.compareTo(b.item.createdAt)
-                SortOption.SOLD_DATE_DESC -> (b.item.soldAt ?: 0L).compareTo(a.item.soldAt ?: 0L)
-                SortOption.PRICE_DESC -> {
-                    val pB = if (isSoldFamilyStatus(b.item.status) && b.item.soldPrice > 0) b.item.soldPrice else b.item.price
-                    val pA = if (isSoldFamilyStatus(a.item.status) && a.item.soldPrice > 0) a.item.soldPrice else a.item.price
-                    pB.compareTo(pA)
-                }
-                SortOption.PRICE_ASC -> {
-                    val pB = if (isSoldFamilyStatus(b.item.status) && b.item.soldPrice > 0) b.item.soldPrice else b.item.price
-                    val pA = if (isSoldFamilyStatus(a.item.status) && a.item.soldPrice > 0) a.item.soldPrice else a.item.price
-                    pA.compareTo(pB)
-                }
-                SortOption.PROFIT_DESC -> {
-                    b.item.getCalculatedProfit(settings).compareTo(a.item.getCalculatedProfit(settings))
-                }
-            }
-        }
-    }
-
-    fun computePeriodSalesSummary(
-        items: List<ItemWithPhotos>,
-        settings: DefaultSettings,
-        range: TimeRange,
-        nowMillis: Long = System.currentTimeMillis()
-    ): SalesSummary {
-        val startOfPeriod = Calendar.getInstance().apply {
-            timeInMillis = nowMillis
-            when (range) {
-                TimeRange.THIS_WEEK -> {
-                    set(Calendar.DAY_OF_WEEK, firstDayOfWeek)
-                    set(Calendar.HOUR_OF_DAY, 0)
-                    set(Calendar.MINUTE, 0)
-                    set(Calendar.SECOND, 0)
-                    set(Calendar.MILLISECOND, 0)
-                }
-                TimeRange.THIS_MONTH -> {
-                    set(Calendar.DAY_OF_MONTH, 1)
-                    set(Calendar.HOUR_OF_DAY, 0)
-                    set(Calendar.MINUTE, 0)
-                    set(Calendar.SECOND, 0)
-                    set(Calendar.MILLISECOND, 0)
-                }
-                TimeRange.ALL_TIME -> {
-                    timeInMillis = 0L
-                }
-            }
-        }.timeInMillis
-
-        var totalSales = 0
-        var totalProfit = 0
-        var listedCount = 0
-        var soldCount = 0
-
-        for (itemWithPhotos in items) {
-            val item = itemWithPhotos.item
-            if (isSoldFamilyStatus(item.status)) {
-                val targetTime = item.soldAt ?: item.createdAt
-                if (targetTime >= startOfPeriod) {
-                    soldCount++
-                    val price = if (item.soldPrice > 0) item.soldPrice else item.price
-                    totalSales += price
-                    totalProfit += item.getCalculatedProfit(settings)
-                }
-            } else if (item.status == "LISTED") {
-                if (item.createdAt >= startOfPeriod || range == TimeRange.ALL_TIME) {
-                    listedCount++
-                }
-            }
-        }
-
-        return SalesSummary(totalSales, totalProfit, listedCount, soldCount)
-    }
-
-    fun buildMissingOriginalExportText(items: List<ItemWithPhotos>): String {
-        val sb = StringBuilder()
-        sb.append("【送信済み写真一覧 (サムネイル化済)】\n")
-        for (itemWithPhotos in items) {
-            sb.append("- 商品ID: ${itemWithPhotos.item.id} | タイトル: ${itemWithPhotos.item.title}\n")
-            for (photo in itemWithPhotos.photos) {
-                if (photo.isOriginalDeleted) {
-                    sb.append("  写真ID: ${photo.id}, MD5: ${photo.md5Hash.ifBlank { "なし" }}\n")
-                }
-            }
-        }
-        return sb.toString()
-    }
+// 1. 完全一致フレーズ検索: "..." で囲まれている場合
+if (q.startsWith("\"") && q.endsWith("\"") && q.length > 2) {
+val exactPhrase = q.substring(1, q.length - 1).lowercase()
+return lowerText.contains(exactPhrase)
 }
+
+// 2. OR 検索: 大文字の " OR " または " | " で区切られている場合
+if (q.contains(" OR ") || q.contains(" | ")) {
+val terms = q.split(Regex(" OR | \\| ")).map { it.trim().lowercase()}.filter { it.isNotBlank()}
+return terms.any { lowerText.contains(it)}
+}
+
+// 3. AND 検索: 半角または全角スペースで区切られた全単語を含む
+val words = q.split(Regex("[\\s　]+")).map { it.trim().lowercase()}.filter { it.isNotBlank()}
+return words.all { lowerText.contains(it)}
+}
+
+// Phase 2: 検索対象テキスト。外部商品ID (externalOrderId) でも引けるようにする。
+fun searchableText(item: ItemEntity): String =
+"${item.title} ${item.description} ${item.externalOrderId}"
+
+fun filterAndSortItems(
+items: List<ItemWithPhotos>,
+query: String,
+status: String,
+sort: SortOption,
+settings: DefaultSettings
+): List<ItemWithPhotos> {
+return items.filter { itemWithPhotos ->
+val item = itemWithPhotos.item
+val matchesQuery = matchesSearchQuery(searchableText(item), query)
+
+val matchesStatus = when (status) {
+"LISTED" -> item.status == "LISTED"
+"SOLD" -> item.status == "SOLD"
+"SHIPPING" -> item.status == "SHIPPING"
+"DRAFT" -> item.status == "DRAFT" || item.status == "DRAFT_DONE"
+else -> true
+}
+
+matchesQuery && matchesStatus
+}.sortedWith { a, b ->
+when (sort) {
+SortOption.DATE_DESC -> b.item.createdAt.compareTo(a.item.createdAt)
+SortOption.DATE_ASC -> a.item.createdAt.compareTo(b.item.createdAt)
+// 一覧ソートの soldAt?: 0L は維持する (注記4: 撤廃するのは期間集計のみ)
+SortOption.SOLD_DATE_DESC -> (b.item.soldAt?: 0L).compareTo(a.item.soldAt?: 0L)
+SortOption.PRICE_DESC -> {
+val pB = if (isSoldFamilyStatus(b.item.status) && b.item.soldPrice > 0) b.item.soldPrice else b.item.price
+val pA = if (isSoldFamilyStatus(a.item.status) && a.item.soldPrice > 0) a.item.soldPrice else a.item.price
+pB.compareTo(pA)
+}
+SortOption.PRICE_ASC -> {
+val pB = if (isSoldFamilyStatus(b.item.status) && b.item.soldPrice > 0) b.item.soldPrice else b.item.price
+val pA = if (isSoldFamilyStatus(a.item.status) && a.item.soldPrice > 0) a.item.soldPrice else a.item.price
+pA.compareTo(pB)
+}
+SortOption.PROFIT_DESC -> {
+b.item.getCalculatedProfit(settings).compareTo(a.item.getCalculatedProfit(settings))
+}
+}
+}
+}
+
+/**
+* 期間の [開始, 終了) 境界を返す。CUSTOM の customEndMs は「その時刻まで含む」
+* 指定として扱い、終了境界は +1ms する (画面側は終了日の 23:59:59.999 を渡す)。
+* customStartMs / customEndMs が null の側は無制限。開始 > 終了の場合は入れ替える。
+*/
+fun periodBounds(
+range: TimeRange,
+nowMillis: Long = System.currentTimeMillis(),
+customStartMs: Long? = null,
+customEndMs: Long? = null
+): Pair<Long, Long> {
+fun startOfDay(cal: Calendar): Calendar = cal.apply {
+set(Calendar.HOUR_OF_DAY, 0)
+set(Calendar.MINUTE, 0)
+set(Calendar.SECOND, 0)
+set(Calendar.MILLISECOND, 0)
+}
+return when (range) {
+TimeRange.THIS_WEEK -> {
+// PC ダッシュボードと揃えて月曜始まりに固定する (ロケール依存にしない、レビュー是正)
+val start = startOfDay(Calendar.getInstance().apply {
+timeInMillis = nowMillis
+firstDayOfWeek = Calendar.MONDAY
+set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
+})
+val end = (start.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 7)}
+start.timeInMillis to end.timeInMillis
+}
+TimeRange.THIS_MONTH -> {
+val start = startOfDay(Calendar.getInstance().apply {
+timeInMillis = nowMillis
+set(Calendar.DAY_OF_MONTH, 1)
+})
+val end = (start.clone() as Calendar).apply { add(Calendar.MONTH, 1)}
+start.timeInMillis to end.timeInMillis
+}
+TimeRange.LAST_MONTH -> {
+val end = startOfDay(Calendar.getInstance().apply {
+timeInMillis = nowMillis
+set(Calendar.DAY_OF_MONTH, 1)
+})
+val start = (end.clone() as Calendar).apply { add(Calendar.MONTH, -1)}
+start.timeInMillis to end.timeInMillis
+}
+TimeRange.THIS_YEAR -> {
+val start = startOfDay(Calendar.getInstance().apply {
+timeInMillis = nowMillis
+set(Calendar.DAY_OF_YEAR, 1)
+})
+val end = (start.clone() as Calendar).apply { add(Calendar.YEAR, 1)}
+start.timeInMillis to end.timeInMillis
+}
+TimeRange.LAST_YEAR -> {
+val end = startOfDay(Calendar.getInstance().apply {
+timeInMillis = nowMillis
+set(Calendar.DAY_OF_YEAR, 1)
+})
+val start = (end.clone() as Calendar).apply { add(Calendar.YEAR, -1)}
+start.timeInMillis to end.timeInMillis
+}
+TimeRange.ALL_TIME -> 0L to Long.MAX_VALUE
+TimeRange.CUSTOM -> {
+var start = customStartMs?: 0L
+var endInclusive = customEndMs?: Long.MAX_VALUE
+if (start > endInclusive) {
+val tmp = start
+start = endInclusive
+endInclusive = tmp
+}
+val endExclusive = if (endInclusive == Long.MAX_VALUE) Long.MAX_VALUE else endInclusive + 1L
+start to endExclusive
+}
+}
+}
+
+/** 販売ストア (soldStore) による絞り込み判定。 */
+fun matchesStoreFilter(item: ItemEntity, selectedStoreFilter: String): Boolean =
+when (selectedStoreFilter) {
+STORE_FILTER_ALL, "" -> true
+STORE_FILTER_UNSET -> item.soldStore.isBlank()
+else -> item.soldStore == selectedStoreFilter
+}
+
+// 出品中件数のストア判定: soldStore は未成約では空なので listedStores で見る。
+private fun matchesListedStoreFilter(item: ItemEntity, selectedStoreFilter: String): Boolean =
+when (selectedStoreFilter) {
+STORE_FILTER_ALL, "" -> true
+STORE_FILTER_UNSET -> item.listedStoreList().isEmpty()
+else -> selectedStoreFilter in item.listedStoreList()
+}
+
+private fun isExcludedFromSales(item: ItemEntity): Boolean =
+item.deletedAt!= null || item.status == "MERGED" || (item.mergedParentId?: 0) > 0
+
+// 期間判定を除く売上対象判定 (ステータス・ストア・検索連動)。
+private fun matchesSalesTarget(
+item: ItemEntity,
+includeShipping: Boolean,
+selectedStoreFilter: String,
+searchQuery: String,
+linkSearchQuery: Boolean
+): Boolean {
+if (isExcludedFromSales(item)) return false
+val statusOk = item.status == "SOLD" || (includeShipping && item.status == "SHIPPING")
+if (!statusOk) return false
+if (!matchesStoreFilter(item, selectedStoreFilter)) return false
+if (linkSearchQuery &&!matchesSearchQuery(searchableText(item), searchQuery)) return false
+return true
+}
+
+/**
+* 期間内の売上対象商品 (soldAt 設定済みのみ)。
+* 注記4: soldAt?: createdAt フォールバックは使わない。soldAt 未設定は
+* [missingSoldAtItems] 側で別枠警告として扱う。
+*/
+fun filterSoldItemsForSales(
+items: List<ItemWithPhotos>,
+range: TimeRange,
+options: SalesFilterOptions = SalesFilterOptions(),
+searchQuery: String = "",
+nowMillis: Long = System.currentTimeMillis()
+): List<ItemWithPhotos> {
+val (start, endExclusive) = periodBounds(range, nowMillis, options.customStartMs, options.customEndMs)
+return items.filter { itemWithPhotos ->
+val item = itemWithPhotos.item
+val soldAt = item.soldAt
+soldAt!= null && soldAt > 0L && soldAt >= start && soldAt < endExclusive &&
+matchesSalesTarget(
+item,
+options.includeShippingInSales,
+options.selectedStoreFilter,
+searchQuery,
+options.linkSearchQuery
+)
+}
+}
+
+/** 売却系だが売却日未設定で期間集計に入れられない商品 (警告表示用)。期間は問わない。 */
+fun missingSoldAtItems(
+items: List<ItemWithPhotos>,
+options: SalesFilterOptions = SalesFilterOptions(),
+searchQuery: String = ""
+): List<ItemWithPhotos> = items.filter { itemWithPhotos ->
+val item = itemWithPhotos.item
+((item.soldAt ?: 0L) <= 0L) &&
+matchesSalesTarget(
+item,
+options.includeShippingInSales,
+options.selectedStoreFilter,
+searchQuery,
+options.linkSearchQuery
+)
+}
+
+private fun basePriceOf(item: ItemEntity): Int =
+if (isSoldFamilyStatus(item.status) && item.soldPrice > 0) item.soldPrice else item.price
+
+private class BreakdownAccumulator(val key: String, val label: String) {
+var soldCount = 0
+var totalSales = 0
+var totalFees = 0
+var totalShipping = 0
+var totalPayoutEstimate = 0
+var totalExpenses = 0
+var totalCostPrice = 0
+var totalGrossProfit = 0
+var totalNetProfit = 0
+
+fun addSold(item: ItemEntity, settings: DefaultSettings) {
+soldCount++
+totalSales += salesBasePriceOf(item)
+// 注記1: effectiveFee = actualFeeCost?: calculatedFee、利益は未クランプ raw。
+totalFees += item.getEffectiveFeeCost(settings)
+totalShipping += item.getEffectiveShippingCost(settings)
+totalPayoutEstimate += item.getPayoutEstimateRaw(settings)
+totalExpenses += item.getEffectiveExpenseCost(settings)
+totalCostPrice += item.costPrice
+totalGrossProfit += item.getGrossProfitRaw(settings)
+totalNetProfit += item.getNetProfitRaw(settings)
+}
+
+fun toRow(listedCount: Int = 0): SalesBreakdownRow = SalesBreakdownRow(
+key = key,
+label = label,
+soldCount = soldCount,
+listedCount = listedCount,
+totalSales = totalSales,
+totalFees = totalFees,
+totalShipping = totalShipping,
+totalPayoutEstimate = totalPayoutEstimate,
+totalExpenses = totalExpenses,
+totalCostPrice = totalCostPrice,
+totalGrossProfit = totalGrossProfit,
+totalNetProfit = totalNetProfit
+)
+}
+
+fun computePeriodSalesSummary(
+items: List<ItemWithPhotos>,
+settings: DefaultSettings,
+range: TimeRange,
+nowMillis: Long = System.currentTimeMillis(),
+options: SalesFilterOptions = SalesFilterOptions(),
+searchQuery: String = ""
+): SalesSummary {
+val soldItems = filterSoldItemsForSales(items, range, options, searchQuery, nowMillis)
+val acc = BreakdownAccumulator(key = "", label = "")
+for (itemWithPhotos in soldItems) {
+acc.addSold(itemWithPhotos.item, settings)
+}
+
+// listedCount は現在の出品中在庫数 (期間不問)。PC ダッシュボードの出品中件数・
+// computeStoreBreakdown と定義を揃える (ストア絞り込み・検索連動のみ反映、レビュー是正)。
+var listedCount = 0
+for (itemWithPhotos in items) {
+val item = itemWithPhotos.item
+if (item.status!= "LISTED" || isExcludedFromSales(item)) continue
+if (!matchesListedStoreFilter(item, options.selectedStoreFilter)) continue
+if (options.linkSearchQuery &&!matchesSearchQuery(searchableText(item), searchQuery)) continue
+listedCount++
+}
+
+return SalesSummary(
+totalSales = acc.totalSales,
+totalProfit = acc.totalNetProfit,
+listedCount = listedCount,
+soldCount = acc.soldCount,
+totalFees = acc.totalFees,
+totalShipping = acc.totalShipping,
+totalExpenses = acc.totalExpenses,
+totalCostPrice = acc.totalCostPrice,
+totalGrossProfit = acc.totalGrossProfit,
+totalPayoutEstimate = acc.totalPayoutEstimate,
+missingSoldAtCount = missingSoldAtItems(items, options, searchQuery).size
+)
+}
+
+/**
+* ストア別内訳。selectedStoreFilter は無視して全ストア分を出す
+* (絞り込み中でも他ストアとの比較ができるように)。
+* 出品中件数は現在の在庫数 (期間不問、listedStores に複数あれば各ストアに数える)。
+*/
+fun computeStoreBreakdown(
+items: List<ItemWithPhotos>,
+settings: DefaultSettings,
+range: TimeRange,
+nowMillis: Long = System.currentTimeMillis(),
+options: SalesFilterOptions = SalesFilterOptions(),
+searchQuery: String = ""
+): List<SalesBreakdownRow> {
+val allStoreOptions = options.copy(selectedStoreFilter = STORE_FILTER_ALL)
+val soldItems = filterSoldItemsForSales(items, range, allStoreOptions, searchQuery, nowMillis)
+
+val accumulators = linkedMapOf<String, BreakdownAccumulator>()
+fun accumulatorFor(storeId: String): BreakdownAccumulator {
+val key = storeId.ifBlank { STORE_FILTER_UNSET}
+return accumulators.getOrPut(key) {
+BreakdownAccumulator(
+key = key,
+label = if (key == STORE_FILTER_UNSET) "未設定" else settings.resolveStoreName(key).ifBlank { key}
+)
+}
+}
+// 登録済みストアは売上ゼロでも行を出す (見落とし防止)。
+for (preset in settings.storePresets()) {
+val storeId = if (preset.storeId.isNullOrBlank()) preset.id else preset.storeId
+if (storeId.isNotBlank()) accumulatorFor(storeId)
+}
+for (itemWithPhotos in soldItems) {
+accumulatorFor(itemWithPhotos.item.soldStore).addSold(itemWithPhotos.item, settings)
+}
+
+val listedCounts = mutableMapOf<String, Int>()
+for (itemWithPhotos in items) {
+val item = itemWithPhotos.item
+if (item.status!= "LISTED" || isExcludedFromSales(item)) continue
+if (options.linkSearchQuery &&!matchesSearchQuery(searchableText(item), searchQuery)) continue
+val stores = item.listedStoreList()
+if (stores.isEmpty()) {
+listedCounts[STORE_FILTER_UNSET] = (listedCounts[STORE_FILTER_UNSET]?: 0) + 1
+} else {
+for (storeId in stores) {
+listedCounts[storeId] = (listedCounts[storeId]?: 0) + 1
+}
+}
+}
+// 出品中だけあるストア (未登録ID含む) も行を作る。
+for (storeId in listedCounts.keys) {
+accumulatorFor(if (storeId == STORE_FILTER_UNSET) "" else storeId)
+}
+
+return accumulators.values
+.map { it.toRow(listedCount = listedCounts[it.key]?: 0)}
+.sortedWith(
+compareBy<SalesBreakdownRow> { it.key == STORE_FILTER_UNSET}
+.thenByDescending { it.totalSales}
+.thenByDescending { it.soldCount}
+.thenBy { it.label}
+)
+}
+
+/** 月別サマリー (新しい月が先)。ストア・検索などの絞り込みはそのまま反映する。 */
+fun computeMonthlyBreakdown(
+items: List<ItemWithPhotos>,
+settings: DefaultSettings,
+range: TimeRange,
+nowMillis: Long = System.currentTimeMillis(),
+options: SalesFilterOptions = SalesFilterOptions(),
+searchQuery: String = ""
+): List<SalesBreakdownRow> {
+val soldItems = filterSoldItemsForSales(items, range, options, searchQuery, nowMillis)
+val accumulators = linkedMapOf<String, BreakdownAccumulator>()
+val cal = Calendar.getInstance()
+for (itemWithPhotos in soldItems) {
+val item = itemWithPhotos.item
+val soldAt = item.soldAt?: continue
+cal.timeInMillis = soldAt
+val year = cal.get(Calendar.YEAR)
+val month = cal.get(Calendar.MONTH) + 1
+val key = String.format(Locale.US, "%04d-%02d", year, month)
+val acc = accumulators.getOrPut(key) {
+BreakdownAccumulator(key = key, label = "${year}年${month}月")
+}
+acc.addSold(item, settings)
+}
+return accumulators.values.map { it.toRow()}.sortedByDescending { it.key}
+}
+
+fun buildMissingOriginalExportText(items: List<ItemWithPhotos>): String {
+val sb = StringBuilder()
+sb.append("\n")
+for (itemWithPhotos in items) {
+sb.append("- 商品ID: ${itemWithPhotos.item.id} | タイトル: ${itemWithPhotos.item.title}\n")
+for (photo in itemWithPhotos.photos) {
+if (photo.isOriginalDeleted) {
+sb.append(" 写真ID: ${photo.id}, MD5: ${photo.md5Hash.ifBlank { "なし"}}\n")
+}
+}
+}
+return sb.toString()
+}
+}
+
+// 売上金額の基準価格: 売却系かつ売却価格が入っていれば売却価格、それ以外は出品価格 (注記1)。
+private fun salesBasePriceOf(item: ItemEntity): Int =
+    if (isSoldFamilyStatus(item.status) && item.soldPrice > 0) item.soldPrice else item.price
