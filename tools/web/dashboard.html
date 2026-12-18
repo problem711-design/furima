@@ -4310,14 +4310,17 @@
         }
 
         // 既にCSVと完全一致しているか (同期済み)。決済金額が確定していない行は対象外。
-        function isCsvRowSyncedWithItem(csvRow, item) {
+        // 送料は保存値ではなく実効送料 (非カスタム時は既定送料) で比較し、
+        // 販売ストアも一致していること (soldStore 未設定は同期済みにしない)。
+        function isCsvRowSyncedWithItem(csvRow, item, storeId) {
             if (!csvRow || !item || item.status !== 'SOLD') return false;
             if (csvRow.settlementAmount == null || csvRow.feeAmount == null || csvRow.shippingAmount == null) return false;
             if (!csvRow.soldAtMs || Number(item.soldAt) !== csvRow.soldAtMs) return false;
             if (csvRow.externalOrderId && String(item.externalOrderId || '') !== csvRow.externalOrderId) return false;
             if (Number(item.soldPrice) !== csvRow.settlementAmount) return false;
             if (item.actualFeeCost == null || Number(item.actualFeeCost) !== csvRow.feeAmount) return false;
-            if (Number(item.shippingCost) !== csvRow.shippingAmount) return false;
+            if (calcItemSalesFigures(item).effectiveShipping !== csvRow.shippingAmount) return false;
+            if (!(!storeId || String(item.soldStore || '') === storeId)) return false;
             return true;
         }
 
@@ -4346,7 +4349,9 @@
         // 割り当てることで、タイトル一致の行が後続行のID一致商品を奪わない。
         // usedItemIds で同じ商品の二重割り当てを防ぐ。既に別IDが付いた商品は
         // Tier 2/3 の自動候補から外す (手動選択では選べる)。
-        function matchCsvReconcileRows(csvRows, items) {
+        function matchCsvReconcileRows(csvRows, items, opts) {
+            opts = opts || {};
+            const storeId = opts.storeId || '';
             const candidates = (items || []).filter(isCsvReconcileCandidateItem).map(item => ({
                 item: item,
                 norm: normalizeCsvTitleForMatch(item.title)
@@ -4430,7 +4435,8 @@
             const itemById = new Map(candidates.map(cand => [cand.item.id, cand.item]));
             entries.forEach(entry => {
                 const item = entry.itemId != null ? itemById.get(entry.itemId) : null;
-                entry.synced = !!item && isCsvRowSyncedWithItem(entry.csvRow, item);
+                entry.synced = !!item && isCsvRowSyncedWithItem(entry.csvRow, item, storeId);
+                entry.tierBadgeLabel = entry.badgeLabel;
                 if (entry.synced) entry.badgeLabel = '同期済み';
                 entry.autoSelectedValue = entry.selectedValue;
                 entry.checked = entry.csvRow.isSettled
@@ -4572,8 +4578,9 @@
                             ? item.feeRatePercent : (opts.defaultFeeRatePercent != null ? opts.defaultFeeRatePercent : 5)) + '%';
                     changes.push('手数料 ' + currentFee + ' → ' + formatYen(csvRow.feeAmount));
                 }
-                if (csvRow.shippingAmount != null && Number(item.shippingCost) !== csvRow.shippingAmount) {
-                    changes.push('送料 ' + formatYen(Number(item.shippingCost) || 0) + ' → ' + formatYen(csvRow.shippingAmount));
+                const effectiveShipping = calcItemSalesFigures(item).effectiveShipping;
+                if (csvRow.shippingAmount != null && effectiveShipping !== csvRow.shippingAmount) {
+                    changes.push('送料 ' + formatYen(effectiveShipping) + ' → ' + formatYen(csvRow.shippingAmount));
                 }
             }
             if (csvRow.externalOrderId && String(item.externalOrderId || '') !== csvRow.externalOrderId) {
@@ -4619,11 +4626,14 @@
                 // 最新の商品・プリセットで突き合わせる
                 await fetchSettings();
                 await fetchItemsOnly();
-                const entries = matchCsvReconcileRows(csvRows, allItems);
+                // 初期ストアは csvFormatHint が yahoo_furima のストアプリセットを優先する
+                const yahooPreset = getStorePresets().find(p => p.csvFormatHint === 'yahoo_furima');
+                const initialStoreId = yahooPreset ? (presetStoreId(yahooPreset) || 'yahoo_furima') : 'yahoo_furima';
+                const entries = matchCsvReconcileRows(csvRows, allItems, { storeId: initialStoreId });
                 csvReconcileState = {
                     fileName: file.name || '',
                     entries: entries,
-                    storeId: 'yahoo_furima',
+                    storeId: initialStoreId,
                     alignTitle: false
                 };
                 renderCsvReconcileModal();
@@ -4775,6 +4785,7 @@
                     entry.checked = checkbox.checked;
                     updateCsvReconcileSummary();
                 });
+                entry._checkboxEl = checkbox;
                 rowEl.appendChild(checkbox);
 
                 const mainEl = document.createElement('div');
@@ -4816,6 +4827,7 @@
                 else select.addEventListener('focus', () => populateCsvReconcileItemSelect(select, entry));
                 select.addEventListener('change', () => {
                     entry.selectedValue = select.value;
+                    if (!select.value) { entry.checked = false; checkbox.checked = false; }
                     refreshCsvReconcileRow(entry);
                     updateCsvReconcileSummary();
                 });
@@ -4837,7 +4849,19 @@
             if (!csvReconcileState) return;
             const storeSelect = document.getElementById('csv-reconcile-store-select');
             csvReconcileState.storeId = storeSelect ? storeSelect.value : 'yahoo_furima';
-            csvReconcileState.entries.forEach(refreshCsvReconcileRow);
+            // 販売ストアが変わると同期済み判定も変わるため再評価する
+            const itemById = new Map(allItems.map(item => [item.id, item]));
+            csvReconcileState.entries.forEach(entry => {
+                const itemId = parseInt(entry.selectedValue, 10);
+                const item = itemId > 0 ? (itemById.get(itemId) || null) : null;
+                entry.synced = !!item && isCsvRowSyncedWithItem(entry.csvRow, item, csvReconcileState.storeId);
+                entry.badgeLabel = entry.synced ? '同期済み' : (entry.tierBadgeLabel || entry.badgeLabel);
+                if (entry.synced && entry.checked) {
+                    entry.checked = false;
+                    if (entry._checkboxEl) entry._checkboxEl.checked = false;
+                }
+                refreshCsvReconcileRow(entry);
+            });
             updateCsvReconcileSummary();
         }
 

@@ -34,6 +34,7 @@ function csvContext() {
     const parts = [
         'function isItemTrashed',
         'function isSoldFamilyStatus',
+        'function calcItemSalesFigures',
         'function formatYen',
         'function decodeCsvArrayBuffer',
         'function parseCsvText',
@@ -52,7 +53,10 @@ function csvContext() {
         'function buildCsvReconcilePayload',
         'function buildCsvReconcilePreviewText'
     ].map(marker => extractJsBlock(script, marker));
-    const ctx = vm.createContext({ TextDecoder });
+    const ctx = vm.createContext({
+        TextDecoder,
+        pcSettings: { defaultFeeRatePercent: 5, defaultShippingCost: 210, defaultExpenseCost: 55 }
+    });
     vm.runInContext(parts.join('\n')
         + '\nglobalThis.__decode = decodeCsvArrayBuffer;'
         + '\nglobalThis.__parseCsv = parseCsvText;'
@@ -92,6 +96,15 @@ test('Phase 3: 入口UI・モーダル・単一script・バージョン表記の
     const renderSrc = extractJsBlock(script, 'function renderCsvReconcileModal');
     assert.ok(renderSrc.includes('titleEl.textContent = csvRow.title'), 'CSVタイトルが textContent でない');
     assert.ok(renderSrc.includes('metaEl.textContent ='), 'CSVメタ情報が textContent でない');
+    // 対象なし選択時はチェックを自動解除する
+    assert.ok(renderSrc.includes('if (!select.value) { entry.checked = false; checkbox.checked = false; }'),
+        '対象なしでチェック自動解除がない');
+    // 初期ストアは csvFormatHint で判定し、ストア変更時は同期済みを再評価する
+    const fileSelectSrc = extractJsBlock(script, 'async function handleCsvReconcileFileSelect');
+    assert.ok(fileSelectSrc.includes("p.csvFormatHint === 'yahoo_furima'"), '初期ストアの csvFormatHint 判定がない');
+    const storeChangeSrc = extractJsBlock(script, 'function onCsvReconcileStoreChange');
+    assert.ok(storeChangeSrc.includes('isCsvRowSyncedWithItem(entry.csvRow, item, csvReconcileState.storeId)'),
+        'ストア変更時の同期済み再評価がない');
 });
 
 test('Phase 3: 文字コード判定 (UTF-8 BOM / UTF-8 / Shift-JIS)', () => {
@@ -182,14 +195,15 @@ test('Phase 3: Tier1 商品ID一致と同期済み判定・既定チェック', 
     const items = [
         {
             id: 1, title: '同期済み商品タイトルです', status: 'SOLD', price: 1200, soldPrice: 1200,
-            actualFeeCost: 0, shippingCost: 160, soldAt: SOLD_AT, externalOrderId: 'z111111111'
+            actualFeeCost: 0, shippingCost: 160, useCustomSettings: true,
+            soldStore: 'yahoo_furima', soldAt: SOLD_AT, externalOrderId: 'z111111111'
         },
         {
             id: 2, title: '全然違うタイトル', status: 'LISTED', price: 1200, soldPrice: 0,
             actualFeeCost: null, shippingCost: 210, soldAt: null, externalOrderId: 'z222222222'
         }
     ];
-    const entries = ctx.__match(ctx.__parseRows(csv), items);
+    const entries = ctx.__match(ctx.__parseRows(csv), items, { storeId: 'yahoo_furima' });
     assert.equal(entries[0].tier, 'TIER1');
     assert.equal(entries[0].itemId, 1);
     assert.equal(entries[0].synced, true);
@@ -199,6 +213,49 @@ test('Phase 3: Tier1 商品ID一致と同期済み判定・既定チェック', 
     assert.equal(entries[1].itemId, 2);
     assert.equal(entries[1].synced, false);
     assert.equal(entries[1].checked, true, '売上金のTier1が既定ONでない');
+});
+
+test('Phase 3: 同期済み判定は実効送料と販売ストアで見る', () => {
+    const { ctx } = csvContext();
+    // 送料210円の行: 非カスタム商品は保存値が何でも実効送料=既定210円で一致する
+    const csv210 = yahooCsv([
+        `実効送料で一致する商品です,z121212121,"2026年12月16日 07時39分",売上金,990,1200,-,-,210,-`
+    ]);
+    const base = {
+        id: 5, title: '実効送料で一致する商品です', status: 'SOLD', price: 1200, soldPrice: 1200,
+        actualFeeCost: 0, shippingCost: 999, useCustomSettings: false,
+        soldStore: 'yahoo_furima', soldAt: SOLD_AT, externalOrderId: 'z121212121'
+    };
+    let entries = ctx.__match(ctx.__parseRows(csv210), [base], { storeId: 'yahoo_furima' });
+    assert.equal(entries[0].synced, true, '実効送料一致なのに同期済みでない');
+    assert.equal(entries[0].checked, false);
+
+    // soldStore 未設定は同期済みにしない (既定ONで反映対象になる)
+    entries = ctx.__match(ctx.__parseRows(csv210), [{ ...base, soldStore: '' }], { storeId: 'yahoo_furima' });
+    assert.equal(entries[0].synced, false, 'soldStore未設定が同期済みになっている');
+    assert.equal(entries[0].checked, true);
+
+    // 別ストアが成約ストアなら同期済みにしない
+    entries = ctx.__match(ctx.__parseRows(csv210), [{ ...base, soldStore: 'mercari' }], { storeId: 'yahoo_furima' });
+    assert.equal(entries[0].synced, false, '別ストア成約が同期済みになっている');
+
+    // 送料160円の行: 非カスタム商品の保存値160は実効送料210と食い違うので同期済みでない
+    const csv160 = yahooCsv([
+        `保存値だけ一致する商品です,z343434343,"2026年12月16日 07時39分",売上金,1040,1200,-,-,160,-`
+    ]);
+    const stale = {
+        ...base, id: 6, title: '保存値だけ一致する商品です',
+        shippingCost: 160, externalOrderId: 'z343434343'
+    };
+    entries = ctx.__match(ctx.__parseRows(csv160), [stale], { storeId: 'yahoo_furima' });
+    assert.equal(entries[0].synced, false, '実効送料が違うのに同期済みになっている');
+    assert.equal(entries[0].checked, true);
+
+    // プレビューの送料表示も実効送料 (既定210円) を現在値として出す
+    const text = ctx.__preview(entries[0], stale, {
+        storeId: 'yahoo_furima', storeName: 'Yahoo!フリマ', alignTitle: false, defaultFeeRatePercent: 5
+    });
+    assert.match(text, /送料 ¥210 → ¥160/);
 });
 
 test('Phase 3: Tier2 タイトル前方包含＋決済金額一致 (42文字切り詰め・売却系/日付近接優先)', () => {

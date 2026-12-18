@@ -969,7 +969,8 @@ internal partial class FurimaServerNative
                         int mergedParentId = item.ContainsKey("mergedParentId") ? ParseIntSafe(item["mergedParentId"], 0) : 0;
                         if (curStatus == "MERGED" || mergedParentId > 0) { skippedCount++; continue; }
 
-                        if (!ApplyReconcileUpdateToItem(item, entry, fallbackStoreId, nowMs))
+                        if (!ApplyReconcileUpdateToItem(item, entry, fallbackStoreId, nowMs,
+                                defaults.defaultFeeRatePercent, defaults.defaultExpenseCost))
                         {
                             skippedCount++;
                             continue;
@@ -1505,7 +1506,8 @@ internal partial class FurimaServerNative
     // Phase 3: batch-reconcile の updates 1 件をアイテム辞書へ適用する核ロジック。
     // 不正ステータス・MERGED 等で適用できない場合は false を返し、辞書は変更しない。
     // ファイル IO (説明文 txt) と子 statusLabel 連動は呼び出し側が行う。
-    internal static bool ApplyReconcileUpdateToItem(Dictionary<string, object> item, JObject entry, string fallbackStoreId, long nowMs)
+    internal static bool ApplyReconcileUpdateToItem(Dictionary<string, object> item, JObject entry, string fallbackStoreId, long nowMs,
+        int defaultFeeRatePercent, int defaultExpenseCost)
     {
         if (item == null || entry == null) return false;
 
@@ -1543,7 +1545,8 @@ internal partial class FurimaServerNative
         int shipping = item.ContainsKey("shippingCost") && item["shippingCost"] != null ? ParseIntSafe(item["shippingCost"], 210) : 210;
         int feeRate = item.ContainsKey("feeRatePercent") && item["feeRatePercent"] != null ? ParseIntSafe(item["feeRatePercent"], 5) : 5;
         int expense = item.ContainsKey("expenseCost") && item["expenseCost"] != null ? ParseIntSafe(item["expenseCost"], 55) : 55;
-        bool useCustom = item.ContainsKey("useCustomSettings") && ParseBoolSafe(item["useCustomSettings"], false);
+        bool wasCustom = item.ContainsKey("useCustomSettings") && ParseBoolSafe(item["useCustomSettings"], false);
+        bool useCustom = wasCustom;
         if (HasNonNullToken(entry, "shippingCost"))
         {
             shipping = Math.Max(0, ParseIntSafe(entry["shippingCost"], shipping));
@@ -1560,12 +1563,20 @@ internal partial class FurimaServerNative
             useCustom = true;
         }
         if (HasNonNullToken(entry, "useCustomSettings") && ParseBoolSafe(entry["useCustomSettings"], false)) useCustom = true;
+        // 非カスタムからカスタムへ昇格する場合は、entry 未指定の料率・梱包費に
+        // 現在の既定値を引き継ぐ (古い保存値やハードコード値の固定化を防ぐ)。
+        // 既にカスタムだった商品の値はそのまま維持する。
+        if (!wasCustom && useCustom)
+        {
+            if (!HasNonNullToken(entry, "feeRatePercent")) feeRate = Math.Max(0, defaultFeeRatePercent);
+            if (!HasNonNullToken(entry, "expenseCost")) expense = Math.Max(0, defaultExpenseCost);
+        }
 
         string listedStores = NormalizeListedStores(GetItemStringSafe(item, "listedStores"));
         if (HasNonNullToken(entry, "listedStores")) listedStores = NormalizeListedStores(entry["listedStores"].ToString());
         string soldStore = GetItemStringSafe(item, "soldStore").Trim();
         if (HasNonNullToken(entry, "soldStore")) soldStore = entry["soldStore"].ToString().Trim();
-        else if (soldFamily && !string.IsNullOrWhiteSpace(fallbackStoreId)) soldStore = fallbackStoreId.Trim();
+        else if (soldFamily && string.IsNullOrWhiteSpace(soldStore) && !string.IsNullOrWhiteSpace(fallbackStoreId)) soldStore = fallbackStoreId.Trim();
         string externalOrderId = GetItemStringSafe(item, "externalOrderId").Trim();
         if (HasNonNullToken(entry, "externalOrderId")) externalOrderId = entry["externalOrderId"].ToString().Trim();
         int costPrice = Math.Max(0, ParseIntSafe(item.ContainsKey("costPrice") ? item["costPrice"] : null, 0));
