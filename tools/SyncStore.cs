@@ -20,6 +20,17 @@ public class FeePresetConfig
     public string csvFormatHint { get; set; }
 }
 
+// ストア分離ステップ1: 販路としての「ストア」独立エンティティ。
+// 同期フォルダ設定の StoreConfig と名称衝突しないよう SalesStoreConfig とする。
+// JSON キーは DefaultSettingsConfig.stores ("stores")。手数料率は持たない (確定決定2)。
+public class SalesStoreConfig
+{
+    public string id { get; set; }
+    public string name { get; set; }
+    public string storeColor { get; set; }
+    public string csvFormatHint { get; set; }
+}
+
 public class TextTemplateConfig
 {
     public string id { get; set; }
@@ -34,6 +45,9 @@ public class DefaultSettingsConfig
     public int defaultExpenseCost { get; set; }
     public string activePresetId { get; set; }
     public List<FeePresetConfig> presets { get; set; }
+    // ストア分離ステップ1: 独立ストア一覧。旧 JSON では null (キー無し) になるため、
+    // 読込・保存時の正規化でプリセットからマイグレーションして復元する。
+    public List<SalesStoreConfig> stores { get; set; }
     public List<TextTemplateConfig> titleTemplates { get; set; }
     public List<TextTemplateConfig> descriptionTemplates { get; set; }
     public List<TextTemplateConfig> promptTemplates { get; set; }
@@ -54,11 +68,152 @@ public class DefaultSettingsConfig
                 new FeePresetConfig { id = "rakuma", name = "楽天ラクマ (かんたんラクマパック)", feeRatePercent = 10, shippingCost = 180, expenseCost = 55, isStore = true, storeId = "rakuma", storeColor = "#2563EB", csvFormatHint = "" },
                 new FeePresetConfig { id = "yupaket_mini", name = "ゆうパケットポストmini", feeRatePercent = 5, shippingCost = 160, expenseCost = 20, isStore = false, storeId = "yahoo_furima", storeColor = "", csvFormatHint = "" }
             },
+            stores = CreateDefaultStores(),
             titleTemplates = new List<TextTemplateConfig>(),
             descriptionTemplates = new List<TextTemplateConfig>(),
             promptTemplates = new List<TextTemplateConfig>(),
             settingsUpdatedAt = 0
         };
+    }
+
+    public static List<SalesStoreConfig> CreateDefaultStores()
+    {
+        return new List<SalesStoreConfig>
+        {
+            new SalesStoreConfig { id = "yahoo_furima", name = "Yahoo!フリマ", storeColor = "#EF4444", csvFormatHint = "yahoo_furima" },
+            new SalesStoreConfig { id = "mercari", name = "メルカリ", storeColor = "#DC2626", csvFormatHint = "" },
+            new SalesStoreConfig { id = "rakuma", name = "楽天ラクマ", storeColor = "#2563EB", csvFormatHint = "" }
+        };
+    }
+
+    // 初回マイグレーション時のみ既定3ストア名を純粋なサイト名へ整理する (確定決定3)。
+    private static string PureStoreName(string storeId)
+    {
+        if (storeId == "yahoo_furima") return "Yahoo!フリマ";
+        if (storeId == "mercari") return "メルカリ";
+        if (storeId == "rakuma") return "楽天ラクマ";
+        return null;
+    }
+
+    private static string EffectivePresetStoreId(FeePresetConfig preset)
+    {
+        if (preset == null) return "";
+        if (!string.IsNullOrWhiteSpace(preset.storeId)) return preset.storeId;
+        return preset.isStore ? (preset.id ?? "") : "";
+    }
+
+    // 旧形式 (stores 欠落) からのマイグレーション。isStore プリセットの実効ストアIDを
+    // そのまま stores[].id へ継承し、既定3ストアだけ純粋なサイト名へ整理する。
+    // ユーザー独自追加ストアは既存の名称・ID・色・ヒントのまま移行する。
+    public static List<SalesStoreConfig> MigrateStoresFromPresets(List<FeePresetConfig> presets)
+    {
+        var result = new List<SalesStoreConfig>();
+        if (presets == null) return result;
+        var seen = new HashSet<string>();
+        foreach (var preset in presets)
+        {
+            if (preset == null || !preset.isStore) continue;
+            string storeId = EffectivePresetStoreId(preset);
+            if (string.IsNullOrWhiteSpace(storeId) || seen.Contains(storeId)) continue;
+            seen.Add(storeId);
+            string pureName = PureStoreName(storeId);
+            result.Add(new SalesStoreConfig
+            {
+                id = storeId,
+                name = pureName != null ? pureName : (string.IsNullOrEmpty(preset.name) ? storeId : preset.name),
+                storeColor = preset.storeColor ?? "",
+                csvFormatHint = preset.csvFormatHint ?? ""
+            });
+        }
+        return result;
+    }
+
+    // stores とプリセット legacy フィールドの整合正規化 (Android 側と同じ意味論)。
+    // - presets の isStore 自動昇格 (NormalizeFeePresets) を先に行う。
+    // - stores の null 文字列補正・空ID/重複除去、isStore プリセット分は欠けていれば補う。
+    // - 結果が0件ならマイグレーション、それでも0件なら既定ストアへ戻す (0件保護)。
+    // - stores を正としてプリセットの isStore / storeColor / csvFormatHint を導出する
+    //   (旧クライアント・既存 UI の isStore 前提を壊さない互換層)。
+    // 変更があった場合に true を返す (読込時の再保存判定用)。
+    public static bool NormalizeStoresAndPresets(DefaultSettingsConfig settings)
+    {
+        if (settings == null) return false;
+        bool changed = NormalizeFeePresets(settings.presets);
+        var seen = new HashSet<string>();
+        var normalized = new List<SalesStoreConfig>();
+        if (settings.stores != null)
+        {
+            foreach (var store in settings.stores)
+            {
+                if (store == null) { changed = true; continue; }
+                string id = store.id ?? "";
+                if (string.IsNullOrWhiteSpace(id) || seen.Contains(id)) { changed = true; continue; }
+                seen.Add(id);
+                if (store.name == null || store.name.Length == 0) { store.name = id; changed = true; }
+                if (store.storeColor == null) { store.storeColor = ""; changed = true; }
+                if (store.csvFormatHint == null) { store.csvFormatHint = ""; changed = true; }
+                normalized.Add(store);
+            }
+        }
+        else
+        {
+            changed = true;
+        }
+        foreach (var migrated in MigrateStoresFromPresets(settings.presets))
+        {
+            if (!seen.Contains(migrated.id))
+            {
+                seen.Add(migrated.id);
+                normalized.Add(migrated);
+                changed = true;
+            }
+        }
+        if (normalized.Count == 0)
+        {
+            normalized = CreateDefaultStores();
+            changed = true;
+        }
+        if (settings.stores == null || settings.stores.Count != normalized.Count)
+        {
+            changed = true;
+        }
+        settings.stores = normalized;
+
+        // legacy フィールド導出: 自身の id と一致するストアがあり、storeId が空か
+        // 自身の id のプリセットだけ isStore とする。storeId が他ストアを指す
+        // プリセットは発送プリセットとして isStore=false のまま。
+        var storeById = new Dictionary<string, SalesStoreConfig>();
+        foreach (var store in normalized) storeById[store.id] = store;
+        if (settings.presets != null)
+        {
+            foreach (var preset in settings.presets)
+            {
+                if (preset == null) continue;
+                string presetId = preset.id ?? "";
+                SalesStoreConfig store;
+                bool hasStore = storeById.TryGetValue(presetId, out store);
+                string presetStoreId = preset.storeId ?? "";
+                if (hasStore && (string.IsNullOrWhiteSpace(presetStoreId) || presetStoreId == presetId))
+                {
+                    if (!preset.isStore) { preset.isStore = true; changed = true; }
+                    if (preset.storeId != presetId) { preset.storeId = presetId; changed = true; }
+                    string color = store.storeColor ?? "";
+                    string hint = store.csvFormatHint ?? "";
+                    if (preset.storeColor != color) { preset.storeColor = color; changed = true; }
+                    if (preset.csvFormatHint != hint) { preset.csvFormatHint = hint; changed = true; }
+                }
+                else if (preset.isStore && !hasStore &&
+                    (string.IsNullOrWhiteSpace(presetStoreId) || presetStoreId == presetId))
+                {
+                    preset.isStore = false;
+                    preset.storeId = "";
+                    preset.storeColor = "";
+                    preset.csvFormatHint = "";
+                    changed = true;
+                }
+            }
+        }
+        return changed;
     }
 
     public DefaultSettingsConfig Clone()
@@ -71,6 +226,7 @@ public class DefaultSettingsConfig
             activePresetId = this.activePresetId,
             settingsUpdatedAt = this.settingsUpdatedAt,
             presets = new List<FeePresetConfig>(),
+            stores = new List<SalesStoreConfig>(),
             titleTemplates = new List<TextTemplateConfig>(),
             descriptionTemplates = new List<TextTemplateConfig>(),
             promptTemplates = new List<TextTemplateConfig>()
@@ -91,6 +247,20 @@ public class DefaultSettingsConfig
                     storeId = p.storeId ?? "",
                     storeColor = p.storeColor ?? "",
                     csvFormatHint = p.csvFormatHint ?? ""
+                });
+            }
+        }
+        if (this.stores != null)
+        {
+            foreach (var store in this.stores)
+            {
+                if (store == null) continue;
+                copy.stores.Add(new SalesStoreConfig
+                {
+                    id = store.id,
+                    name = store.name,
+                    storeColor = store.storeColor ?? "",
+                    csvFormatHint = store.csvFormatHint ?? ""
                 });
             }
         }
@@ -530,6 +700,8 @@ public static class SyncStore
                 {
                     _currentConfig.defaultSettings.presets = DefaultSettingsConfig.CreateDefault().presets;
                 }
+                // ストア分離ステップ1: stores 欠落 (旧 store.json) はここでも復元する。
+                DefaultSettingsConfig.NormalizeStoresAndPresets(_currentConfig.defaultSettings);
                 if (_currentConfig.defaultSettings.titleTemplates == null)
                 {
                     _currentConfig.defaultSettings.titleTemplates = new List<TextTemplateConfig>();
@@ -664,10 +836,11 @@ public static class SyncStore
             {
                 settings.presets = DefaultSettingsConfig.CreateDefault().presets;
             }
-            // Phase 1a: 保存時にもストア属性を正規化する (旧クライアントからの
-            // isStore 無し設定でストアが全滅しないようにする)。Monotonic / IfNewer /
-            // テンプレート登録もすべてこの保存経路を通る。
-            DefaultSettingsConfig.NormalizeFeePresets(settings.presets);
+            // Phase 1a + ストア分離ステップ1: 保存時にもストア属性と stores を正規化する
+            // (旧クライアントからの stores 無し設定はプリセットからマイグレーション復元し、
+            // ストアが全滅しないようにする)。Monotonic / IfNewer / テンプレート登録も
+            // すべてこの保存経路を通る。
+            DefaultSettingsConfig.NormalizeStoresAndPresets(settings);
             if (settings.titleTemplates == null)
             {
                 settings.titleTemplates = new List<TextTemplateConfig>();
@@ -946,9 +1119,9 @@ public static class SyncStore
                         cfg.defaultSettings = DefaultSettingsConfig.CreateDefault();
                         dirty = true;
                     }
-                    // Phase 1a: 旧 store.json (isStore キー無し) の読込後正規化。
-                    // 補正が入ったら dirty として書き戻す。
-                    if (DefaultSettingsConfig.NormalizeFeePresets(cfg.defaultSettings.presets))
+                    // Phase 1a + ストア分離ステップ1: 旧 store.json (isStore / stores
+                    // キー無し) の読込後正規化。補正が入ったら dirty として書き戻す。
+                    if (DefaultSettingsConfig.NormalizeStoresAndPresets(cfg.defaultSettings))
                     {
                         dirty = true;
                     }

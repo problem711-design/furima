@@ -1,6 +1,6 @@
 # 開発進捗・引き継ぎログ (Progress & Handover Log)
 
-**現在バージョン: `v1.7 (Build 10)` (`versionName = "1.7"`, `versionCode = 1710`)**（2026-12-18 時点）
+**現在バージョン: `v1.7 (Build 11)` (`versionName = "1.7"`, `versionCode = 1711`)**（2026-12-18 時点）
 
 本ドキュメントは、第2世代アーキテクチャ（母艦PCマスターサーバー型 ＆ MD5ハッシュ差分同期構成）の現行構成、実装・レビュー規則、および主要マイルストーンを管理するための引き継ぎ台帳です。過去のフェーズ別詳細ログ・計画書・レビュー台帳は [`docs/archive/`](docs/archive/) に整理・保管しています。
 
@@ -50,7 +50,18 @@
 
 ## 3. 主要マイルストーン履歴（整理版）
 
-### `v1.7 (Build 10)` — 2026-12-18（最新）
+### `v1.7 (Build 11)` — 2026-12-18（最新）
+
+ストア分離・絞り込み検索強化・設定プルダウン化（計画書 `PLAN_STORE_SEPARATION_FILTER_DROPDOWNS.md`）のステップ1（基盤・サーバー同期・マイグレーション）を実装。UI 刷新はステップ2（PC）・ステップ3（Android）で、既存 UI の見た目・操作は変更していない。
+
+- 独立ストアモデル: 設定に `stores` 配列（`id` / `name` / `storeColor` / `csvFormatHint`、JSON キー `"stores"`）を新設し、発送プリセットは手数料率・送料・経費・親ストア参照（`storeId`）の純粋なプリセットへ分離。手数料率は従来どおりプリセット単体で保持（確定決定2）。PC サーバー側の型名は同期フォルダ設定 `StoreConfig` と衝突しない `SalesStoreConfig`
+- マイグレーション: `stores` 欠落の旧 JSON（Android ローカル保存・PC `store.json`・同期受信）を検知したら、isStore プリセットの実効ストアIDをそのまま `stores[].id` へ継承して復元。初回移行時のみ既定3ストア名を純粋なサイト名（「Yahoo!フリマ」「メルカリ」「楽天ラクマ」）へ整理し、独自追加ストアは既存の名称・ID・色のまま移行。`listedStores` / `soldStore` は書き換えない
+- 双方向同期互換: プリセットの legacy フィールド（`isStore` / `storeColor` / `csvFormatHint`）は読み書きとも維持し、`stores` を正として導出する互換層を追加。既存 UI のプリセット isStore 切替・削除・色変更は保存時に `stores` へ反映され、最後の1件のストアは正規化でも0件にならない（0件保護）。旧クライアント送信（`stores` 無し）はサーバー側でマイグレーション復元、旧サーバー応答（`stores` キー無し）は Android 側で復元
+- 判定ヘルパー基盤: 状態連動ストア判定 `matchesStoreSetByStatus`（下書き・出品中は `listedStores` 基準、発送準備中・売却済は `soldStore` 基準、空集合＝全ストア、`__UNSET__` 判定）、売上判定 `matchesSalesTargetStores`、複数ストア選択の要約ラベル生成、検索対象 `searchScope`（ALL / TITLE / DESCRIPTION）の型定義を Android（Kotlin）と PC ダッシュボード（JS）の両方に用意（UI 組み込みはステップ2/3）
+- テスト: Android 単体テスト（マイグレーション・0件保護・legacy 導出・プリセット操作反映・判定ヘルパー・DTO 互換）、JS 契約テスト（`tools/tests/store-separation.test.mjs`）、C# テスト（マイグレーション・正規化・永続化）を追加。バージョン表記 4 か所を Build 11 / 1711 へ統一
+- **push 承認待ち（ユーザー承認後に 1 回だけ push）**
+
+### `v1.7 (Build 10)` — 2026-12-18
 
 売上・複数ストア・CSV 対応（計画書 `PLAN_SALES_DASHBOARD_STORES_CSV.md`）の Phase 3（公式 CSV 突き合わせ、Step 3-1/3-2）を実装。これで同計画の Phase 1〜3 が揃う。
 
@@ -59,7 +70,7 @@
 - 計画書訂正: 実 CSV ファイル検証結果を計画書 §5 に反映（10 列構成、タイトル切り詰め 42 文字、売上＝決済金額−販売手数料−送料の検算式、決済金額が売却価格の源泉・販売手数料「-」は 0 円、受取連絡待ち行の形式、末尾カンマは実ファイルに無し）
 - テスト: C# テストに突合適用ロジック（売却反映・実績手数料 null 維持/0 保持/負値丸め・出品ストア追記・非売却系リセット・新規作成の既定値と利益計算）の検証を追加。バージョン表記 4 か所を Build 10 / 1710 へ統一
 - レビュー: AIStudio 経由で実施（レビュー文書 `docs/REVIEW_PHASE3_YAHOO_CSV.md`）。高0・中2・低3（カスタム設定昇格時の既定値引き継ぎ、同期済み判定の実効送料・販売ストア確認、soldStore 上書き防止、対象なし選択時のチェック自動解除、初期ストアの csvFormatHint 判定）を全件修正済み
-- **push 承認待ち（ユーザー承認後に 1 回だけ push）**
+- push 済み（コミット `ff39fba`、CI #144 Success）
 
 ### `v1.7 (Build 9)` — 2026-12-18
 

@@ -139,8 +139,12 @@ class FleaMarketRepository(private val context: Context) {
     fun removePendingPhotoDeletions(recorded: Map<String, Set<String>>) = tombstoneStore.removePendingPhotoDeletions(recorded)
     fun releasePendingPhotoDeletion(syncUuid: String, md5Hash: String) = tombstoneStore.releasePendingPhotoDeletion(syncUuid, md5Hash)
 
-    fun updateDefaultSettings(newSettings: DefaultSettings, stampNow: Boolean = true) {
-        defaultSettingsManager.updateSettings(newSettings, stampNow)
+    fun updateDefaultSettings(
+        newSettings: DefaultSettings,
+        stampNow: Boolean = true,
+        syncStoresFromPresetChanges: Boolean = true
+    ) {
+        defaultSettingsManager.updateSettings(newSettings, stampNow, syncStoresFromPresetChanges)
     }
 
     fun getAllActiveItemsWithPhotos(): Flow<List<ItemWithPhotos>> = dao.getAllActiveItemsWithPhotos()

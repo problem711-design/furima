@@ -4,8 +4,12 @@ import android.content.Context
 import com.example.myapplication.data.FleaMarketRepository
 import com.example.myapplication.data.local.DefaultSettings
 import com.example.myapplication.data.local.FeePreset
+import com.example.myapplication.data.local.StoreDefinition
 import com.example.myapplication.data.local.TextTemplate
+import com.example.myapplication.data.local.deriveLegacyPresetStoreFields
+import com.example.myapplication.data.local.migrateStoresFromPresets
 import com.example.myapplication.data.local.normalizeFeePresets
+import com.example.myapplication.data.local.normalizeStores
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.CancellationException
@@ -67,6 +71,14 @@ internal class PcServerTransport(
                     csvFormatHint = p.csvFormatHint
                 )
             },
+            stores = settings.stores.map { store ->
+                SyncStoreDefinitionDto(
+                    id = store.id,
+                    name = store.name,
+                    storeColor = store.storeColor,
+                    csvFormatHint = store.csvFormatHint
+                )
+            },
             titleTemplates = settings.titleTemplates.map { t ->
                 SyncTextTemplateDto(id = t.id, name = t.name, content = t.content)
             },
@@ -95,17 +107,36 @@ internal class PcServerTransport(
                 csvFormatHint = p.csvFormatHint.orEmpty()
             )
         }.ifEmpty { base.presets })
-        val resolvedActiveId = if (mergedPresets.any { it.id == dto.activePresetId }) {
+        // ストア分離ステップ1: stores が来ていればそれを正とし、旧サーバー (キー無し)
+        // ならプリセットからマイグレーションして復元する。
+        val resolvedStores = if (dto.stores != null) {
+            normalizeStores(
+                dto.stores.map { store ->
+                    StoreDefinition(
+                        id = store.id,
+                        name = store.name,
+                        storeColor = store.storeColor.orEmpty(),
+                        csvFormatHint = store.csvFormatHint.orEmpty()
+                    )
+                },
+                mergedPresets
+            )
+        } else {
+            normalizeStores(migrateStoresFromPresets(mergedPresets), mergedPresets)
+        }
+        val derivedPresets = deriveLegacyPresetStoreFields(mergedPresets, resolvedStores)
+        val resolvedActiveId = if (derivedPresets.any { it.id == dto.activePresetId }) {
             dto.activePresetId
         } else {
-            mergedPresets.firstOrNull()?.id ?: base.activePresetId
+            derivedPresets.firstOrNull()?.id ?: base.activePresetId
         }
         return base.copy(
             defaultFeeRatePercent = dto.defaultFeeRatePercent.coerceAtLeast(0),
             defaultShippingCost = dto.defaultShippingCost.coerceAtLeast(0),
             defaultExpenseCost = dto.defaultExpenseCost.coerceAtLeast(0),
             activePresetId = resolvedActiveId,
-            presets = mergedPresets,
+            presets = derivedPresets,
+            stores = resolvedStores,
             titleTemplates = dto.titleTemplates.map { t ->
                 TextTemplate(id = t.id, name = t.name, content = t.content)
             },
@@ -136,7 +167,8 @@ internal class PcServerTransport(
                     if (serverDto != null && serverDto.settingsUpdatedAt > 0L) {
                         repository.updateDefaultSettings(
                             applyServerSettingsDto(serverDto, repository.defaultSettings.value),
-                            stampNow = false
+                            stampNow = false,
+                            syncStoresFromPresetChanges = false
                         )
                     }
                 }
@@ -197,7 +229,8 @@ internal class PcServerTransport(
                     serverDto.settingsUpdatedAt > localSettings.settingsUpdatedAt -> {
                         repository.updateDefaultSettings(
                             applyServerSettingsDto(serverDto, localSettings),
-                            stampNow = false
+                            stampNow = false,
+                            syncStoresFromPresetChanges = false
                         )
                     }
                     localSettings.settingsUpdatedAt > serverDto.settingsUpdatedAt -> {
@@ -234,7 +267,8 @@ internal class PcServerTransport(
                 if (serverDto.settingsUpdatedAt >= localSettings.settingsUpdatedAt) {
                     repository.updateDefaultSettings(
                         applyServerSettingsDto(serverDto, localSettings),
-                        stampNow = false
+                        stampNow = false,
+                        syncStoresFromPresetChanges = false
                     )
                 } else {
                     val serverApplied = applyServerSettingsDto(serverDto, localSettings)
@@ -243,7 +277,8 @@ internal class PcServerTransport(
                             promptTemplates = serverApplied.promptTemplates,
                             settingsUpdatedAt = serverDto.settingsUpdatedAt
                         ),
-                        stampNow = false
+                        stampNow = false,
+                        syncStoresFromPresetChanges = false
                     )
                 }
                 true

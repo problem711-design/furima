@@ -851,6 +851,124 @@ public static class FurimaServerTests
                 AssertTrue(FurimaServerNative.BuildReconcileCreatedItem(bad, 458, "uuid-458", 9600L, "yahoo_furima", 5, 210, 55) == null,
                     "invalid status create must be rejected");
             });
+            RunTest("Store separation step1: stores migration, normalization, legacy derivation", () =>
+            {
+                // マイグレーション: 既定3ストア名整理 + 独自ストア保持 + yupaket_mini 除外
+                var presets = new List<FeePresetConfig>
+                {
+                    new FeePresetConfig { id = "yahoo_furima", name = "Yahoo!フリマ (基本)", feeRatePercent = 5, shippingCost = 210, expenseCost = 55, isStore = true, storeId = "yahoo_furima", storeColor = "#EF4444", csvFormatHint = "yahoo_furima" },
+                    new FeePresetConfig { id = "mercari", name = "メルカリ (ネコポス/ゆうパケット)", feeRatePercent = 10, shippingCost = 210, expenseCost = 55, isStore = true, storeId = "mercari", storeColor = "#DC2626", csvFormatHint = "" },
+                    new FeePresetConfig { id = "rakuma", name = "楽天ラクマ (かんたんラクマパック)", feeRatePercent = 10, shippingCost = 180, expenseCost = 55, isStore = true, storeId = "rakuma", storeColor = "#2563EB", csvFormatHint = "" },
+                    new FeePresetConfig { id = "yupaket_mini", name = "ゆうパケットポストmini", feeRatePercent = 5, shippingCost = 160, expenseCost = 20, isStore = false, storeId = "yahoo_furima", storeColor = "", csvFormatHint = "" },
+                    new FeePresetConfig { id = "custom_shop", name = "自前ショップ (送料込み)", feeRatePercent = 0, shippingCost = 0, expenseCost = 0, isStore = true, storeId = "custom_shop", storeColor = "#123456", csvFormatHint = "custom" }
+                };
+                var migrated = DefaultSettingsConfig.MigrateStoresFromPresets(presets);
+                AssertTrue(migrated.Count == 4, "migration must produce 4 stores, got " + migrated.Count);
+                AssertEquals("Yahoo!フリマ", migrated[0].name, "yahoo store name must be purified");
+                AssertEquals("メルカリ", migrated[1].name, "mercari store name must be purified");
+                AssertEquals("楽天ラクマ", migrated[2].name, "rakuma store name must be purified");
+                AssertEquals("自前ショップ (送料込み)", migrated[3].name, "custom store name must be kept");
+                AssertEquals("#123456", migrated[3].storeColor, "custom store color must be kept");
+
+                // stores 欠落 (null) 設定の正規化でマイグレーション復元される
+                var settings = new DefaultSettingsConfig
+                {
+                    defaultFeeRatePercent = 5,
+                    defaultShippingCost = 210,
+                    defaultExpenseCost = 55,
+                    activePresetId = "yahoo_furima",
+                    presets = presets,
+                    stores = null,
+                    titleTemplates = new List<TextTemplateConfig>(),
+                    descriptionTemplates = new List<TextTemplateConfig>(),
+                    promptTemplates = new List<TextTemplateConfig>(),
+                    settingsUpdatedAt = 0
+                };
+                DefaultSettingsConfig.NormalizeStoresAndPresets(settings);
+                AssertTrue(settings.stores != null && settings.stores.Count == 4,
+                    "stores must be restored by migration, got " + (settings.stores == null ? -1 : settings.stores.Count));
+                AssertEquals("Yahoo!フリマ", settings.stores[0].name, "restored yahoo store name mismatch");
+
+                // 0件保護: stores 空 + プリセット無しでも既定ストアへ戻る
+                var emptySettings = new DefaultSettingsConfig
+                {
+                    presets = new List<FeePresetConfig>(),
+                    stores = new List<SalesStoreConfig>(),
+                    titleTemplates = new List<TextTemplateConfig>(),
+                    descriptionTemplates = new List<TextTemplateConfig>(),
+                    promptTemplates = new List<TextTemplateConfig>()
+                };
+                DefaultSettingsConfig.NormalizeStoresAndPresets(emptySettings);
+                AssertTrue(emptySettings.stores != null && emptySettings.stores.Count == 3,
+                    "empty stores must fall back to default stores");
+
+                // legacy 導出: stores にあるプリセットは isStore=true、無いものは false へ戻る
+                var deriveSettings = new DefaultSettingsConfig
+                {
+                    presets = new List<FeePresetConfig>
+                    {
+                        new FeePresetConfig { id = "mercari", name = "メルカリ便", feeRatePercent = 10, shippingCost = 210, expenseCost = 55, isStore = false, storeId = "", storeColor = "", csvFormatHint = "" },
+                        new FeePresetConfig { id = "rakuma", name = "楽天ラクマ便", feeRatePercent = 10, shippingCost = 180, expenseCost = 55, isStore = true, storeId = "rakuma", storeColor = "#2563EB", csvFormatHint = "" },
+                        new FeePresetConfig { id = "yupaket_mini", name = "ゆうパケットポストmini", feeRatePercent = 5, shippingCost = 160, expenseCost = 20, isStore = false, storeId = "mercari", storeColor = "", csvFormatHint = "" }
+                    },
+                    stores = new List<SalesStoreConfig>
+                    {
+                        new SalesStoreConfig { id = "mercari", name = "メルカリ", storeColor = "#DC2626", csvFormatHint = "" }
+                    },
+                    titleTemplates = new List<TextTemplateConfig>(),
+                    descriptionTemplates = new List<TextTemplateConfig>(),
+                    promptTemplates = new List<TextTemplateConfig>()
+                };
+                DefaultSettingsConfig.NormalizeStoresAndPresets(deriveSettings);
+                var mercariPreset = deriveSettings.presets.Find(x => x.id == "mercari");
+                AssertTrue(mercariPreset != null && mercariPreset.isStore, "mercari preset must derive isStore=true");
+                AssertEquals("#DC2626", mercariPreset.storeColor, "mercari preset color must derive from store");
+                // isStore プリセットに対応するストアが欠けていれば補完される (旧クライアント互換)
+                var rakumaStore = deriveSettings.stores.Find(x => x.id == "rakuma");
+                AssertTrue(rakumaStore != null, "rakuma store must be restored from isStore preset");
+                AssertEquals("楽天ラクマ", rakumaStore.name, "restored rakuma store name must be purified");
+                var rakumaPreset = deriveSettings.presets.Find(x => x.id == "rakuma");
+                AssertTrue(rakumaPreset != null && rakumaPreset.isStore, "rakuma preset must stay isStore=true");
+                var yupaketPreset = deriveSettings.presets.Find(x => x.id == "yupaket_mini");
+                AssertTrue(yupaketPreset != null && !yupaketPreset.isStore, "yupaket_mini must stay shipping preset");
+                AssertEquals("mercari", yupaketPreset.storeId, "yupaket_mini parent store must be kept");
+            });
+
+            RunTest("Store separation step1: stores persist across SaveDefaultSettings and store.json reload", () =>
+            {
+                string baseDir = Path.Combine(tempRoot, "sync_stores_separation");
+                Directory.CreateDirectory(baseDir);
+                string token = "toktest401";
+                SyncStore.Initialize(baseDir, ref token);
+
+                var settings = SyncStore.GetDefaultSettings();
+                AssertTrue(settings.stores != null && settings.stores.Count == 3,
+                    "default settings must contain 3 stores");
+                AssertEquals("Yahoo!フリマ", settings.stores[0].name, "default yahoo store name mismatch");
+
+                settings.stores = new List<SalesStoreConfig>
+                {
+                    new SalesStoreConfig { id = "yahoo_furima", name = "Yahoo!フリマ", storeColor = "#EF4444", csvFormatHint = "yahoo_furima" },
+                    new SalesStoreConfig { id = "custom_shop", name = "自前ショップ", storeColor = "#123456", csvFormatHint = "custom" }
+                };
+                SyncStore.SaveDefaultSettings(settings);
+
+                var loaded = SyncStore.GetDefaultSettings();
+                AssertTrue(loaded.stores != null && loaded.stores.Count >= 2, "stores lost after save");
+                var custom = loaded.stores.Find(x => x.id == "custom_shop");
+                AssertTrue(custom != null, "custom store missing after save");
+                AssertEquals("自前ショップ", custom.name, "custom store name mismatch after save");
+                AssertEquals("#123456", custom.storeColor, "custom store color mismatch after save");
+
+                string token2 = "";
+                SyncStore.Initialize(baseDir, ref token2);
+                var reloaded = SyncStore.GetDefaultSettings();
+                var custom2 = reloaded.stores == null ? null : reloaded.stores.Find(x => x.id == "custom_shop");
+                AssertTrue(custom2 != null, "custom store missing after store.json reload");
+                AssertEquals("自前ショップ", custom2.name, "custom store name lost on reload");
+                AssertEquals("custom", custom2.csvFormatHint, "custom store hint lost on reload");
+            });
+
         }
         finally
         {

@@ -44,6 +44,14 @@ val selectedStoreFilter: String = STORE_FILTER_ALL,
 val linkSearchQuery: Boolean = true
 )
 
+// ストア分離ステップ1: 検索対象の型定義 (UI 組み込みはステップ3)。
+// ALL はタイトル+本文+外部商品ID、TITLE / DESCRIPTION はその範囲のみ。
+enum class SearchScope(val label: String) {
+ALL("全体"),
+TITLE("タイトル"),
+DESCRIPTION("本文")
+}
+
 const val STORE_FILTER_ALL = "ALL"
 const val STORE_FILTER_UNSET = "__UNSET__"
 
@@ -224,6 +232,83 @@ when (selectedStoreFilter) {
 STORE_FILTER_ALL, "" -> true
 STORE_FILTER_UNSET -> item.soldStore.isBlank()
 else -> item.soldStore == selectedStoreFilter
+}
+
+/**
+* ストア分離ステップ1: 複数ストア選択集合の正規化。
+* 空集合 = 全ストア (制限なし)。"" / "ALL" は制限なしとして取り除く。
+* "__UNSET__" (未設定) は要素として保持する。
+*/
+fun normalizeSelectedStoreFilters(selectedStoreSet: Set<String>): Set<String> =
+selectedStoreSet.map { it.trim() }
+.filter { it.isNotEmpty() && it != STORE_FILTER_ALL }
+.toSet()
+
+/**
+* ストア分離ステップ1: 一覧絞り込みの状態連動ストア判定 (確定決定4)。
+* - 集合が空なら常に真 (全ストア)。
+* - SHIPPING / SOLD 絞り込み、または ALL かつ売却系アイテムは soldStore 基準。
+* - DRAFT / LISTED 絞り込み、または ALL かつ未成約アイテムは listedStores 基準。
+* - 基準側が空のときは "__UNSET__" が集合に含まれる場合のみ一致。
+*/
+fun matchesStoreSetByStatus(
+item: ItemEntity,
+statusFilter: String,
+selectedStoreSet: Set<String>
+): Boolean {
+val selected = normalizeSelectedStoreFilters(selectedStoreSet)
+if (selected.isEmpty()) return true
+val soldBasis = when (statusFilter) {
+"SHIPPING", "SOLD" -> true
+"DRAFT", "LISTED" -> false
+else -> isSoldFamilyStatus(item.status)
+}
+return if (soldBasis) {
+if (item.soldStore.isBlank()) {
+STORE_FILTER_UNSET in selected
+} else {
+item.soldStore in selected
+}
+} else {
+val listed = item.listedStoreList()
+if (listed.isEmpty()) {
+STORE_FILTER_UNSET in selected
+} else {
+listed.any { it in selected }
+}
+}
+}
+
+/**
+* ストア分離ステップ1: 売上集計・確定申告 CSV 用の複数ストア判定 (soldStore 基準)。
+* 集合が空なら常に真。soldStore が空なら "__UNSET__" 判定。
+*/
+fun matchesSalesTargetStores(item: ItemEntity, selectedStoreSet: Set<String>): Boolean {
+val selected = normalizeSelectedStoreFilters(selectedStoreSet)
+if (selected.isEmpty()) return true
+if (item.soldStore.isBlank()) return STORE_FILTER_UNSET in selected
+return item.soldStore in selected
+}
+
+/**
+* ストア分離ステップ1: 複数ストア選択の要約ラベル。
+* 空 = "全ストア"、1件 = ストア名 (未設定は "未設定")、2件 = "A・B"、
+* 3件以上 = "A ほかN件" (N は残り件数)。
+*/
+fun storeFilterSummaryLabel(
+selectedStoreSet: Set<String>,
+resolveStoreName: (String) -> String
+): String {
+val selected = normalizeSelectedStoreFilters(selectedStoreSet).toList()
+if (selected.isEmpty()) return "全ストア"
+fun labelOf(storeId: String): String =
+if (storeId == STORE_FILTER_UNSET) "未設定"
+else resolveStoreName(storeId).ifBlank { storeId }
+return when {
+selected.size == 1 -> labelOf(selected[0])
+selected.size == 2 -> labelOf(selected[0]) + "・" + labelOf(selected[1])
+else -> labelOf(selected[0]) + " ほか" + (selected.size - 1) + "件"
+}
 }
 
 // 出品中件数のストア判定: soldStore は未成約では空なので listedStores で見る。

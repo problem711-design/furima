@@ -350,7 +350,7 @@
                     </div>
                     <div class='bg-slate-50 p-2 rounded border border-slate-100 flex items-center justify-between text-[11px]'>
                         <span class='text-slate-600 font-medium'>バージョン</span>
-                        <span class='font-mono font-bold text-slate-700'>v1.7 (Build 10)</span>
+                        <span class='font-mono font-bold text-slate-700'>v1.7 (Build 11)</span>
                     </div>
                     <button onclick='openCleanupModal()' class='w-full bg-amber-700 hover:bg-amber-800 text-white font-medium py-1.5 px-2.5 rounded-lg text-xs flex items-center justify-center gap-1.5 transition'>
                         <i class='fa-solid fa-broom text-xs'></i> 売却30日経過写真の整理
@@ -1677,6 +1677,11 @@
                 { id: "rakuma", name: "楽天ラクマ (かんたんラクマパック)", feeRatePercent: 10, shippingCost: 180, expenseCost: 55, isStore: true, storeId: "rakuma", storeColor: "#2563EB", csvFormatHint: "" },
                 { id: "yupaket_mini", name: "ゆうパケットポストmini", feeRatePercent: 5, shippingCost: 160, expenseCost: 20, isStore: false, storeId: "yahoo_furima", storeColor: "", csvFormatHint: "" }
             ],
+            stores: [
+                { id: "yahoo_furima", name: "Yahoo!フリマ", storeColor: "#EF4444", csvFormatHint: "yahoo_furima" },
+                { id: "mercari", name: "メルカリ", storeColor: "#DC2626", csvFormatHint: "" },
+                { id: "rakuma", name: "楽天ラクマ", storeColor: "#2563EB", csvFormatHint: "" }
+            ],
             titleTemplates: [],
             descriptionTemplates: [],
             promptTemplates: [],
@@ -1724,13 +1729,207 @@
             return preset.storeId || "";
         }
 
+        // ストア分離ステップ1: 独立ストア (stores) 基盤。
+        // 既存 UI はステップ2で刷新するため、ここではデータモデル・同期互換・
+        // 判定ヘルパーのみ用意し、見た目と操作は変えない。
+        const PURE_STORE_NAMES = {
+            yahoo_furima: "Yahoo!フリマ",
+            mercari: "メルカリ",
+            rakuma: "楽天ラクマ"
+        };
+        const DEFAULT_STORES = [
+            { id: "yahoo_furima", name: "Yahoo!フリマ", storeColor: "#EF4444", csvFormatHint: "yahoo_furima" },
+            { id: "mercari", name: "メルカリ", storeColor: "#DC2626", csvFormatHint: "" },
+            { id: "rakuma", name: "楽天ラクマ", storeColor: "#2563EB", csvFormatHint: "" }
+        ];
+        // 検索対象の型定義 (UI 組み込みはステップ2)。ALL はタイトル+本文+外部商品ID。
+        const SEARCH_SCOPES = ["ALL", "TITLE", "DESCRIPTION"];
+        let searchScope = "ALL";
+        // 複数ストア選択状態 (空集合 = 全ストア)。UI 組み込みはステップ2。
+        let selectedStoreFilters = new Set();
+        let salesSelectedStoreFilters = new Set();
+
+        // 旧形式 (stores 欠落) からのマイグレーション。既定3ストアだけ純粋な
+        // サイト名へ整理し、独自追加ストアは既存の名称・ID・色・ヒントのまま移行する。
+        function migrateStoresFromPresets(presets) {
+            const seen = new Set();
+            const result = [];
+            (Array.isArray(presets) ? presets : []).forEach(p => {
+                if (!p || !p.isStore) return;
+                const storeId = presetStoreId(p);
+                if (!storeId || seen.has(storeId)) return;
+                seen.add(storeId);
+                result.push({
+                    id: storeId,
+                    name: PURE_STORE_NAMES[storeId] || p.name || storeId,
+                    storeColor: p.storeColor || "",
+                    csvFormatHint: p.csvFormatHint || ""
+                });
+            });
+            return result;
+        }
+
+        // stores の正規化。空ID・重複除去、isStore プリセット分の補完、
+        // 0件ならマイグレーション、それでも0件なら既定ストア (0件保護)。
+        function normalizeStoresForUi(stores, presets) {
+            const seen = new Set();
+            const result = [];
+            (Array.isArray(stores) ? stores : []).forEach(store => {
+                if (!store || !store.id || seen.has(store.id)) return;
+                seen.add(store.id);
+                result.push({
+                    id: store.id,
+                    name: store.name || store.id,
+                    storeColor: store.storeColor || "",
+                    csvFormatHint: store.csvFormatHint || ""
+                });
+            });
+            migrateStoresFromPresets(presets).forEach(store => {
+                if (!seen.has(store.id)) {
+                    seen.add(store.id);
+                    result.push(store);
+                }
+            });
+            if (result.length === 0) return DEFAULT_STORES.map(store => ({ ...store }));
+            return result;
+        }
+
+        // stores を正としてプリセットの legacy フィールドを導出する互換層。
+        function deriveLegacyPresetStoreFields(presets, stores) {
+            const storeById = new Map((stores || []).map(store => [store.id, store]));
+            return (Array.isArray(presets) ? presets : []).map(p => {
+                const store = storeById.get(p.id);
+                const storeId = p.storeId || "";
+                if (store && (!storeId || storeId === p.id)) {
+                    return {
+                        ...p,
+                        isStore: true,
+                        storeId: p.id,
+                        storeColor: store.storeColor || "",
+                        csvFormatHint: store.csvFormatHint || ""
+                    };
+                }
+                if (p.isStore && !store && (!storeId || storeId === p.id)) {
+                    return { ...p, isStore: false, storeId: "", storeColor: "", csvFormatHint: "" };
+                }
+                return p;
+            });
+        }
+
+        // 既存 UI のプリセット isStore 操作 (切替・削除・色変更) を stores へ反映する。
+        function syncStoresWithPresetChanges(previousPresets, nextPresets, stores) {
+            const nextStoreIds = new Set(
+                (nextPresets || []).filter(p => p.isStore).map(p => presetStoreId(p)).filter(Boolean)
+            );
+            const removedIds = new Set();
+            (previousPresets || []).forEach(p => {
+                if (!p || !p.isStore) return;
+                const prevStoreId = presetStoreId(p);
+                if (prevStoreId && !nextStoreIds.has(prevStoreId)) removedIds.add(prevStoreId);
+            });
+            const prevById = new Map((previousPresets || []).map(p => [p.id, p]));
+            const result = (stores || [])
+                .filter(store => store && !removedIds.has(store.id))
+                .map(store => {
+                    const preset = (nextPresets || []).find(
+                        p => p.isStore && presetStoreId(p) === store.id
+                    );
+                    if (!preset) return store;
+                    const prev = prevById.get(preset.id);
+                    let updated = store;
+                    if (prev && (preset.storeColor || "") !== (prev.storeColor || "")) {
+                        updated = { ...updated, storeColor: preset.storeColor || "" };
+                    }
+                    if (prev && (preset.csvFormatHint || "") !== (prev.csvFormatHint || "")) {
+                        updated = { ...updated, csvFormatHint: preset.csvFormatHint || "" };
+                    }
+                    return updated;
+                });
+            return normalizeStoresForUi(result, nextPresets);
+        }
+
+        // 設定オブジェクト全体の正規化 (presets + stores + legacy 導出)。
+        // stores が無い旧形式はプリセットからマイグレーション復元する。
+        function normalizeSettingsStores(settings) {
+            const presets = normalizePresetsForUi(settings.presets || []);
+            const stores = Array.isArray(settings.stores)
+                ? normalizeStoresForUi(settings.stores, presets)
+                : normalizeStoresForUi(migrateStoresFromPresets(presets), presets);
+            return {
+                ...settings,
+                presets: deriveLegacyPresetStoreFields(presets, stores),
+                stores: stores
+            };
+        }
+
+        // ストア一覧は独立 stores を正とし、既存呼び出し互換の形で返す。
         function getStorePresets() {
-            return (pcSettings.presets || []).filter(p => p.isStore);
+            const stores = normalizeStoresForUi(pcSettings.stores, pcSettings.presets || []);
+            return stores.map(store => ({
+                id: store.id,
+                name: store.name,
+                isStore: true,
+                storeId: store.id,
+                storeColor: store.storeColor || "",
+                csvFormatHint: store.csvFormatHint || ""
+            }));
         }
 
         function resolveStoreName(storeId) {
+            if (!storeId) return "";
             const found = getStorePresets().find(p => presetStoreId(p) === storeId);
             return found ? found.name : storeId;
+        }
+
+        // 複数ストア選択集合の正規化。空集合 = 全ストア。__UNSET__ は要素として保持。
+        function normalizeSelectedStoreFilters(selectedStoreSet) {
+            const result = new Set();
+            (selectedStoreSet || []).forEach(storeId => {
+                const sid = String(storeId || "").trim();
+                if (sid && sid !== "ALL") result.add(sid);
+            });
+            return result;
+        }
+
+        // 一覧絞り込みの状態連動ストア判定 (確定決定4)。
+        // SHIPPING / SOLD 絞り込み、または ALL かつ売却系は soldStore 基準。
+        // DRAFT / LISTED 絞り込み、または ALL かつ未成約は listedStores 基準。
+        function matchesStoreSetByStatus(item, statusFilter, selectedStoreSet) {
+            const selected = normalizeSelectedStoreFilters(selectedStoreSet);
+            if (selected.size === 0) return true;
+            let soldBasis;
+            if (statusFilter === "SHIPPING" || statusFilter === "SOLD") {
+                soldBasis = true;
+            } else if (statusFilter === "DRAFT" || statusFilter === "LISTED") {
+                soldBasis = false;
+            } else {
+                soldBasis = item.status === "SOLD" || item.status === "SHIPPING";
+            }
+            if (soldBasis) {
+                if (!item.soldStore) return selected.has("__UNSET__");
+                return selected.has(item.soldStore);
+            }
+            const listed = parseListedStores(item.listedStores);
+            if (listed.length === 0) return selected.has("__UNSET__");
+            return listed.some(storeId => selected.has(storeId));
+        }
+
+        // 売上集計・確定申告 CSV 用の複数ストア判定 (soldStore 基準)。
+        function matchesSalesTargetStores(item, selectedStoreSet) {
+            const selected = normalizeSelectedStoreFilters(selectedStoreSet);
+            if (selected.size === 0) return true;
+            if (!item.soldStore) return selected.has("__UNSET__");
+            return selected.has(item.soldStore);
+        }
+
+        // 複数ストア選択の要約ラベル。空 = 全ストア、2件 = A・B、3件以上 = A ほかN件。
+        function storeFilterSummaryLabel(selectedStoreSet) {
+            const selected = Array.from(normalizeSelectedStoreFilters(selectedStoreSet));
+            if (selected.length === 0) return "全ストア";
+            const labelOf = storeId => storeId === "__UNSET__" ? "未設定" : resolveStoreName(storeId);
+            if (selected.length === 1) return labelOf(selected[0]);
+            if (selected.length === 2) return labelOf(selected[0]) + "・" + labelOf(selected[1]);
+            return labelOf(selected[0]) + " ほか" + (selected.length - 1) + "件";
         }
 
         function isValidStoreColor(color) {
@@ -2392,17 +2591,18 @@
                 if (!res.ok) return;
                 const data = await res.json();
                 if (data) {
-                    pcSettings = {
+                    pcSettings = normalizeSettingsStores({
                         defaultFeeRatePercent: parseNonNegInt(data.defaultFeeRatePercent, 5),
                         defaultShippingCost: parseNonNegInt(data.defaultShippingCost, 210),
                         defaultExpenseCost: parseNonNegInt(data.defaultExpenseCost, 55),
                         activePresetId: data.activePresetId || 'yahoo_furima',
-                        presets: (Array.isArray(data.presets) && data.presets.length > 0) ? normalizePresetsForUi(data.presets) : pcSettings.presets,
+                        presets: (Array.isArray(data.presets) && data.presets.length > 0) ? data.presets : pcSettings.presets,
+                        stores: Array.isArray(data.stores) ? data.stores : undefined,
                         titleTemplates: Array.isArray(data.titleTemplates) ? data.titleTemplates : [],
                         descriptionTemplates: Array.isArray(data.descriptionTemplates) ? data.descriptionTemplates : [],
                         promptTemplates: Array.isArray(data.promptTemplates) ? data.promptTemplates : [],
                         settingsUpdatedAt: data.settingsUpdatedAt || 0
-                    };
+                    });
                     renderTemplateSelects();
                     // Phase 2 レビュー是正: 設定 (プリセット/ストア) が変わると集計のストア選択肢・
                     // 利益・カードのストアバッジも変わるため、取得完了時に再描画する。
@@ -2623,27 +2823,35 @@
 
         async function savePcSettingsPayload(nextSettings, toastMsg) {
             try {
+                // ストア分離ステップ1: 既存 UI のプリセット isStore 操作を stores へ反映してから送る。
+                const syncedStores = syncStoresWithPresetChanges(
+                    pcSettings.presets || [],
+                    nextSettings.presets || [],
+                    Array.isArray(nextSettings.stores) ? nextSettings.stores : pcSettings.stores
+                );
+                const payload = normalizeSettingsStores({ ...nextSettings, stores: syncedStores });
                 const res = await fetch('/api/settings', {
                     method: 'PUT',
                     headers: getHeaders(),
-                    body: JSON.stringify(nextSettings)
+                    body: JSON.stringify(payload)
                 });
                 if (!res.ok) {
                     notifyError('設定の保存に失敗しました (Status: ' + res.status + ')');
                     return false;
                 }
                 const saved = await res.json();
-                pcSettings = {
+                pcSettings = normalizeSettingsStores({
                     defaultFeeRatePercent: parseNonNegInt(saved.defaultFeeRatePercent, nextSettings.defaultFeeRatePercent),
                     defaultShippingCost: parseNonNegInt(saved.defaultShippingCost, nextSettings.defaultShippingCost),
                     defaultExpenseCost: parseNonNegInt(saved.defaultExpenseCost, nextSettings.defaultExpenseCost),
                     activePresetId: saved.activePresetId || nextSettings.activePresetId,
-                    presets: normalizePresetsForUi((Array.isArray(saved.presets) && saved.presets.length > 0) ? saved.presets : nextSettings.presets),
+                    presets: (Array.isArray(saved.presets) && saved.presets.length > 0) ? saved.presets : nextSettings.presets,
+                    stores: Array.isArray(saved.stores) ? saved.stores : payload.stores,
                     titleTemplates: Array.isArray(saved.titleTemplates) ? saved.titleTemplates : [],
                     descriptionTemplates: Array.isArray(saved.descriptionTemplates) ? saved.descriptionTemplates : [],
                     promptTemplates: Array.isArray(saved.promptTemplates) ? saved.promptTemplates : [],
                     settingsUpdatedAt: saved.settingsUpdatedAt || Date.now()
-                };
+                });
                 renderSettingsModalLists();
                 renderTemplateSelects();
                 updateStats();
