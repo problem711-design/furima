@@ -64,6 +64,7 @@
 - Hydrogen 再レビュー（PC 側）: 前回指摘の修正を確認、新規[中]1件（プリセットドロップダウン切替時に選択カードが再描画されず「標準にする」「削除」が旧プリセットに作用する）を修正済み。切替ハンドラを選択状態更新＋`renderSettingsModalLists()` 再描画へ変更しストア側パターンに統一、回帰テスト追加
 - Hydrogen 再レビュー（Android 側）: 前回指摘の修正を確認、新規[低]3件（実質4項目）を修正済み（`alignPresetsWithStores` のダングリング親ストア参照掃除＋テスト追加、売上画面の削除済みストア候補に `listedStores` 由来も含める、一覧ヘッダーの weight 配分調整で検索範囲ドロップダウンの省略緩和、ストア複数選択ドロップダウンの空IDガード）
 - Hydrogen 再レビュー（Android 分割3）: 新規[中]1件を修正済み（`alignPresetsWithStores` で同名IDプリセットを `isStore=true` / `storeId=自身の id` に固定し、案A「親ストア変更不可」をデータ整合でも担保。他ストア配下化は正規化で戻し、色・CSVヒントはストア側へ導出。テストを新意味論へ更新し、他ストア配下の検証は同名でない通常プリセットで維持。なお PC 側 JS には `alignPresetsWithStores` 相当が無く `deriveLegacyPresetStoreFields` のみのため、同ケースのデータ整合は PC 側では未担保で意味論が揃っていない）
+- CI 失敗修正: CI #147（Build 11）・#148（Build 12）で PC server ジョブの C# テスト1件（`custom_shop isStore lost after SaveDefaultSettings`）が失敗。原因は実バグではなくテスト前提が旧いケースで、テストが独自ストア `custom_shop` をプリセット側にだけ登録し `stores` に入れていなかったため、ステップ1の新意味論（`stores` が正、`stores` に無い isStore プリセットは復活させず legacy 導出で `isStore=false` に戻す）で落ちていた。テスト側で `custom_shop` を `stores` にも登録し、ストア自体の保存保持も検証するよう更新（保存→再読込でストア情報が保持される意図は維持）。Android ジョブは両 CI とも success
 - **push 承認待ち（ユーザー承認後に 1 回だけ push）**
 
 ### `v1.7 (Build 11)` — 2026-12-18

@@ -556,6 +556,10 @@ public static class FurimaServerTests
                     new FeePresetConfig { id = "yupaket_mini", name = "ゆうパケットポストmini", feeRatePercent = 5, shippingCost = 160, expenseCost = 20, isStore = false, storeId = "yahoo_furima", storeColor = "", csvFormatHint = "" },
                     new FeePresetConfig { id = "custom_shop", name = "カスタム店", feeRatePercent = 8, shippingCost = 300, expenseCost = 40, isStore = true, storeId = "custom_shop", storeColor = "#123456", csvFormatHint = "generic" }
                 };
+                // ストア分離後は stores が正。独自ストアは stores にも登録されている
+                // 前提で保存する (stores に無い isStore プリセットは復活させず
+                // legacy 導出で isStore=false に戻るのが新意味論)。
+                defaults.stores.Add(new SalesStoreConfig { id = "custom_shop", name = "カスタム店", storeColor = "#123456", csvFormatHint = "generic" });
                 SyncStore.SaveDefaultSettings(defaults);
 
                 // GetDefaultSettings (Clone 経由) でも新4フィールドが欠落しないこと
@@ -576,6 +580,11 @@ public static class FurimaServerTests
                 AssertEquals("custom_shop", custom.storeId, "custom_shop storeId mismatch");
                 AssertEquals("#123456", custom.storeColor, "custom_shop storeColor mismatch");
                 AssertEquals("generic", custom.csvFormatHint, "custom_shop csvFormatHint mismatch");
+                var customStore = loaded.stores.Find(s => s.id == "custom_shop");
+                AssertTrue(customStore != null, "custom_shop store missing after SaveDefaultSettings");
+                AssertEquals("カスタム店", customStore.name, "custom_shop store name mismatch");
+                AssertEquals("#123456", customStore.storeColor, "custom_shop store color mismatch");
+                AssertEquals("generic", customStore.csvFormatHint, "custom_shop store csvFormatHint mismatch");
 
                 // store.json 再読込でも保持されること
                 string token2 = "";
