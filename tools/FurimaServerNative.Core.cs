@@ -1087,6 +1087,10 @@ internal partial class FurimaServerNative
             {
                 HandleBatchUpdateItems(req, res);
             }
+            else if (rawPath == "/api/items/batch-reconcile" && req.HttpMethod == "POST")
+            {
+                HandleBatchReconcileItems(req, res);
+            }
             else if (rawPath == "/api/trash/empty" && req.HttpMethod == "POST")
             {
                 HandleEmptyTrash(res);
