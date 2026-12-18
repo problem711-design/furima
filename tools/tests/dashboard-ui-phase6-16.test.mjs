@@ -495,3 +495,33 @@ test('Phase 2: 確定申告CSVが17列・BOM/CRLF・並び順・要確認メモ�
     // 発送準備中OFFでは SHIPPING を除く
     assert.equal(ctx.__tax(items, { scope: 'all', includeShipping: false }).count, 1);
 });
+
+test('Phase 2 レビュー是正: 設定再描画・集計合計行の出品中件数・取下げチップ判定', () => {
+    const html = readFileSync(htmlPath, 'utf8');
+    const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+    // fetchSettings 完了時に集計・カードを再描画する (ストア選択肢/利益/バッジの陳腐化防止)
+    const fetchSettingsSrc = extractJsBlock(script, 'async function fetchSettings');
+    assert.ok(fetchSettingsSrc.includes('updateStats();'), 'fetchSettings が updateStats を呼んでいない');
+    assert.ok(fetchSettingsSrc.includes('renderItems();'), 'fetchSettings が renderItems を呼んでいない');
+    // 無限ループ防止: 再描画側から fetchSettings を呼ばない
+    assert.ok(!extractJsBlock(script, 'function updateStats').includes('fetchSettings('),
+        'updateStats が fetchSettings を呼んでいる (無限ループ)');
+    assert.ok(!extractJsBlock(script, 'function renderItems').includes('fetchSettings('),
+        'renderItems が fetchSettings を呼んでいる (無限ループ)');
+    // savePcSettingsPayload 末尾でも再描画する
+    const saveSrc = extractJsBlock(script, 'async function savePcSettingsPayload');
+    assert.ok(saveSrc.includes('updateStats();') && saveSrc.includes('renderItems();'),
+        'savePcSettingsPayload が再描画していない');
+    // ストア別集計の合計行: 絞り込み時は該当ストア行の出品中件数を使う
+    const breakdownSrc = extractJsBlock(script, 'function renderSalesBreakdown');
+    assert.ok(breakdownSrc.includes("state.store === 'ALL' ? activeListed.length : storeRows[0].listedCount"),
+        '合計行の出品中件数がストア絞り込みを反映していない');
+    assert.ok(!breakdownSrc.includes("{ text: activeListed.length + '件'"),
+        '合計行が全ストア合算の出品中件数のまま');
+    // 取下げ確認チップ: 成約ストア未選択の単一ストア出品では出さない
+    const decorateSrc = extractJsBlock(script, 'function decorateItemCards');
+    assert.ok(decorateSrc.includes('const needWithdrawCheck = item.soldStore ? otherStores.length > 0 : listed.length >= 2;'),
+        'needWithdrawCheck の判定がレビュー是正通りでない');
+    assert.ok(decorateSrc.includes('if (needWithdrawCheck)'),
+        '取下げチップが needWithdrawCheck で判定されていない');
+});

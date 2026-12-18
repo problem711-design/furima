@@ -535,6 +535,8 @@ fun SalesAnalysisScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        // タッチターゲット 48dp 以上を確保する (レビュー是正)
+                                        .heightIn(min = 48.dp)
                                         .clickable { onNavigateToEdit(itemWithPhotos.item.id) }
                                         .padding(vertical = 6.dp)
                                         .testTag("sales_missing_sold_at_item_${itemWithPhotos.item.id}"),

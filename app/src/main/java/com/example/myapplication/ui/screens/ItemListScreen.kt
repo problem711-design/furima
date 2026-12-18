@@ -456,8 +456,15 @@ fun ItemListScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // 期間トグル [ 今週 | 今月 | 全期間 ] (先月/今年/任意期間は売上分析画面で選択)
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.selectableGroup()) {
+                    // 期間トグル [ 今週 | 今月 | 全期間 ] (先月/今年/去年/任意期間は売上分析画面で選択)
+                    // 狭幅・大きいフォントでも右側集計を圧迫しないよう横スクロール可にする (レビュー是正)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .horizontalScroll(rememberScrollState())
+                            .selectableGroup()
+                    ) {
                         val quickRanges = listOf(TimeRange.THIS_WEEK, TimeRange.THIS_MONTH, TimeRange.ALL_TIME)
                         val displayedRanges = if (timeRange in quickRanges) quickRanges else quickRanges + timeRange
                         displayedRanges.forEach { range ->
@@ -516,7 +523,12 @@ fun ItemListScreen(
                             text = formatter.format(periodSummary.totalProfit),
                             style = FurimaTheme.textRoles.bodySmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
+                            // 赤字は売上分析画面・PC と揃えてエラー色にする (レビュー是正)
+                            color = if (periodSummary.totalProfit < 0) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

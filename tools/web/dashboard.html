@@ -2367,6 +2367,11 @@
                         settingsUpdatedAt: data.settingsUpdatedAt || 0
                     };
                     renderTemplateSelects();
+                    // Phase 2 レビュー是正: 設定 (プリセット/ストア) が変わると集計のストア選択肢・
+                    // 利益・カードのストアバッジも変わるため、取得完了時に再描画する。
+                    // updateStats / renderItems は fetchSettings を呼ばないので無限ループにはならない。
+                    updateStats();
+                    renderItems();
                 }
             } catch (e) {}
         }
@@ -3705,7 +3710,9 @@
                         hasBadge = true;
                         const listed = parseListedStores(item.listedStores);
                         const otherStores = listed.filter(sid => sid !== (item.soldStore || ''));
-                        if (listed.length >= 2 || otherStores.length > 0) {
+                        // 成約ストア未選択の単一ストア出品は取下げ対象がないので出さない (レビュー是正)
+                        const needWithdrawCheck = item.soldStore ? otherStores.length > 0 : listed.length >= 2;
+                        if (needWithdrawCheck) {
                             const chip = document.createElement('span');
                             chip.className = 'inline-flex items-center gap-1 px-1.5 py-px rounded-full border text-[11px] font-bold bg-amber-50 text-amber-900 border-amber-300';
                             chip.textContent = '⚠ 他ストア取下げ確認';
@@ -3869,9 +3876,11 @@
             } else {
                 storeRows = [storeRowFor(state.store, resolveStoreName(state.store))];
             }
+            // 合計行の出品中件数: 全ストア時は在庫総数、絞り込み時は該当ストア行の件数 (レビュー是正)
+            const totalListedCount = state.store === 'ALL' ? activeListed.length : storeRows[0].listedCount;
             storeRows.push({ bold: true, cells: [
                 { text: '合計' },
-                { text: activeListed.length + '件', align: 'right' },
+                { text: totalListedCount + '件', align: 'right' },
                 { text: grand.count + '件', align: 'right' },
                 breakdownMoneyCell(grand.sales),
                 breakdownMoneyCell(grand.fee),

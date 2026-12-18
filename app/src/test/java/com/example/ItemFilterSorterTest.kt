@@ -204,6 +204,47 @@ class ItemFilterSorterTest {
     }
 
     @Test
+    fun `THIS_WEEK starts on Monday even on Sunday and LAST_YEAR boundaries`() {
+        // 2026-06-14 は日曜日。月曜始まり (PC と統一) なら今週は 6/8(月)〜6/15(月)。
+        val sunday = localMillis(2026, 6, 14)
+        val (weekStart, weekEnd) = ItemFilterSorter.periodBounds(TimeRange.THIS_WEEK, sunday)
+        fun startOfDayMillis(year: Int, month: Int, day: Int): Long =
+            Calendar.getInstance().apply {
+                clear()
+                set(year, month - 1, day, 0, 0, 0)
+            }.timeInMillis
+        assertEquals(startOfDayMillis(2026, 6, 8), weekStart)
+        assertEquals(startOfDayMillis(2026, 6, 15), weekEnd)
+        // 月曜日当日はその日から始まる
+        val (mondayStart, _) = ItemFilterSorter.periodBounds(TimeRange.THIS_WEEK, localMillis(2026, 6, 15))
+        assertEquals(startOfDayMillis(2026, 6, 15), mondayStart)
+
+        // 去年 (LAST_YEAR) は前年 1/1〜今年 1/1
+        val now = localMillis(2026, 6, 15)
+        val settings = DefaultSettings()
+        val lastYearItems = listOf(
+            item(id = 1, title = "昨年12月", status = "SOLD", soldPrice = 5000, soldAt = localMillis(2025, 12, 10)),
+            item(id = 2, title = "今年1月", status = "SOLD", soldPrice = 1000, soldAt = localMillis(2026, 1, 10)),
+            item(id = 3, title = "一昨年12月", status = "SOLD", soldPrice = 9000, soldAt = localMillis(2024, 12, 10))
+        )
+        val lastYear = ItemFilterSorter.computePeriodSalesSummary(
+            lastYearItems, settings = settings, range = TimeRange.LAST_YEAR, nowMillis = now
+        )
+        assertEquals(1, lastYear.soldCount)
+        assertEquals(5000, lastYear.totalSales)
+
+        // listedCount は現在の出品中在庫数 (期間不問)。期間外に作成された出品中も数える。
+        val oldListed = item(
+            id = 4, title = "古い出品中", status = "LISTED", price = 1500,
+            createdAt = localMillis(2025, 1, 10), listedStores = "yahoo_furima"
+        )
+        val thisMonth = ItemFilterSorter.computePeriodSalesSummary(
+            listOf(oldListed), settings = settings, range = TimeRange.THIS_MONTH, nowMillis = now
+        )
+        assertEquals(1, thisMonth.listedCount)
+    }
+
+    @Test
     fun `soldAt null is excluded from period summary and counted as missing`() {
         val now = localMillis(2026, 6, 15)
         val settings = DefaultSettings()

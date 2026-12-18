@@ -23,6 +23,7 @@ THIS_WEEK("今週"),
 THIS_MONTH("今月"),
 LAST_MONTH("先月"),
 THIS_YEAR("今年"),
+LAST_YEAR("去年"),
 ALL_TIME("全期間"),
 CUSTOM("任意期間")
 }
@@ -161,9 +162,11 @@ set(Calendar.MILLISECOND, 0)
 }
 return when (range) {
 TimeRange.THIS_WEEK -> {
+// PC ダッシュボードと揃えて月曜始まりに固定する (ロケール依存にしない、レビュー是正)
 val start = startOfDay(Calendar.getInstance().apply {
 timeInMillis = nowMillis
-set(Calendar.DAY_OF_WEEK, firstDayOfWeek)
+firstDayOfWeek = Calendar.MONDAY
+set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
 })
 val end = (start.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 7)}
 start.timeInMillis to end.timeInMillis
@@ -190,6 +193,14 @@ timeInMillis = nowMillis
 set(Calendar.DAY_OF_YEAR, 1)
 })
 val end = (start.clone() as Calendar).apply { add(Calendar.YEAR, 1)}
+start.timeInMillis to end.timeInMillis
+}
+TimeRange.LAST_YEAR -> {
+val end = startOfDay(Calendar.getInstance().apply {
+timeInMillis = nowMillis
+set(Calendar.DAY_OF_YEAR, 1)
+})
+val start = (end.clone() as Calendar).apply { add(Calendar.YEAR, -1)}
 start.timeInMillis to end.timeInMillis
 }
 TimeRange.ALL_TIME -> 0L to Long.MAX_VALUE
@@ -343,12 +354,12 @@ for (itemWithPhotos in soldItems) {
 acc.addSold(itemWithPhotos.item, settings)
 }
 
-val (start, endExclusive) = periodBounds(range, nowMillis, options.customStartMs, options.customEndMs)
+// listedCount は現在の出品中在庫数 (期間不問)。PC ダッシュボードの出品中件数・
+// computeStoreBreakdown と定義を揃える (ストア絞り込み・検索連動のみ反映、レビュー是正)。
 var listedCount = 0
 for (itemWithPhotos in items) {
 val item = itemWithPhotos.item
 if (item.status!= "LISTED" || isExcludedFromSales(item)) continue
-if (item.createdAt < start || item.createdAt >= endExclusive) continue
 if (!matchesListedStoreFilter(item, options.selectedStoreFilter)) continue
 if (options.linkSearchQuery &&!matchesSearchQuery(searchableText(item), searchQuery)) continue
 listedCount++
