@@ -310,13 +310,25 @@ class LocalWebServer(
                         return@post
                     }
 
+                    // 注記9: 非売却系へ戻す場合は売却実績系をリセットする
+                    // (listedStores と costPrice は残す)。売却系へ入る際は、成約ストア未設定で
+                    // 出品中ストアが1件だけならその1件を自動セットする。
+                    val inSoldFamily = isSoldFamilyStatus(newStatus)
                     var updatedItem = existing.item.copy(
                         status = newStatus,
-                        soldAt = if (isSoldFamilyStatus(newStatus)) (existing.item.soldAt ?: System.currentTimeMillis()) else null,
+                        soldPrice = if (inSoldFamily) existing.item.soldPrice else 0,
+                        soldAt = if (inSoldFamily) (existing.item.soldAt ?: System.currentTimeMillis()) else null,
+                        soldStore = when {
+                            !inSoldFamily -> ""
+                            existing.item.soldStore.isNotBlank() -> existing.item.soldStore
+                            else -> existing.item.listedStoreList().singleOrNull() ?: ""
+                        },
+                        actualFeeCost = if (inSoldFamily) existing.item.actualFeeCost else null,
+                        externalOrderId = if (inSoldFamily) existing.item.externalOrderId else "",
                         updatedAt = System.currentTimeMillis(),
                         isDirty = true
                     )
-                    if (soldPrice != null && soldPrice > 0) {
+                    if (inSoldFamily && soldPrice != null && soldPrice > 0) {
                         updatedItem = updatedItem.copy(soldPrice = soldPrice)
                     }
                     repository.getDao().updateItem(updatedItem)
@@ -770,6 +782,8 @@ class LocalWebServer(
     }
 
     private fun ItemWithPhotos.toDto(defaultSettings: DefaultSettings, baseUrl: String = ""): WebItemDto {
+        // getCalculatedProfit は getEffectiveFeeCost 経由で actualFeeCost (実績手数料) を
+        // 優先反映する (null のときだけ料率計算)。UI 構造・DTO 項目は従来どおり。
         val profit = item.getCalculatedProfit(defaultSettings)
         val statusLabel = when (item.status) {
             "MERGED" -> "まとめ"

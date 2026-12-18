@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import android.graphics.BitmapFactory
 import com.example.myapplication.data.FleaMarketRepository
+import com.example.myapplication.data.normalizeListedStores
 import com.example.myapplication.data.PhotoStorageManager
 import com.example.myapplication.data.local.PhotoEntity
 import com.example.myapplication.data.local.isSoldFamilyStatus
@@ -266,6 +267,25 @@ internal class ServerItemMergeEngine(
                 val serverCreatedAt = if (obj.has("createdAt") && !obj.isNull("createdAt")) obj.optLong("createdAt", 0L).takeIf { it > 0L } else null
                 val serverSoldAt = if (obj.has("soldAt") && !obj.isNull("soldAt")) obj.optLong("soldAt", 0L).takeIf { it > 0L } else null
 
+                // 売上・ストア管理 (Phase 1a): 旧サーバーJSONにキーが無ければ「未指定」として
+                // 既存値を維持する (空上書きしない)。actualFeeCost だけは null 自体が
+                // 「実績手数料リセット」という意味を持つため、キー有無 (has) で未指定と
+                // 明示 null を区別し、0 (キャンペーン無料) とも区別する。
+                val hasListedStores = obj.has("listedStores") && !obj.isNull("listedStores")
+                val serverListedStores = if (hasListedStores) normalizeListedStores(obj.optString("listedStores", "")) else ""
+                val hasSoldStore = obj.has("soldStore") && !obj.isNull("soldStore")
+                val serverSoldStore = if (hasSoldStore) obj.optString("soldStore", "") else ""
+                val hasCostPrice = obj.has("costPrice") && !obj.isNull("costPrice")
+                val serverCostPrice = if (hasCostPrice) obj.optInt("costPrice", 0).coerceAtLeast(0) else 0
+                val hasActualFeeCost = obj.has("actualFeeCost")
+                val serverActualFeeCost: Int? = if (hasActualFeeCost && !obj.isNull("actualFeeCost")) {
+                    obj.optInt("actualFeeCost", 0).coerceAtLeast(0)
+                } else {
+                    null
+                }
+                val hasExternalOrderId = obj.has("externalOrderId") && !obj.isNull("externalOrderId")
+                val serverExternalOrderId = if (hasExternalOrderId) obj.optString("externalOrderId", "") else ""
+
                 val resolvedUuid = serverSyncUuid.ifBlank {
                     existing?.item?.syncUuid?.takeIf { it.isNotBlank() } ?: java.util.UUID.randomUUID().toString()
                 }
@@ -279,10 +299,35 @@ internal class ServerItemMergeEngine(
                         else -> existing.item.createdAt
                     }
                     val resolvedUpdatedAt = if (serverUpdatedAt > 0L) serverUpdatedAt else existing.item.updatedAt
-                    val resolvedSoldAt = if (isSoldFamilyStatus(status)) {
-                        serverSoldAt ?: existing.item.soldAt
-                    } else {
-                        null
+                    // 注記3: soldAt と新5フィールドは updatedAt が新しい方を正とする (LWW)。
+                    // キー自体が無い旧サーバーJSONでは既存値を維持する。
+                    val serverIsNewerOrEqual = serverUpdatedAt >= existing.item.updatedAt
+                    // 非売却クリアは勝者側 (新しい方) のステータスで判定する。
+                    // サーバーが古い場合はスマホ側の売却実績を古い非売却データで消さない。
+                    val resolvedSoldAt = when {
+                        !serverIsNewerOrEqual -> existing.item.soldAt
+                        isSoldFamilyStatus(status) -> serverSoldAt ?: existing.item.soldAt
+                        else -> null
+                    }
+                    val resolvedListedStores =
+                        if (hasListedStores && serverIsNewerOrEqual) serverListedStores else existing.item.listedStores
+                    // 非売却系では売却実績系をクリアする (注記9。soldAt/actualFeeCost と揃える)
+                    val resolvedSoldStore = when {
+                        serverIsNewerOrEqual && !isSoldFamilyStatus(status) -> ""
+                        hasSoldStore && serverIsNewerOrEqual -> serverSoldStore
+                        else -> existing.item.soldStore
+                    }
+                    val resolvedCostPrice =
+                        if (hasCostPrice && serverIsNewerOrEqual) serverCostPrice else existing.item.costPrice
+                    val resolvedActualFeeCost = when {
+                        serverIsNewerOrEqual && !isSoldFamilyStatus(status) -> null
+                        hasActualFeeCost && serverIsNewerOrEqual -> serverActualFeeCost
+                        else -> existing.item.actualFeeCost
+                    }
+                    val resolvedExternalOrderId = when {
+                        serverIsNewerOrEqual && !isSoldFamilyStatus(status) -> ""
+                        hasExternalOrderId && serverIsNewerOrEqual -> serverExternalOrderId
+                        else -> existing.item.externalOrderId
                     }
                     val updated = existing.item.copy(
                         title = title,
@@ -304,6 +349,11 @@ internal class ServerItemMergeEngine(
                         createdAt = resolvedCreatedAt,
                         updatedAt = resolvedUpdatedAt,
                         soldAt = resolvedSoldAt,
+                        listedStores = resolvedListedStores,
+                        soldStore = resolvedSoldStore,
+                        costPrice = resolvedCostPrice,
+                        actualFeeCost = resolvedActualFeeCost,
+                        externalOrderId = resolvedExternalOrderId,
                         syncUuid = resolvedUuid,
                         deletedAt = serverDeletedAt,
                         isDirty = false
@@ -337,6 +387,11 @@ internal class ServerItemMergeEngine(
                         createdAt = resolvedCreatedAt,
                         updatedAt = resolvedUpdatedAt,
                         soldAt = resolvedSoldAt,
+                        listedStores = serverListedStores,
+                        soldStore = if (isSoldFamilyStatus(status)) serverSoldStore else "",
+                        costPrice = serverCostPrice,
+                        actualFeeCost = if (isSoldFamilyStatus(status)) serverActualFeeCost else null,
+                        externalOrderId = if (isSoldFamilyStatus(status)) serverExternalOrderId else "",
                         syncUuid = resolvedUuid,
                         deletedAt = serverDeletedAt,
                         isDirty = false

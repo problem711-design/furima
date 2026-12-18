@@ -12,6 +12,12 @@ public class FeePresetConfig
     public int feeRatePercent { get; set; }
     public int shippingCost { get; set; }
     public int expenseCost { get; set; }
+    // Phase 1a (売上/ストア管理): ストア属性。旧 JSON にキーが無い場合は
+    // isStore=false / 文字列 null で読まれるため、NormalizeFeePresets で補正する。
+    public bool isStore { get; set; }
+    public string storeId { get; set; }
+    public string storeColor { get; set; }
+    public string csvFormatHint { get; set; }
 }
 
 public class TextTemplateConfig
@@ -43,10 +49,10 @@ public class DefaultSettingsConfig
             activePresetId = "yahoo_furima",
             presets = new List<FeePresetConfig>
             {
-                new FeePresetConfig { id = "yahoo_furima", name = "Yahoo!フリマ (基本)", feeRatePercent = 5, shippingCost = 210, expenseCost = 55 },
-                new FeePresetConfig { id = "mercari", name = "メルカリ (ネコポス/ゆうパケット)", feeRatePercent = 10, shippingCost = 210, expenseCost = 55 },
-                new FeePresetConfig { id = "rakuma", name = "楽天ラクマ (かんたんラクマパック)", feeRatePercent = 10, shippingCost = 180, expenseCost = 55 },
-                new FeePresetConfig { id = "yupaket_mini", name = "ゆうパケットポストmini", feeRatePercent = 5, shippingCost = 160, expenseCost = 20 }
+                new FeePresetConfig { id = "yahoo_furima", name = "Yahoo!フリマ (基本)", feeRatePercent = 5, shippingCost = 210, expenseCost = 55, isStore = true, storeId = "yahoo_furima", storeColor = "#EF4444", csvFormatHint = "yahoo_furima" },
+                new FeePresetConfig { id = "mercari", name = "メルカリ (ネコポス/ゆうパケット)", feeRatePercent = 10, shippingCost = 210, expenseCost = 55, isStore = true, storeId = "mercari", storeColor = "#DC2626", csvFormatHint = "" },
+                new FeePresetConfig { id = "rakuma", name = "楽天ラクマ (かんたんラクマパック)", feeRatePercent = 10, shippingCost = 180, expenseCost = 55, isStore = true, storeId = "rakuma", storeColor = "#2563EB", csvFormatHint = "" },
+                new FeePresetConfig { id = "yupaket_mini", name = "ゆうパケットポストmini", feeRatePercent = 5, shippingCost = 160, expenseCost = 20, isStore = false, storeId = "yahoo_furima", storeColor = "", csvFormatHint = "" }
             },
             titleTemplates = new List<TextTemplateConfig>(),
             descriptionTemplates = new List<TextTemplateConfig>(),
@@ -80,7 +86,11 @@ public class DefaultSettingsConfig
                     name = p.name,
                     feeRatePercent = p.feeRatePercent,
                     shippingCost = p.shippingCost,
-                    expenseCost = p.expenseCost
+                    expenseCost = p.expenseCost,
+                    isStore = p.isStore,
+                    storeId = p.storeId ?? "",
+                    storeColor = p.storeColor ?? "",
+                    csvFormatHint = p.csvFormatHint ?? ""
                 });
             }
         }
@@ -109,6 +119,36 @@ public class DefaultSettingsConfig
             }
         }
         return copy;
+    }
+
+    // Phase 1a: プリセットのストア属性正規化 (Android 側 normalizeFeePresets と同じ意味論)。
+    // 旧データ (isStore キー無し) では全プリセット isStore=false で読まれるため、
+    // isStore==true が 1 件も無い場合は yupaket_mini 以外で storeId 未設定のものを
+    // ストアへ昇格し storeId=id を補う。null 文字列は "" に補正する。
+    // 変更があった場合に true を返す (読込時の再保存判定用)。
+    public static bool NormalizeFeePresets(List<FeePresetConfig> presets)
+    {
+        if (presets == null) return false;
+        bool hasStore = false;
+        foreach (var p in presets)
+        {
+            if (p != null && p.isStore) { hasStore = true; break; }
+        }
+        bool changed = false;
+        foreach (var p in presets)
+        {
+            if (p == null) continue;
+            if (p.storeId == null) { p.storeId = ""; changed = true; }
+            if (p.storeColor == null) { p.storeColor = ""; changed = true; }
+            if (p.csvFormatHint == null) { p.csvFormatHint = ""; changed = true; }
+            if (!hasStore && p.id != "yupaket_mini" && string.IsNullOrWhiteSpace(p.storeId))
+            {
+                p.isStore = true;
+                p.storeId = p.id ?? "";
+                changed = true;
+            }
+        }
+        return changed;
     }
 }
 
@@ -624,6 +664,10 @@ public static class SyncStore
             {
                 settings.presets = DefaultSettingsConfig.CreateDefault().presets;
             }
+            // Phase 1a: 保存時にもストア属性を正規化する (旧クライアントからの
+            // isStore 無し設定でストアが全滅しないようにする)。Monotonic / IfNewer /
+            // テンプレート登録もすべてこの保存経路を通る。
+            DefaultSettingsConfig.NormalizeFeePresets(settings.presets);
             if (settings.titleTemplates == null)
             {
                 settings.titleTemplates = new List<TextTemplateConfig>();
@@ -900,6 +944,12 @@ public static class SyncStore
                     if (cfg.defaultSettings == null)
                     {
                         cfg.defaultSettings = DefaultSettingsConfig.CreateDefault();
+                        dirty = true;
+                    }
+                    // Phase 1a: 旧 store.json (isStore キー無し) の読込後正規化。
+                    // 補正が入ったら dirty として書き戻す。
+                    if (DefaultSettingsConfig.NormalizeFeePresets(cfg.defaultSettings.presets))
+                    {
                         dirty = true;
                     }
                     _currentConfig = cfg;

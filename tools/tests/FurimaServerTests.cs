@@ -540,6 +540,147 @@ public static class FurimaServerTests
                 AssertTrue(FurimaServerNative.SaveEditorAssetInternal("stamps", "ShouldAbort", pngBytes, 10, 10, out assetErr) == null, "SaveEditorAssetInternal must abort when index.json is corrupt");
                 AssertEquals("{ broken index", File.ReadAllText(corruptIdx, Encoding.UTF8), "Corrupt index.json must not be overwritten");
             });
+
+            RunTest("SyncStore persists FeePresetConfig store fields across SaveDefaultSettings and store.json reload", () =>
+            {
+                string baseDir = Path.Combine(tempRoot, "sync_preset_store_fields");
+                Directory.CreateDirectory(baseDir);
+                string token = "toktest301";
+                SyncStore.Initialize(baseDir, ref token);
+
+                var defaults = SyncStore.GetDefaultSettings();
+                defaults.activePresetId = "yahoo_furima";
+                defaults.presets = new List<FeePresetConfig>
+                {
+                    new FeePresetConfig { id = "yahoo_furima", name = "Yahoo!フリマ (基本)", feeRatePercent = 5, shippingCost = 210, expenseCost = 55, isStore = true, storeId = "yahoo_furima", storeColor = "#EF4444", csvFormatHint = "yahoo_furima" },
+                    new FeePresetConfig { id = "yupaket_mini", name = "ゆうパケットポストmini", feeRatePercent = 5, shippingCost = 160, expenseCost = 20, isStore = false, storeId = "yahoo_furima", storeColor = "", csvFormatHint = "" },
+                    new FeePresetConfig { id = "custom_shop", name = "カスタム店", feeRatePercent = 8, shippingCost = 300, expenseCost = 40, isStore = true, storeId = "custom_shop", storeColor = "#123456", csvFormatHint = "generic" }
+                };
+                SyncStore.SaveDefaultSettings(defaults);
+
+                // GetDefaultSettings (Clone 経由) でも新4フィールドが欠落しないこと
+                var loaded = SyncStore.GetDefaultSettings();
+                var yahoo = loaded.presets.Find(p => p.id == "yahoo_furima");
+                AssertTrue(yahoo != null, "yahoo_furima preset missing after SaveDefaultSettings");
+                AssertTrue(yahoo.isStore, "yahoo_furima isStore lost after SaveDefaultSettings");
+                AssertEquals("yahoo_furima", yahoo.storeId, "yahoo_furima storeId mismatch");
+                AssertEquals("#EF4444", yahoo.storeColor, "yahoo_furima storeColor mismatch");
+                AssertEquals("yahoo_furima", yahoo.csvFormatHint, "yahoo_furima csvFormatHint mismatch");
+                var yupaket = loaded.presets.Find(p => p.id == "yupaket_mini");
+                AssertTrue(yupaket != null, "yupaket_mini preset missing after SaveDefaultSettings");
+                AssertTrue(!yupaket.isStore, "yupaket_mini must stay isStore=false when other stores exist");
+                AssertEquals("yahoo_furima", yupaket.storeId, "yupaket_mini parent storeId mismatch");
+                var custom = loaded.presets.Find(p => p.id == "custom_shop");
+                AssertTrue(custom != null, "custom_shop preset missing after SaveDefaultSettings");
+                AssertTrue(custom.isStore, "custom_shop isStore lost after SaveDefaultSettings");
+                AssertEquals("custom_shop", custom.storeId, "custom_shop storeId mismatch");
+                AssertEquals("#123456", custom.storeColor, "custom_shop storeColor mismatch");
+                AssertEquals("generic", custom.csvFormatHint, "custom_shop csvFormatHint mismatch");
+
+                // store.json 再読込でも保持されること
+                string token2 = "";
+                SyncStore.Initialize(baseDir, ref token2);
+                var reloaded = SyncStore.GetDefaultSettings();
+                var yahoo2 = reloaded.presets.Find(p => p.id == "yahoo_furima");
+                AssertTrue(yahoo2 != null && yahoo2.isStore, "yahoo_furima isStore lost on store.json reload");
+                AssertEquals("yahoo_furima", yahoo2.storeId, "yahoo_furima storeId lost on reload");
+                AssertEquals("#EF4444", yahoo2.storeColor, "yahoo_furima storeColor lost on reload");
+                AssertEquals("yahoo_furima", yahoo2.csvFormatHint, "yahoo_furima csvFormatHint lost on reload");
+                var yupaket2 = reloaded.presets.Find(p => p.id == "yupaket_mini");
+                AssertTrue(yupaket2 != null && !yupaket2.isStore, "yupaket_mini must stay isStore=false on reload");
+                AssertEquals("yahoo_furima", yupaket2.storeId, "yupaket_mini storeId lost on reload");
+                var custom2 = reloaded.presets.Find(p => p.id == "custom_shop");
+                AssertTrue(custom2 != null && custom2.isStore, "custom_shop isStore lost on reload");
+                AssertEquals("#123456", custom2.storeColor, "custom_shop storeColor lost on reload");
+                AssertEquals("generic", custom2.csvFormatHint, "custom_shop csvFormatHint lost on reload");
+
+                // 再読込した設定をそのまま SaveDefaultSettings しても保持されること
+                SyncStore.SaveDefaultSettings(reloaded);
+                string token3 = "";
+                SyncStore.Initialize(baseDir, ref token3);
+                var reloaded2 = SyncStore.GetDefaultSettings();
+                var yahoo3 = reloaded2.presets.Find(p => p.id == "yahoo_furima");
+                AssertTrue(yahoo3 != null && yahoo3.isStore, "yahoo_furima isStore lost after re-save and reload");
+                AssertEquals("#EF4444", yahoo3.storeColor, "yahoo_furima storeColor lost after re-save and reload");
+                AssertEquals("yahoo_furima", yahoo3.csvFormatHint, "yahoo_furima csvFormatHint lost after re-save and reload");
+            });
+
+            RunTest("SyncStore auto-corrects isStore when loading legacy store.json without store fields", () =>
+            {
+                string baseDir = Path.Combine(tempRoot, "sync_preset_legacy_store_json");
+                Directory.CreateDirectory(baseDir);
+                string syncPath = Path.Combine(baseDir, "sync");
+                string escapedPath = syncPath.Replace("\\", "\\\\").Replace("\"", "\\\"");
+                // 旧形式 store.json: プリセットに isStore/storeId/storeColor/csvFormatHint が無い
+                string legacyJson =
+                    "{\"storeId\":\"legacy-store-id-1\",\"path\":\"" + escapedPath + "\",\"authToken\":\"legacytoken123\"," +
+                    "\"defaultSettings\":{\"defaultFeeRatePercent\":5,\"defaultShippingCost\":210,\"defaultExpenseCost\":55," +
+                    "\"activePresetId\":\"yahoo_furima\",\"presets\":[" +
+                    "{\"id\":\"yahoo_furima\",\"name\":\"Yahoo!フリマ (基本)\",\"feeRatePercent\":5,\"shippingCost\":210,\"expenseCost\":55}," +
+                    "{\"id\":\"mercari\",\"name\":\"メルカリ\",\"feeRatePercent\":10,\"shippingCost\":210,\"expenseCost\":55}," +
+                    "{\"id\":\"rakuma\",\"name\":\"楽天ラクマ\",\"feeRatePercent\":10,\"shippingCost\":180,\"expenseCost\":55}," +
+                    "{\"id\":\"yupaket_mini\",\"name\":\"ゆうパケットポストmini\",\"feeRatePercent\":5,\"shippingCost\":160,\"expenseCost\":20}" +
+                    "],\"titleTemplates\":[],\"descriptionTemplates\":[],\"promptTemplates\":[],\"settingsUpdatedAt\":0}}";
+                File.WriteAllText(Path.Combine(baseDir, "store.json"), legacyJson, Encoding.UTF8);
+
+                string token = "";
+                SyncStore.Initialize(baseDir, ref token);
+                var loaded = SyncStore.GetDefaultSettings();
+                AssertTrue(loaded.presets != null && loaded.presets.Count == 4, "Expected 4 legacy presets, got " + (loaded.presets == null ? -1 : loaded.presets.Count));
+                foreach (string storePresetId in new string[] { "yahoo_furima", "mercari", "rakuma" })
+                {
+                    var preset = loaded.presets.Find(p => p.id == storePresetId);
+                    AssertTrue(preset != null, storePresetId + " preset missing from legacy store.json");
+                    AssertTrue(preset.isStore, storePresetId + " should be auto-corrected to isStore=true");
+                    AssertEquals(storePresetId, preset.storeId, storePresetId + " storeId should be auto-filled with its id");
+                    AssertTrue(string.IsNullOrEmpty(preset.storeColor), storePresetId + " storeColor should be empty for legacy data");
+                    AssertTrue(string.IsNullOrEmpty(preset.csvFormatHint), storePresetId + " csvFormatHint should be empty for legacy data");
+                }
+                var yupaket = loaded.presets.Find(p => p.id == "yupaket_mini");
+                AssertTrue(yupaket != null, "yupaket_mini preset missing from legacy store.json");
+                AssertTrue(!yupaket.isStore, "yupaket_mini must stay isStore=false after legacy auto-correction");
+
+                // 補正結果を SaveDefaultSettings で保存し、再読込しても維持されること
+                SyncStore.SaveDefaultSettings(loaded);
+                string token2 = "";
+                SyncStore.Initialize(baseDir, ref token2);
+                var reloaded = SyncStore.GetDefaultSettings();
+                var yahoo = reloaded.presets.Find(p => p.id == "yahoo_furima");
+                AssertTrue(yahoo != null && yahoo.isStore, "yahoo_furima isStore correction lost after save and reload");
+                AssertEquals("yahoo_furima", yahoo.storeId, "yahoo_furima storeId correction lost after save and reload");
+                var yupaket2 = reloaded.presets.Find(p => p.id == "yupaket_mini");
+                AssertTrue(yupaket2 != null && !yupaket2.isStore, "yupaket_mini must stay isStore=false after save and reload");
+            });
+
+            RunTest("Phase1a helpers: actualFeeCost 0/null distinction, profit, listedStores normalization", () =>
+            {
+                // CalcProfitWithActualFee: 実績0 (無料) は料率計算より優先、null は料率計算
+                AssertTrue(FurimaServerNative.CalcProfitWithActualFee(1200, 10, 210, 55, 0) == 935, "actualFeeCost=0 must override rate");
+                AssertTrue(FurimaServerNative.CalcProfitWithActualFee(1200, 10, 210, 55, null) == 815, "actualFeeCost=null must use rate");
+                AssertTrue(FurimaServerNative.CalcProfitWithActualFee(1200, 10, 210, 55, 59) == 876, "actualFeeCost=59 must be reflected");
+                AssertTrue(FurimaServerNative.CalcProfitWithActualFee(300, 10, 210, 55, 59) == 0, "profit display clamps at 0");
+
+                // ParseNullableIntSafe: null/キー無し相当と 0 を区別する
+                AssertTrue(FurimaServerNative.ParseNullableIntSafe(null) == null, "null must stay null");
+                AssertTrue(FurimaServerNative.ParseNullableIntSafe(0) == 0, "0 must stay 0");
+                AssertTrue(FurimaServerNative.ParseNullableIntSafe("59") == 59, "numeric string must parse");
+                AssertTrue(FurimaServerNative.ParseNullableIntSafe("abc") == null, "unparseable must be null");
+
+                // GetItemActualFeeCostSafe: キー無し/null は null、0 は保持、負値は 0
+                var noKey = new Dictionary<string, object>();
+                AssertTrue(FurimaServerNative.GetItemActualFeeCostSafe(noKey) == null, "missing key must be null");
+                var nullVal = new Dictionary<string, object> { { "actualFeeCost", null } };
+                AssertTrue(FurimaServerNative.GetItemActualFeeCostSafe(nullVal) == null, "explicit null must be null");
+                var zeroVal = new Dictionary<string, object> { { "actualFeeCost", 0 } };
+                AssertTrue(FurimaServerNative.GetItemActualFeeCostSafe(zeroVal) == 0, "0 fee must be kept");
+                var negVal = new Dictionary<string, object> { { "actualFeeCost", -5 } };
+                AssertTrue(FurimaServerNative.GetItemActualFeeCostSafe(negVal) == 0, "negative fee must clamp to 0");
+
+                // NormalizeListedStores: trim・空除去・重複排除・出現順維持
+                AssertEquals("yahoo_furima,mercari", FurimaServerNative.NormalizeListedStores(" yahoo_furima, mercari,,yahoo_furima "), "listedStores normalization");
+                AssertEquals("", FurimaServerNative.NormalizeListedStores(""), "empty listedStores");
+                AssertEquals("", FurimaServerNative.NormalizeListedStores(null), "null listedStores");
+            });
         }
         finally
         {

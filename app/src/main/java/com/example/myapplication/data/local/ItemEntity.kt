@@ -28,7 +28,12 @@ data class ItemEntity(
     val soldAt: Long? = null, // 売却成立日時
     val syncUuid: String = java.util.UUID.randomUUID().toString(), // 端末・PC共通の一意同期UUID
     val deletedAt: Long? = null, // 非nullならゴミ箱入り日時 (論理削除)
-    val isDirty: Boolean = true // 未同期ローカル変更ありフラグ
+    val isDirty: Boolean = true, // 未同期ローカル変更ありフラグ
+    val listedStores: String = "", // 出品中ストアIDのカンマ区切り (例: "yahoo_furima,mercari")。完全任意
+    val soldStore: String = "", // 実際に成約した単一ストアID。未売却・未設定時は ""
+    val costPrice: Int = 0, // 仕入れ原価 (円)。未入力時は 0
+    val actualFeeCost: Int? = null, // 実績販売手数料 (円固定)。null 時は料率から計算。無料キャンペーンは 0
+    val externalOrderId: String = "" // 外部サイトの商品ID/取引ID (例: "z732628626")。完全任意・文字列
 ) {
     fun getEffectiveFeeRatePercent(defaultSettings: DefaultSettings): Int =
         if (useCustomSettings) feeRatePercent else defaultSettings.defaultFeeRatePercent
@@ -39,14 +44,35 @@ data class ItemEntity(
     fun getEffectiveExpenseCost(defaultSettings: DefaultSettings): Int =
         if (useCustomSettings) expenseCost else defaultSettings.defaultExpenseCost
 
-    fun getCalculatedProfit(defaultSettings: DefaultSettings): Int {
-        val basePrice = if (isSoldFamilyStatus(status) && soldPrice > 0) soldPrice else price
-        val feeRate = getEffectiveFeeRatePercent(defaultSettings)
-        val shipping = getEffectiveShippingCost(defaultSettings)
-        val expense = getEffectiveExpenseCost(defaultSettings)
-        val fee = (basePrice * feeRate) / 100
-        return (basePrice - fee - shipping - expense).coerceAtLeast(0)
-    }
+    // 利益計算の基準価格: 売却系かつ売却価格が入っていれば売却価格、それ以外は出品価格。
+    private fun getBasePrice(): Int =
+        if (isSoldFamilyStatus(status) && soldPrice > 0) soldPrice else price
+
+    // 実効手数料: 実績手数料 (actualFeeCost) があればそれを優先し、null なら料率から計算する。
+    fun getEffectiveFeeCost(defaultSettings: DefaultSettings): Int =
+        actualFeeCost ?: ((getBasePrice() * getEffectiveFeeRatePercent(defaultSettings)) / 100)
+
+    // 粗利益 (原価控除前・クランプなし)。ダッシュボード統計・確定申告CSVはこちらを使う。
+    fun getGrossProfitRaw(defaultSettings: DefaultSettings): Int =
+        getBasePrice() - getEffectiveFeeCost(defaultSettings) -
+            getEffectiveShippingCost(defaultSettings) - getEffectiveExpenseCost(defaultSettings)
+
+    // 純利益 (仕入れ原価控除後・クランプなし)。
+    fun getNetProfitRaw(defaultSettings: DefaultSettings): Int =
+        getGrossProfitRaw(defaultSettings) - costPrice
+
+    // 受取予定額の見積り (サイト売上履歴の「売上」との突合用・クランプなし)。
+    fun getPayoutEstimateRaw(defaultSettings: DefaultSettings): Int =
+        getBasePrice() - getEffectiveFeeCost(defaultSettings) - getEffectiveShippingCost(defaultSettings)
+
+    // 出品中ストアIDの一覧 (カンマ分割・空白除去・重複排除)。
+    fun listedStoreList(): List<String> =
+        listedStores.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+
+    // 一覧・カード上の簡易利益表示。従来互換のため 0 円クランプし、costPrice は含めない
+    // (actualFeeCost は反映する)。原価控除後の値は getNetProfitRaw を使うこと。
+    fun getCalculatedProfit(defaultSettings: DefaultSettings): Int =
+        getGrossProfitRaw(defaultSettings).coerceAtLeast(0)
 
     val calculatedProfit: Int
         get() = getCalculatedProfit(DefaultSettings())

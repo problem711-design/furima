@@ -71,7 +71,14 @@ internal class TrashAndMergeRepository(
             soldAt = if (isSoldFamilyStatus(asStatus)) now else null,
             syncUuid = java.util.UUID.randomUUID().toString(),
             deletedAt = null,
-            isDirty = true
+            isDirty = true,
+            // 注記9: 親の listedStores は子の重複排除和集合 (出現順維持、空なら空)、
+            // costPrice は子の合計。売却実績系 (soldStore/actualFeeCost/externalOrderId) は空から始める。
+            listedStores = childItems.flatMap { it.item.listedStoreList() }.distinct().joinToString(","),
+            soldStore = "",
+            costPrice = childItems.sumOf { it.item.costPrice.coerceAtLeast(0) },
+            actualFeeCost = null,
+            externalOrderId = ""
         )
         val parentId = dao.insertItem(parentItem).toInt()
 
@@ -202,12 +209,42 @@ internal class TrashAndMergeRepository(
                 }
 
                 val nextStatus = spec.newStatus ?: existing.status
-                val nextSoldAt = if (isSoldFamilyStatus(nextStatus)) (existing.soldAt ?: now) else null
+                val inSoldFamily = isSoldFamilyStatus(nextStatus)
+                // 売却日一括変更は売却系アイテムのみ。未指定・0以下は既存値 (無ければ現在時刻) を維持し
+                // エラーにしない (注記8)。
+                val nextSoldAt = when {
+                    !inSoldFamily -> null
+                    spec.enableSoldAt && (spec.soldAtMillis ?: 0L) > 0L -> spec.soldAtMillis
+                    else -> existing.soldAt ?: now
+                }
                 val nextSoldPrice = when {
-                    !isSoldFamilyStatus(nextStatus) -> 0
+                    !inSoldFamily -> 0
                     spec.priceMode != BatchPriceMode.NONE -> nextPrice
                     existing.soldPrice > 0 -> existing.soldPrice
                     else -> nextPrice
+                }
+                // 非売却系へ変更された商品は売却実績系をクリアする (注記9)。
+                // listedStores と costPrice は非売却系でも保持する。
+                val nextListedStores = if (spec.enableListedStores) {
+                    normalizeListedStores(spec.listedStores ?: "")
+                } else {
+                    existing.listedStores
+                }
+                val nextSoldStore = when {
+                    !inSoldFamily -> ""
+                    spec.enableSoldStore -> spec.soldStore?.trim() ?: ""
+                    else -> existing.soldStore
+                }
+                val nextCostPrice = if (spec.enableCostPrice) {
+                    (spec.costPrice ?: 0).coerceAtLeast(0)
+                } else {
+                    existing.costPrice
+                }
+                // 費用プリセットを手動適用したら実績手数料はリセットする (注記9)。
+                val nextActualFeeCost = when {
+                    !inSoldFamily -> null
+                    spec.applyCostPreset -> null
+                    else -> existing.actualFeeCost
                 }
 
                 val updated = existing.copy(
@@ -215,6 +252,11 @@ internal class TrashAndMergeRepository(
                     price = nextPrice,
                     soldPrice = nextSoldPrice,
                     soldAt = nextSoldAt,
+                    listedStores = nextListedStores,
+                    soldStore = nextSoldStore,
+                    costPrice = nextCostPrice,
+                    actualFeeCost = nextActualFeeCost,
+                    externalOrderId = if (inSoldFamily) existing.externalOrderId else "",
                     useCustomSettings = if (spec.applyCostPreset) spec.useCustomSettings else existing.useCustomSettings,
                     feeRatePercent = if (spec.applyCostPreset) spec.feeRatePercent.coerceAtLeast(0) else existing.feeRatePercent,
                     shippingCost = if (spec.applyCostPreset) spec.shippingCost.coerceAtLeast(0) else existing.shippingCost,

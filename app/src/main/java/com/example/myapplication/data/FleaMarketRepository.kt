@@ -37,8 +37,24 @@ data class BatchEditSpec(
     val shippingCost: Int = 210,
     val expenseCost: Int = 55,
     val priceMode: BatchPriceMode = BatchPriceMode.NONE,
-    val priceValue: Int = 0
+    val priceValue: Int = 0,
+    // Phase 1a (Step 1-3): enable* が true の項目だけ一括反映する (OFF は元の値を保持)。
+    val soldAtMillis: Long? = null,
+    val enableSoldAt: Boolean = false,
+    val listedStores: String? = null,
+    val enableListedStores: Boolean = false,
+    val soldStore: String? = null,
+    val enableSoldStore: Boolean = false,
+    val costPrice: Int? = null,
+    val enableCostPrice: Boolean = false
 )
+
+/**
+ * 出品中ストアID (カンマ区切り) の正規化: 分割・trim・空除去・重複除去 (出現順維持) して再結合する。
+ * 空入力は空文字になる (ストア未選択は完全任意でエラーにしない: 計画書 注記8)。
+ */
+internal fun normalizeListedStores(raw: String): String =
+    raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(",")
 
 class FleaMarketRepository(private val context: Context) {
     private val db = AppDatabase.getDatabase(context)
@@ -197,7 +213,17 @@ class FleaMarketRepository(private val context: Context) {
         useCustomSettings: Boolean,
         imageUris: List<Uri>,
         existingFilePaths: List<String> = emptyList(),
-        onSkippedInvalidPhotos: (Int) -> Unit = {}
+        onSkippedInvalidPhotos: (Int) -> Unit = {},
+        // Phase 1a (Step 1-3): 以下はすべてデフォルト値付き追加 (既存呼び出し互換)。
+        // null = 未指定 (既存値維持)。actualFeeCost だけは null 明示リセットと区別するため
+        // updateActualFeeCost = true のときだけ actualFeeCost (null 含む) を反映する。
+        soldAtOverride: Long? = null,
+        listedStores: String? = null,
+        soldStore: String? = null,
+        costPrice: Int? = null,
+        actualFeeCost: Int? = null,
+        updateActualFeeCost: Boolean = false,
+        externalOrderId: String? = null
     ): Long = withContext(Dispatchers.IO) {
         // 1. 重いファイルI/O（画像コピー・リサイズ・サムネ生成・MD5計算）を DB トランザクションの前に完了させる
         val currentSettings = defaultSettings.value
@@ -318,11 +344,29 @@ class FleaMarketRepository(private val context: Context) {
         val resolvedItemId = withDbMutationTransaction {
             val existingItem = if (id != 0) dao.getItemWithPhotosById(id)?.item else null
             val now = System.currentTimeMillis()
-            val soldAt = if (isSoldFamilyStatus(status)) {
-                existingItem?.soldAt ?: now
+            val inSoldFamily = isSoldFamilyStatus(status)
+            val soldAt = if (inSoldFamily) {
+                soldAtOverride?.takeIf { it > 0 } ?: existingItem?.soldAt ?: now
             } else {
                 null
             }
+            // listedStores: 未指定なら既存値維持、新規作成ならアクティブストアを初期値にする。
+            // 明示指定 (空文字含む) はそのまま正規化して使う。非売却系でも保持する (注記9)。
+            val resolvedListedStores = normalizeListedStores(
+                listedStores ?: existingItem?.listedStores
+                    ?: defaultSettings.value.activeStoreIdOrPreset()
+            )
+            // 非売却系で保存する場合は売却実績系をクリアする (注記9)。listedStores/costPrice は残す。
+            val resolvedSoldStore = if (!inSoldFamily) "" else
+                soldStore?.trim() ?: existingItem?.soldStore ?: ""
+            val resolvedCostPrice = (costPrice ?: existingItem?.costPrice ?: 0).coerceAtLeast(0)
+            val resolvedActualFeeCost = when {
+                !inSoldFamily -> null
+                updateActualFeeCost -> actualFeeCost?.coerceAtLeast(0)
+                else -> existingItem?.actualFeeCost
+            }
+            val resolvedExternalOrderId = if (!inSoldFamily) "" else
+                externalOrderId?.trim() ?: existingItem?.externalOrderId ?: ""
             preservedUuid = existingItem?.syncUuid?.takeIf { it.isNotBlank() }
                 ?: java.util.UUID.randomUUID().toString()
 
@@ -332,7 +376,7 @@ class FleaMarketRepository(private val context: Context) {
                 description = description,
                 status = status,
                 price = price,
-                soldPrice = soldPrice,
+                soldPrice = if (inSoldFamily) soldPrice else 0,
                 shippingCost = shippingCost,
                 feeRatePercent = feeRatePercent,
                 expenseCost = expenseCost,
@@ -349,7 +393,12 @@ class FleaMarketRepository(private val context: Context) {
                 soldAt = soldAt,
                 syncUuid = preservedUuid,
                 deletedAt = existingItem?.deletedAt,
-                isDirty = true
+                isDirty = true,
+                listedStores = resolvedListedStores,
+                soldStore = resolvedSoldStore,
+                costPrice = resolvedCostPrice,
+                actualFeeCost = resolvedActualFeeCost,
+                externalOrderId = resolvedExternalOrderId
             )
 
             val itemId = if (id == 0) {
@@ -542,6 +591,23 @@ class FleaMarketRepository(private val context: Context) {
     }
 
     suspend fun updateItemStatus(item: ItemEntity, newStatus: String) {
+        updateItemStatusInternal(item, newStatus, explicitSoldStore = null)
+    }
+
+    /**
+     * [updateItemStatus] の成約ストア明示指定版 (複数ストア出品中の成約ダイアログ用)。
+     * 売却系へ入る場合、[soldStore] をそのまま成約ストアにする (空文字なら未設定のまま)。
+     * 非売却系へ戻す場合は指定によらず注記9のリセットを行う。
+     */
+    suspend fun updateItemStatusWithStore(item: ItemEntity, newStatus: String, soldStore: String) {
+        updateItemStatusInternal(item, newStatus, explicitSoldStore = soldStore)
+    }
+
+    private suspend fun updateItemStatusInternal(
+        item: ItemEntity,
+        newStatus: String,
+        explicitSoldStore: String?
+    ) {
         withDbMutationTransaction {
             val fresh = dao.getItemWithPhotosById(item.id)?.item ?: item
             val now = System.currentTimeMillis()
@@ -554,10 +620,23 @@ class FleaMarketRepository(private val context: Context) {
                 fresh.soldPrice > 0 -> fresh.soldPrice
                 else -> fresh.price
             }
+            // 成約ストア: 明示指定があればそれを使い、無ければ既存値を維持し、
+            // 未設定で出品中ストアが1件だけならその1件を自動セットする (注記8: 未設定でもエラーなし)。
+            // 非売却系へ戻す場合は注記9に従い売却実績系をリセットする
+            // (listedStores と costPrice は copy でそのまま残る)。
+            val resolvedSoldStore = when {
+                !inFamily -> ""
+                explicitSoldStore != null -> explicitSoldStore.trim()
+                fresh.soldStore.isNotBlank() -> fresh.soldStore
+                else -> fresh.listedStoreList().singleOrNull() ?: ""
+            }
             val updated = fresh.copy(
                 status = newStatus,
                 soldPrice = soldPrice,
                 soldAt = soldAt,
+                soldStore = resolvedSoldStore,
+                actualFeeCost = if (inFamily) fresh.actualFeeCost else null,
+                externalOrderId = if (inFamily) fresh.externalOrderId else "",
                 updatedAt = now,
                 isDirty = true
             )
@@ -596,7 +675,14 @@ class FleaMarketRepository(private val context: Context) {
                 soldAt = null,
                 syncUuid = java.util.UUID.randomUUID().toString(),
                 deletedAt = null,
-                isDirty = true
+                isDirty = true,
+                // 注記9: 出品中ストア・原価・費用プリセット設定 (上記 shipping/fee/expense/
+                // useCustomSettings) は引き継ぎ、売却実績系はリセットする。
+                listedStores = normalizeListedStores(src.listedStores),
+                soldStore = "",
+                costPrice = src.costPrice.coerceAtLeast(0),
+                actualFeeCost = null,
+                externalOrderId = ""
             )
             val newId = dao.insertItem(newItem).toInt()
             val newPhotos = source.photos.sortedBy { it.displayOrder }.map { p ->

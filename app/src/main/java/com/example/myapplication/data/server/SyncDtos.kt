@@ -35,7 +35,13 @@ data class SyncItemDto(
     @param:Json(name = "useCustomSettings") val useCustomSettings: Boolean = false,
     @param:Json(name = "createdAt") val createdAt: Long? = null,
     @param:Json(name = "updatedAt") val updatedAt: Long? = null,
-    @param:Json(name = "soldAt") val soldAt: Long? = null
+    @param:Json(name = "soldAt") val soldAt: Long? = null,
+    // 売上・ストア管理 (Phase 1a): 旧サーバー/旧クライアント互換のためデフォルト値付き任意追加
+    @param:Json(name = "listedStores") val listedStores: String = "",
+    @param:Json(name = "soldStore") val soldStore: String = "",
+    @param:Json(name = "costPrice") val costPrice: Int = 0,
+    @param:Json(name = "actualFeeCost") val actualFeeCost: Int? = null,
+    @param:Json(name = "externalOrderId") val externalOrderId: String = ""
 )
 
 @JsonClass(generateAdapter = true)
@@ -44,7 +50,14 @@ data class SyncFeePresetDto(
     @param:Json(name = "name") val name: String,
     @param:Json(name = "feeRatePercent") val feeRatePercent: Int,
     @param:Json(name = "shippingCost") val shippingCost: Int,
-    @param:Json(name = "expenseCost") val expenseCost: Int
+    @param:Json(name = "expenseCost") val expenseCost: Int,
+    // ストア属性 (Phase 1a): 旧JSON互換のためゼロ値デフォルト (注記6)。isStore 全滅時は normalizeFeePresets で補正。
+    // Moshi は明示 null を非nullプロパティへ入れると例外になるため nullable で受ける
+    // (PC側が null 文字列を返しても設定同期を落とさない)。
+    @param:Json(name = "isStore") val isStore: Boolean? = false,
+    @param:Json(name = "storeId") val storeId: String? = "",
+    @param:Json(name = "storeColor") val storeColor: String? = "",
+    @param:Json(name = "csvFormatHint") val csvFormatHint: String? = ""
 )
 
 @JsonClass(generateAdapter = true)

@@ -5,6 +5,7 @@ import com.example.myapplication.data.FleaMarketRepository
 import com.example.myapplication.data.local.DefaultSettings
 import com.example.myapplication.data.local.FeePreset
 import com.example.myapplication.data.local.TextTemplate
+import com.example.myapplication.data.local.normalizeFeePresets
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.CancellationException
@@ -33,7 +34,9 @@ internal class PcServerTransport(
         .addLast(KotlinJsonAdapterFactory())
         .build()
 
-    val syncItemsRequestAdapter = moshi.adapter(SyncItemsRequest::class.java)
+    // Phase 1a: actualFeeCost/soldAt 等の明示 null (リセット) を PC へ伝えるため
+    // null フィールドを省略せず出力する。PC 側は明示 null とキー無し (旧スマホ) を区別する。
+    val syncItemsRequestAdapter = moshi.adapter(SyncItemsRequest::class.java).serializeNulls()
     val syncItemsResponseAdapter = moshi.adapter(SyncItemsResponse::class.java)
     val syncPhotoResponseAdapter = moshi.adapter(SyncPhotoResponse::class.java)
     val syncSettingsAdapter = moshi.adapter(SyncSettingsDto::class.java)
@@ -57,7 +60,11 @@ internal class PcServerTransport(
                     name = p.name,
                     feeRatePercent = p.feeRatePercent,
                     shippingCost = p.shippingCost,
-                    expenseCost = p.expenseCost
+                    expenseCost = p.expenseCost,
+                    isStore = p.isStore,
+                    storeId = p.storeId,
+                    storeColor = p.storeColor,
+                    csvFormatHint = p.csvFormatHint
                 )
             },
             titleTemplates = settings.titleTemplates.map { t ->
@@ -74,15 +81,20 @@ internal class PcServerTransport(
     }
 
     internal fun applyServerSettingsDto(dto: SyncSettingsDto, base: DefaultSettings): DefaultSettings {
-        val mergedPresets = dto.presets.map { p ->
+        // 旧サーバーJSONでは isStore 等が欠落しゼロ値になるため、必ず正規化を通す (注記5・6)
+        val mergedPresets = normalizeFeePresets(dto.presets.map { p ->
             FeePreset(
                 id = p.id,
                 name = p.name,
                 feeRatePercent = p.feeRatePercent.coerceAtLeast(0),
                 shippingCost = p.shippingCost.coerceAtLeast(0),
-                expenseCost = p.expenseCost.coerceAtLeast(0)
+                expenseCost = p.expenseCost.coerceAtLeast(0),
+                isStore = p.isStore ?: false,
+                storeId = p.storeId.orEmpty(),
+                storeColor = p.storeColor.orEmpty(),
+                csvFormatHint = p.csvFormatHint.orEmpty()
             )
-        }.ifEmpty { base.presets }
+        }.ifEmpty { base.presets })
         val resolvedActiveId = if (mergedPresets.any { it.id == dto.activePresetId }) {
             dto.activePresetId
         } else {

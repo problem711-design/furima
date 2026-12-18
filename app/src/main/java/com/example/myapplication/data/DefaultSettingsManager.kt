@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.example.myapplication.data.local.DefaultSettings
 import com.example.myapplication.data.local.FeePreset
+import com.example.myapplication.data.local.normalizeFeePresets
 import com.example.myapplication.data.local.TextTemplate
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
@@ -41,6 +42,8 @@ class DefaultSettingsManager(context: Context) {
         } else {
             DefaultSettings.defaultPresets
         }
+        // 旧JSON互換: Gson が入れた実行時 null の補正と、isStore 未設定プリセットの自動昇格。
+        val normalizedPresets = normalizeFeePresets(presets)
 
         val titleTemplatesJson = prefs.getString("title_templates_json", null)
         val titleTemplates = if (!titleTemplatesJson.isNullOrBlank()) {
@@ -86,7 +89,7 @@ class DefaultSettingsManager(context: Context) {
             thumbnailMaxDimension = thumbDim,
             autoCleanupSoldDays = cleanupDays,
             activePresetId = activePresetId,
-            presets = presets,
+            presets = normalizedPresets,
             titleTemplates = titleTemplates,
             descriptionTemplates = descriptionTemplates,
             promptTemplates = promptTemplates,
@@ -95,7 +98,9 @@ class DefaultSettingsManager(context: Context) {
     }
 
     fun updateSettings(newSettings: DefaultSettings, stampNow: Boolean = true) {
-        val resolvedPresets = newSettings.presets.ifEmpty { DefaultSettings.defaultPresets }
+        val resolvedPresets = normalizeFeePresets(
+            newSettings.presets.ifEmpty { DefaultSettings.defaultPresets }
+        )
         val resolvedUpdatedAt = if (stampNow) System.currentTimeMillis() else newSettings.settingsUpdatedAt
         val resolvedSettings = newSettings.copy(
             defaultFeeRatePercent = newSettings.defaultFeeRatePercent.coerceAtLeast(0),

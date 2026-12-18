@@ -200,7 +200,12 @@ internal class PcDeltaSyncUploader(
                         useCustomSettings = item.useCustomSettings,
                         createdAt = item.createdAt,
                         updatedAt = item.updatedAt,
-                        soldAt = item.soldAt
+                        soldAt = item.soldAt,
+                        listedStores = item.listedStores,
+                        soldStore = item.soldStore,
+                        costPrice = item.costPrice,
+                        actualFeeCost = item.actualFeeCost,
+                        externalOrderId = item.externalOrderId
                     )
                 )
             }

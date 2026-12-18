@@ -266,12 +266,66 @@ internal partial class FurimaServerNative
 
                             long phoneSoldAt = ParseLongSafe(item["soldAt"], 0);
                             long existingSoldAt = existingItem != null && existingItem.ContainsKey("soldAt") ? ParseLongSafe(existingItem["soldAt"], 0) : 0;
+                            // Phase 1a (注記3 LWW): スマホ側 updatedAt が古い場合は soldAt と
+                            // 新5フィールドを古い値で巻き戻さない。
+                            bool phoneIsNewerOrEqual = existingItem == null || phoneUpdatedAt >= existingUpdatedAt;
+                            // 非売却クリアは勝者側 (新しい方) のステータスで判定する。
+                            // スマホが古い場合は PC 側の売却実績を古い非売却データで消さない。
                             object resolvedSoldAt = null;
-                            if (IsSoldFamily(itemStatus))
+                            if (!phoneIsNewerOrEqual)
                             {
+                                if (existingSoldAt > 0) resolvedSoldAt = existingSoldAt;
+                            }
+                            else if (IsSoldFamily(itemStatus))
+                            {
+                                // phoneSoldAt 優先。ただし既存があり phone 側が 0 なら既存維持
                                 long sAt = phoneSoldAt > 0 ? phoneSoldAt : existingSoldAt;
                                 if (sAt > 0) resolvedSoldAt = sAt;
                             }
+
+                            // Phase 1a: 新5フィールド。キー無し (旧スマホ) やスマホ側が古い場合は
+                            // existingItem の値を保持し、空上書きしない。
+                            string resolvedListedStores = NormalizeListedStores(GetItemStringSafe(existingItem, "listedStores"));
+                            if (phoneIsNewerOrEqual && item["listedStores"] != null && item["listedStores"].Type != JTokenType.Null)
+                            {
+                                resolvedListedStores = NormalizeListedStores(item["listedStores"].ToString());
+                            }
+                            string resolvedSoldStore = GetItemStringSafe(existingItem, "soldStore").Trim();
+                            if (phoneIsNewerOrEqual && item["soldStore"] != null && item["soldStore"].Type != JTokenType.Null)
+                            {
+                                resolvedSoldStore = item["soldStore"].ToString().Trim();
+                            }
+                            int resolvedCostPrice = Math.Max(0, ParseIntSafe(existingItem != null && existingItem.ContainsKey("costPrice") ? existingItem["costPrice"] : null, 0));
+                            if (phoneIsNewerOrEqual && item["costPrice"] != null && item["costPrice"].Type != JTokenType.Null)
+                            {
+                                resolvedCostPrice = Math.Max(0, ParseIntSafe(item["costPrice"], resolvedCostPrice));
+                            }
+                            int? resolvedActualFeeCost = GetItemActualFeeCostSafe(existingItem);
+                            if (phoneIsNewerOrEqual && item["actualFeeCost"] != null)
+                            {
+                                if (item["actualFeeCost"].Type == JTokenType.Null)
+                                {
+                                    resolvedActualFeeCost = null;
+                                }
+                                else
+                                {
+                                    int? parsedFee = ParseNullableIntSafe(item["actualFeeCost"]);
+                                    resolvedActualFeeCost = parsedFee.HasValue ? (int?)Math.Max(0, parsedFee.Value) : null;
+                                }
+                            }
+                            // Android 側マージと揃え、非売却系では売却実績系をクリアする (注記9)。
+                            // ただしスマホが古い場合は PC 側の売却実績を消さない (勝者側判定)。
+                            if (phoneIsNewerOrEqual && !IsSoldFamily(itemStatus))
+                            {
+                                resolvedSoldStore = "";
+                                resolvedActualFeeCost = null;
+                            }
+                            string resolvedExternalOrderId = GetItemStringSafe(existingItem, "externalOrderId").Trim();
+                            if (phoneIsNewerOrEqual && item["externalOrderId"] != null && item["externalOrderId"].Type != JTokenType.Null)
+                            {
+                                resolvedExternalOrderId = item["externalOrderId"].ToString().Trim();
+                            }
+                            if (phoneIsNewerOrEqual && !IsSoldFamily(itemStatus)) resolvedExternalOrderId = "";
 
                             // まとめ親IDの解決 (syncUuid優先で番号衝突時にも追従)
                             object resolvedMergedParentIdObj = null;
@@ -323,7 +377,12 @@ internal partial class FurimaServerNative
                                 { "shippingCost", ParseIntSafe(item["shippingCost"], 210) },
                                 { "feeRatePercent", ParseIntSafe(item["feeRatePercent"], 5) },
                                 { "expenseCost", ParseIntSafe(item["expenseCost"], 55) },
-                                { "useCustomSettings", ParseBoolSafe(item["useCustomSettings"], false) }
+                                { "useCustomSettings", ParseBoolSafe(item["useCustomSettings"], false) },
+                                { "listedStores", resolvedListedStores },
+                                { "soldStore", resolvedSoldStore },
+                                { "costPrice", resolvedCostPrice },
+                                { "actualFeeCost", resolvedActualFeeCost },
+                                { "externalOrderId", resolvedExternalOrderId }
                             };
 
                             if (existingItem != null)

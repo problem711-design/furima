@@ -134,11 +134,41 @@ internal partial class FurimaServerNative
                     if (json["expenseCost"] != null && json["expenseCost"].Type != JTokenType.Null) expense = Math.Max(0, ParseIntSafe(json["expenseCost"], expense));
                     if (json["useCustomSettings"] != null && json["useCustomSettings"].Type != JTokenType.Null) useCustom = ParseBoolSafe(json["useCustomSettings"], useCustom);
 
+                    // Phase 1a: ストア/原価/実績手数料/外部ID。キー無しは既存値維持、
+                    // actualFeeCost は明示 null でリセット可能。
+                    string listedStores = NormalizeListedStores(GetItemStringSafe(item, "listedStores"));
+                    if (json["listedStores"] != null && json["listedStores"].Type != JTokenType.Null) listedStores = NormalizeListedStores(json["listedStores"].ToString());
+                    string soldStore = GetItemStringSafe(item, "soldStore").Trim();
+                    if (json["soldStore"] != null && json["soldStore"].Type != JTokenType.Null) soldStore = json["soldStore"].ToString().Trim();
+                    int costPrice = Math.Max(0, ParseIntSafe(item.ContainsKey("costPrice") ? item["costPrice"] : null, 0));
+                    if (json["costPrice"] != null && json["costPrice"].Type != JTokenType.Null) costPrice = Math.Max(0, ParseIntSafe(json["costPrice"], costPrice));
+                    int? actualFeeCost = GetItemActualFeeCostSafe(item);
+                    if (json["actualFeeCost"] != null)
+                    {
+                        if (json["actualFeeCost"].Type == JTokenType.Null) actualFeeCost = null;
+                        else
+                        {
+                            int? parsedFee = ParseNullableIntSafe(json["actualFeeCost"]);
+                            actualFeeCost = parsedFee.HasValue ? (int?)Math.Max(0, parsedFee.Value) : null;
+                        }
+                    }
+                    string externalOrderId = GetItemStringSafe(item, "externalOrderId").Trim();
+                    if (json["externalOrderId"] != null && json["externalOrderId"].Type != JTokenType.Null) externalOrderId = json["externalOrderId"].ToString().Trim();
+                    // 注記9: 非売却系では売却系項目をクリアする (listedStores / costPrice は残す)
+                    if (!IsSoldFamily(status))
+                    {
+                        soldStore = "";
+                        actualFeeCost = null;
+                        externalOrderId = "";
+                    }
+
                     int calcPrice = (IsSoldFamily(status) && soldPrice > 0) ? soldPrice : price;
-                    int profit = Math.Max(0, calcPrice - (calcPrice * feeRate / 100) - shipping - expense);
+                    int profit = CalcProfitWithActualFee(calcPrice, feeRate, shipping, expense, actualFeeCost);
 
                     long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                     long existingSoldAt = item.ContainsKey("soldAt") ? ParseLongSafe(item["soldAt"], 0) : 0;
+                    // Phase 1a: soldAt の明示指定 (売却系かつ >0) があればその値で上書き
+                    long requestedSoldAt = (json["soldAt"] != null && json["soldAt"].Type != JTokenType.Null) ? ParseLongSafe(json["soldAt"], 0) : 0;
 
                     item["title"] = title;
                     item["price"] = price;
@@ -152,12 +182,17 @@ internal partial class FurimaServerNative
                     item["expenseCost"] = expense;
                     item["useCustomSettings"] = useCustom;
                     item["profit"] = profit;
+                    item["listedStores"] = listedStores;
+                    item["soldStore"] = soldStore;
+                    item["costPrice"] = costPrice;
+                    item["actualFeeCost"] = actualFeeCost;
+                    item["externalOrderId"] = externalOrderId;
                     if (!item.ContainsKey("createdAt") || ParseLongSafe(item["createdAt"], 0) <= 0)
                     {
                         item["createdAt"] = nowMs;
                     }
                     item["updatedAt"] = nowMs;
-                    item["soldAt"] = IsSoldFamily(status) ? (object)(existingSoldAt > 0 ? existingSoldAt : nowMs) : null;
+                    item["soldAt"] = IsSoldFamily(status) ? (object)(requestedSoldAt > 0 ? requestedSoldAt : (existingSoldAt > 0 ? existingSoldAt : nowMs)) : null;
                     item["syncedToPhone"] = false;
                     EnsureItemSyncUuid(item);
 
@@ -729,6 +764,15 @@ internal partial class FurimaServerNative
             string priceMode = json.Value<string>("priceMode") ?? "NONE";
             int priceValue = ParseIntSafe(json["priceValue"], 0);
 
+            // Phase 1a: 一括編集の追加項目 (各 apply フラグ時のみ反映、soldAt は指定時のみ)
+            bool applyListedStores = ParseBoolSafe(json["applyListedStores"], false);
+            string batchListedStores = NormalizeListedStores(json["listedStores"] != null && json["listedStores"].Type != JTokenType.Null ? json["listedStores"].ToString() : "");
+            bool applySoldStore = ParseBoolSafe(json["applySoldStore"], false);
+            string batchSoldStore = json["soldStore"] != null && json["soldStore"].Type != JTokenType.Null ? json["soldStore"].ToString().Trim() : "";
+            bool applyCostPrice = ParseBoolSafe(json["applyCostPrice"], false);
+            int batchCostPrice = Math.Max(0, ParseIntSafe(json["costPrice"], 0));
+            long batchSoldAt = (json["soldAt"] != null && json["soldAt"].Type != JTokenType.Null) ? ParseLongSafe(json["soldAt"], 0) : 0;
+
             int affected = 0;
             var pendingBatchTxtWrites = new List<KeyValuePair<string, string>>();
             lock (lockObj)
@@ -784,20 +828,41 @@ internal partial class FurimaServerNative
                         ? useCustomSettings
                         : (item.ContainsKey("useCustomSettings") && ParseBoolSafe(item["useCustomSettings"], false));
 
+                    // Phase 1a: ストア/原価/実績手数料/外部ID の解決
+                    string nextListedStores = applyListedStores ? batchListedStores : NormalizeListedStores(GetItemStringSafe(item, "listedStores"));
+                    int nextCostPrice = applyCostPrice ? batchCostPrice : Math.Max(0, ParseIntSafe(item.ContainsKey("costPrice") ? item["costPrice"] : null, 0));
+                    string nextSoldStore = GetItemStringSafe(item, "soldStore").Trim();
+                    if (applySoldStore && IsSoldFamily(nextStatus)) nextSoldStore = batchSoldStore;
+                    string nextExternalOrderId = GetItemStringSafe(item, "externalOrderId").Trim();
+                    int? nextActualFeeCost = GetItemActualFeeCostSafe(item);
+                    // 注記9: プリセット適用時は実績手数料をリセットする
+                    if (applyCostPreset) nextActualFeeCost = null;
+                    // 注記9: 非売却系では売却系項目をクリアする (listedStores / costPrice は残す)
+                    if (!IsSoldFamily(nextStatus))
+                    {
+                        nextSoldStore = "";
+                        nextActualFeeCost = null;
+                        nextExternalOrderId = "";
+                    }
+
                     int baseForProfit = (IsSoldFamily(nextStatus) && nextSoldPrice > 0) ? nextSoldPrice : nextPrice;
-                    int fee = (baseForProfit * nextFeeRate) / 100;
-                    int profit = Math.Max(0, baseForProfit - fee - nextShipping - nextExpense);
+                    int profit = CalcProfitWithActualFee(baseForProfit, nextFeeRate, nextShipping, nextExpense, nextActualFeeCost);
 
                     item["status"] = nextStatus;
                     item["statusLabel"] = nextStatusLabel;
                     item["price"] = nextPrice;
                     item["soldPrice"] = nextSoldPrice;
-                    item["soldAt"] = IsSoldFamily(nextStatus) ? (object)(existingSoldAt > 0 ? existingSoldAt : nowMs) : null;
+                    item["soldAt"] = IsSoldFamily(nextStatus) ? (object)(batchSoldAt > 0 ? batchSoldAt : (existingSoldAt > 0 ? existingSoldAt : nowMs)) : null;
                     item["useCustomSettings"] = nextUseCustom;
                     item["shippingCost"] = nextShipping;
                     item["feeRatePercent"] = nextFeeRate;
                     item["expenseCost"] = nextExpense;
                     item["profit"] = profit;
+                    item["listedStores"] = nextListedStores;
+                    item["soldStore"] = nextSoldStore;
+                    item["costPrice"] = nextCostPrice;
+                    item["actualFeeCost"] = nextActualFeeCost;
+                    item["externalOrderId"] = nextExternalOrderId;
                     item["updatedAt"] = nowMs;
                     item["syncedToPhone"] = false;
                     EnsureItemSyncUuid(item);
@@ -961,8 +1026,28 @@ internal partial class FurimaServerNative
                     ? Math.Max(0, ParseIntSafe(json["expenseCost"], defaults.defaultExpenseCost))
                     : defaults.defaultExpenseCost;
 
+                // Phase 1a: ストア/原価/実績手数料/外部ID/売却日 (すべて任意・未指定可)
+                string listedStores = NormalizeListedStores(json["listedStores"] != null && json["listedStores"].Type != JTokenType.Null ? json["listedStores"].ToString() : "");
+                string soldStore = json["soldStore"] != null && json["soldStore"].Type != JTokenType.Null ? json["soldStore"].ToString().Trim() : "";
+                int costPrice = json["costPrice"] != null && json["costPrice"].Type != JTokenType.Null ? Math.Max(0, ParseIntSafe(json["costPrice"], 0)) : 0;
+                int? actualFeeCost = null;
+                if (json["actualFeeCost"] != null && json["actualFeeCost"].Type != JTokenType.Null)
+                {
+                    int? parsedFee = ParseNullableIntSafe(json["actualFeeCost"]);
+                    actualFeeCost = parsedFee.HasValue ? (int?)Math.Max(0, parsedFee.Value) : null;
+                }
+                string externalOrderId = json["externalOrderId"] != null && json["externalOrderId"].Type != JTokenType.Null ? json["externalOrderId"].ToString().Trim() : "";
+                long requestedSoldAt = (json["soldAt"] != null && json["soldAt"].Type != JTokenType.Null) ? ParseLongSafe(json["soldAt"], 0) : 0;
+                // 注記9: 非売却系では売却系項目をクリアする (listedStores / costPrice は残す)
+                if (!IsSoldFamily(status))
+                {
+                    soldStore = "";
+                    actualFeeCost = null;
+                    externalOrderId = "";
+                }
+
                 int calcPrice = (IsSoldFamily(status) && soldPrice > 0) ? soldPrice : price;
-                int profit = Math.Max(0, calcPrice - (calcPrice * feeRatePercent / 100) - shippingCost - expenseCost);
+                int profit = CalcProfitWithActualFee(calcPrice, feeRatePercent, shippingCost, expenseCost, actualFeeCost);
                 string statusLabel = GetStatusLabel(status);
                 long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
@@ -1006,12 +1091,17 @@ internal partial class FurimaServerNative
                         { "feeRatePercent", feeRatePercent },
                         { "expenseCost", expenseCost },
                         { "useCustomSettings", useCustomSettings },
+                        { "listedStores", listedStores },
+                        { "soldStore", soldStore },
+                        { "costPrice", costPrice },
+                        { "actualFeeCost", actualFeeCost },
+                        { "externalOrderId", externalOrderId },
                         { "isShared", true },
                         { "isDeleted", false },
                         { "syncedToPhone", false },
                         { "createdAt", now },
                         { "updatedAt", now },
-                        { "soldAt", IsSoldFamily(status) ? (object)now : null },
+                        { "soldAt", IsSoldFamily(status) ? (object)(requestedSoldAt > 0 ? requestedSoldAt : now) : null },
                         { "photos", new List<Dictionary<string, object>>() }
                     };
 
@@ -1059,7 +1149,12 @@ internal partial class FurimaServerNative
                     name = pToken.Value<string>("name") ?? "",
                     feeRatePercent = Math.Max(0, ParseIntSafe(pToken["feeRatePercent"], 5)),
                     shippingCost = Math.Max(0, ParseIntSafe(pToken["shippingCost"], 210)),
-                    expenseCost = Math.Max(0, ParseIntSafe(pToken["expenseCost"], 55))
+                    expenseCost = Math.Max(0, ParseIntSafe(pToken["expenseCost"], 55)),
+                    // Phase 1a: ストア属性 (旧クライアント送信時はキー無し → 下の正規化で補正)
+                    isStore = ParseBoolSafe(pToken["isStore"], false),
+                    storeId = pToken.Value<string>("storeId") ?? "",
+                    storeColor = pToken.Value<string>("storeColor") ?? "",
+                    csvFormatHint = pToken.Value<string>("csvFormatHint") ?? ""
                 });
             }
         }
@@ -1067,6 +1162,7 @@ internal partial class FurimaServerNative
         {
             cfg.presets = DefaultSettingsConfig.CreateDefault().presets;
         }
+        DefaultSettingsConfig.NormalizeFeePresets(cfg.presets);
 
         JArray titleTplArr = dsObj["titleTemplates"] as JArray;
         if (titleTplArr != null)
@@ -1162,6 +1258,54 @@ internal partial class FurimaServerNative
         var jv = val as Newtonsoft.Json.Linq.JValue;
         if (jv != null && jv.Type == Newtonsoft.Json.Linq.JTokenType.Null) return defaultVal;
         try { return Convert.ToBoolean(val); } catch { return defaultVal; }
+    }
+
+    // Phase 1a: null / キー無しと 0 を区別する整数パース (actualFeeCost 用)。
+    // 値が無い・null・変換不能なら null を返す。
+    internal static int? ParseNullableIntSafe(object val)
+    {
+        if (val == null) return null;
+        var jv = val as Newtonsoft.Json.Linq.JValue;
+        if (jv != null && jv.Type == Newtonsoft.Json.Linq.JTokenType.Null) return null;
+        try { return Convert.ToInt32(val); } catch { return null; }
+    }
+
+    // Phase 1a: listedStores (カンマ区切りストアID) の正規化。
+    // 分割・trim・空除去・重複除去・出現順維持。
+    internal static string NormalizeListedStores(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "";
+        var parts = new List<string>();
+        foreach (string part in raw.Split(','))
+        {
+            string s = part.Trim();
+            if (s.Length > 0 && !parts.Contains(s)) parts.Add(s);
+        }
+        return string.Join(",", parts.ToArray());
+    }
+
+    // Phase 1a: アイテム辞書から文字列値を安全に読む (キー無し・null は "")。
+    private static string GetItemStringSafe(Dictionary<string, object> item, string key)
+    {
+        if (item == null || !item.ContainsKey(key) || item[key] == null) return "";
+        return item[key].ToString();
+    }
+
+    // Phase 1a: アイテム辞書から actualFeeCost を読む (キー無し・null は null、負値は 0)。
+    internal static int? GetItemActualFeeCostSafe(Dictionary<string, object> item)
+    {
+        if (item == null || !item.ContainsKey("actualFeeCost")) return null;
+        int? v = ParseNullableIntSafe(item["actualFeeCost"]);
+        if (!v.HasValue) return null;
+        return Math.Max(0, v.Value);
+    }
+
+    // Phase 1a: 利益計算。actualFeeCost があれば実績円額を優先し、無ければ料率計算。
+    // 既存表示互換のため 0 円クランプを維持する (注記1)。
+    internal static int CalcProfitWithActualFee(int calcPrice, int feeRatePercent, int shippingCost, int expenseCost, int? actualFeeCost)
+    {
+        int fee = actualFeeCost.HasValue ? actualFeeCost.Value : (calcPrice * feeRatePercent / 100);
+        return Math.Max(0, calcPrice - fee - shippingCost - expenseCost);
     }
 
     private static void ExtractPhotosSafe(object photosObj, int parentId, int childId, string childTitle, ref int photoOrder, List<Dictionary<string, object>> parentPhotos)
@@ -1317,6 +1461,9 @@ internal partial class FurimaServerNative
 
                     List<string> childTitlesList = new List<string>();
                     int originalTotal = 0;
+                    // Phase 1a (注記9): 親の costPrice は子合計、listedStores は子の和集合
+                    int totalCostPrice = 0;
+                    var mergedListedStores = new List<string>();
                     int maxChildLevel = 0;
                     List<Dictionary<string, object>> parentPhotos = new List<Dictionary<string, object>>();
                     int photoOrder = 0;
@@ -1327,6 +1474,16 @@ internal partial class FurimaServerNative
                         int cPrice = child.ContainsKey("price") ? ParseIntSafe(child["price"]) : 0;
                         childTitlesList.Add("【" + cTitle + "】¥" + cPrice.ToString("N0"));
                         originalTotal += cPrice;
+
+                        totalCostPrice += Math.Max(0, ParseIntSafe(child.ContainsKey("costPrice") ? child["costPrice"] : null, 0));
+                        string childListedStores = NormalizeListedStores(GetItemStringSafe(child, "listedStores"));
+                        if (childListedStores.Length > 0)
+                        {
+                            foreach (string storePart in childListedStores.Split(','))
+                            {
+                                if (storePart.Length > 0 && !mergedListedStores.Contains(storePart)) mergedListedStores.Add(storePart);
+                            }
+                        }
 
                         if (child.ContainsKey("bundleLevel"))
                         {
@@ -1374,6 +1531,13 @@ internal partial class FurimaServerNative
                         { "feeRatePercent", newFeeRatePercent },
                         { "expenseCost", newExpenseCost },
                         { "useCustomSettings", true },
+                        // Phase 1a (注記9): 親は costPrice=子合計・listedStores=和集合・
+                        // soldStore/externalOrderId 空・actualFeeCost=null
+                        { "listedStores", string.Join(",", mergedListedStores.ToArray()) },
+                        { "soldStore", "" },
+                        { "costPrice", totalCostPrice },
+                        { "actualFeeCost", null },
+                        { "externalOrderId", "" },
                         { "mergedChildCount", totalChildCount },
                         { "mergedChildTitles", string.Join(", ", childTitlesList.ToArray()) },
                         { "originalTotalBundlePrice", originalTotal },
@@ -1499,6 +1663,10 @@ internal partial class FurimaServerNative
                 int feeRatePercent = source.ContainsKey("feeRatePercent") ? ParseIntSafe(source["feeRatePercent"], 0) : 0;
                 int expenseCost = source.ContainsKey("expenseCost") ? ParseIntSafe(source["expenseCost"], 0) : 0;
                 bool useCustomSettings = source.ContainsKey("useCustomSettings") && ParseBoolSafe(source["useCustomSettings"], false);
+                // Phase 1a (注記9): listedStores / costPrice は引き継ぎ、売却系項目はリセット
+                // (actualFeeCost=null のため利益は料率計算のまま)
+                string listedStores = NormalizeListedStores(GetItemStringSafe(source, "listedStores"));
+                int costPrice = Math.Max(0, ParseIntSafe(source.ContainsKey("costPrice") ? source["costPrice"] : null, 0));
                 int profit = Math.Max(0, price - shippingCost - (price * feeRatePercent / 100) - expenseCost);
                 newTitle = title;
 
@@ -1539,6 +1707,11 @@ internal partial class FurimaServerNative
                     { "feeRatePercent", feeRatePercent },
                     { "expenseCost", expenseCost },
                     { "useCustomSettings", useCustomSettings },
+                    { "listedStores", listedStores },
+                    { "soldStore", "" },
+                    { "costPrice", costPrice },
+                    { "actualFeeCost", null },
+                    { "externalOrderId", "" },
                     { "mergedChildCount", 0 },
                     { "mergedChildTitles", "" },
                     { "originalTotalBundlePrice", 0 },
