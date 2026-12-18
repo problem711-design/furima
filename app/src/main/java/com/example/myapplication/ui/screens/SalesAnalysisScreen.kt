@@ -64,12 +64,10 @@ import com.example.myapplication.data.local.ItemWithPhotos
 import com.example.myapplication.data.local.statusLabelOf
 import com.example.myapplication.ui.FleaMarketViewModel
 import com.example.myapplication.ui.ItemFilterSorter
-import com.example.myapplication.ui.STORE_FILTER_ALL
-import com.example.myapplication.ui.STORE_FILTER_UNSET
 import com.example.myapplication.ui.SalesBreakdownRow
 import com.example.myapplication.ui.TimeRange
 import com.example.myapplication.ui.components.SoldDatePickerDialog
-import com.example.myapplication.ui.components.effectiveStoreIdOrEmpty
+import com.example.myapplication.ui.components.StoreMultiSelectDropdown
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -288,30 +286,19 @@ fun SalesAnalysisScreen(
     val tiers = computed.tiers
     val overallProfitMargin = computed.overallProfitMargin
 
-    // ストア絞り込みチップ: 全ストア + 登録ストア + データ中にある未登録ID + 未設定
-    val storeFilterChoices = remember(itemsWithPhotos, defaultSettings) {
-        val choices = mutableListOf(STORE_FILTER_ALL to "全ストア")
-        val presetIds = mutableSetOf<String>()
-        for (preset in defaultSettings.storePresets()) {
-            val storeId = preset.effectiveStoreIdOrEmpty()
-            if (storeId.isNotBlank() && presetIds.add(storeId)) {
-                choices.add(storeId to preset.name)
-            }
-        }
-        val unknownIds = itemsWithPhotos
-            .map { it.item.soldStore }
-            .filter { it.isNotBlank() && it !in presetIds }
-            .distinct()
-            .sorted()
-        for (storeId in unknownIds) {
-            choices.add(storeId to defaultSettings.resolveStoreName(storeId).ifBlank { storeId })
-        }
-        choices.add(STORE_FILTER_UNSET to "未設定")
-        choices.toList()
+    // ストア分離ステップ3: 複数ストア選択 (空 = 全ストア)。
+    // 削除済みストアIDはドロップダウン末尾に表示して識別・選択可能にする。
+    val unknownSalesStoreIds = remember(itemsWithPhotos, defaultSettings.stores, salesOptions.selectedStoreFilters) {
+        ItemFilterSorter.unknownStoreIdsInItems(
+            items = itemsWithPhotos,
+            registeredStoreIds = defaultSettings.stores.map { it.id }.toSet(),
+            selectedStoreSet = salesOptions.selectedStoreFilters,
+            includeListed = false
+        )
     }
-    val selectedStoreLabel = storeFilterChoices
-        .firstOrNull { it.first == salesOptions.selectedStoreFilter }?.second
-        ?: salesOptions.selectedStoreFilter
+    val selectedStoreLabel = ItemFilterSorter.storeFilterSummaryLabel(
+        salesOptions.selectedStoreFilters
+    ) { storeId -> defaultSettings.resolveStoreName(storeId) }
 
     Scaffold(
         topBar = {
@@ -405,29 +392,17 @@ fun SalesAnalysisScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // ストア絞り込みチップ (横スクロール可)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                storeFilterChoices.forEach { (storeId, label) ->
-                    FilterChip(
-                        selected = (salesOptions.selectedStoreFilter == storeId),
-                        onClick = { viewModel.setSelectedStoreFilter(storeId) },
-                        label = {
-                            Text(
-                                label,
-                                style = FurimaTheme.textRoles.bodySmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        modifier = Modifier.testTag("sales_store_chip_$storeId")
-                    )
-                }
-            }
+            // ストア絞り込み (複数選択チェックボックスドロップダウン)
+            // サマリー・ストア別内訳・月別サマリー・確定申告CSVに連動する。
+            StoreMultiSelectDropdown(
+                stores = defaultSettings.stores,
+                unknownStoreIds = unknownSalesStoreIds,
+                selectedStoreIds = salesOptions.selectedStoreFilters,
+                onSelectionChange = { viewModel.setSelectedStoreFilters(it) },
+                resolveStoreName = { storeId -> defaultSettings.resolveStoreName(storeId) },
+                testTag = "sales_store_filter_dropdown",
+                modifier = Modifier.fillMaxWidth()
+            )
 
             Spacer(modifier = Modifier.height(4.dp))
 
@@ -664,7 +639,7 @@ fun SalesAnalysisScreen(
             Text("🏪 ストア別内訳", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                "行をタップするとそのストアに絞り込みます。出品中は現在の在庫数です。",
+                "行をタップするとそのストアだけに絞り込み、再タップで解除します。出品中は現在の在庫数です。",
                 style = FurimaTheme.textRoles.caption,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -687,8 +662,8 @@ fun SalesAnalysisScreen(
                                 row = row,
                                 formatter = formatter,
                                 showListedCount = true,
-                                selected = salesOptions.selectedStoreFilter == row.key,
-                                onClick = { viewModel.setSelectedStoreFilter(row.key) }
+                                selected = row.key in salesOptions.selectedStoreFilters,
+                                onClick = { viewModel.toggleSalesStoreBreakdownSelection(row.key) }
                             )
                             if (index < computed.storeRows.size - 1) {
                                 HorizontalDivider(
@@ -1088,7 +1063,9 @@ selected: Boolean,
 onClick: (() -> Unit)?
 ) {
 val contentModifier = if (onClick!= null) {
-Modifier.fillMaxWidth().clickable { onClick()}.padding(vertical = 4.dp)
+// タッチターゲット 48dp 以上 (ストア別内訳行タップ用)
+Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onClick()}.padding(vertical = 4.dp)
+.testTag("sales_store_breakdown_row_${row.key}")
 } else {
 Modifier.fillMaxWidth().padding(vertical = 4.dp)
 }

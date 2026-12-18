@@ -387,7 +387,7 @@ fun BatchEditDialog(
                         if (enableListedStores) {
                             Spacer(modifier = Modifier.height(6.dp))
                             ListedStoresFilterChips(
-                                storePresets = defaultSettings.storePresets(),
+                                stores = defaultSettings.stores,
                                 selectedStoreIds = batchListedStoreIds,
                                 onToggleStore = { storeId ->
                                     batchListedStoreIds = if (storeId in batchListedStoreIds) {
@@ -428,7 +428,7 @@ fun BatchEditDialog(
                         if (enableSoldStore) {
                             Spacer(modifier = Modifier.height(6.dp))
                             SoldStoreFilterChips(
-                                storePresets = defaultSettings.storePresets(),
+                                stores = defaultSettings.stores,
                                 selectedStoreId = batchSoldStore,
                                 onSelectStore = { batchSoldStore = it },
                                 testTagPrefix = "batch_edit_sold_store_chip"

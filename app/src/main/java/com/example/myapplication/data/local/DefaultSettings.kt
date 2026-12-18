@@ -215,6 +215,58 @@ fun deriveLegacyPresetStoreFields(
     }
 }
 
+// ストア分離ステップ3: ストア一覧を正としてプリセット側を整合させる。
+// - 親ストア (storeId) が自身の id でないプリセットは発送プリセット扱いにし、
+//   legacy の isStore / storeColor / csvFormatHint を残さない
+//   (deriveLegacyPresetStoreFields は「自身の id と一致するストアがあるが
+//   storeId が他を指す」ケースでは何もしないため、ここで先に掃除する)。
+// - 自身の id と一致するストアがあるプリセットは derive 側で isStore 化され、
+//   色・CSVヒントがストアから導出される。
+fun alignPresetsWithStores(
+    presets: List<FeePreset>,
+    stores: List<StoreDefinition>
+): List<FeePreset> {
+    val cleaned = presets.map { preset ->
+        val presetId = preset.id.orEmptySafe()
+        val storeId = preset.storeId.orEmptySafe()
+        if (storeId.isNotBlank() && storeId != presetId) {
+            // 親ストアを持つ発送プリセット (storeId は保持する)
+            preset.copy(isStore = false, storeColor = "", csvFormatHint = "")
+        } else if (stores.none { it.id.orEmptySafe() == presetId }) {
+            // 自身と一致するストアが無い (削除済み含む) なら自己参照も残さない
+            preset.copy(isStore = false, storeId = "", storeColor = "", csvFormatHint = "")
+        } else {
+            preset
+        }
+    }
+    return deriveLegacyPresetStoreFields(cleaned, stores)
+}
+
+// ストア分離ステップ3: ストア削除時の整合。
+// - 最後の1件は削除しない (入力をそのまま返す)。
+// - 削除ストアを親に持つプリセットの storeId を掃除し、legacy フィールドも
+//   alignPresetsWithStores で整合させる (削除済みストアの復活防止)。
+// 商品側の listedStores / soldStore は書き換えない (削除済みIDとして残し、
+// フィルタ・編集UIで識別可能にする)。
+fun deleteStoreAndAlignPresets(
+    stores: List<StoreDefinition>,
+    presets: List<FeePreset>,
+    storeId: String
+): Pair<List<StoreDefinition>, List<FeePreset>> {
+    if (stores.size <= 1 || stores.none { it.id.orEmptySafe() == storeId }) {
+        return stores to presets
+    }
+    val nextStores = stores.filter { it.id.orEmptySafe() != storeId }
+    val cleanedPresets = presets.map { preset ->
+        if (preset.storeId.orEmptySafe() == storeId && preset.id.orEmptySafe() != storeId) {
+            preset.copy(storeId = "")
+        } else {
+            preset
+        }
+    }
+    return nextStores to alignPresetsWithStores(cleanedPresets, nextStores)
+}
+
 data class TextTemplate(
     val id: String,
     val name: String,

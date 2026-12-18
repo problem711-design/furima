@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.PhotoSizeSelectLarge
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Store
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -83,8 +84,13 @@ import com.example.myapplication.data.ThumbnailCompressionEstimate
 import com.example.myapplication.data.ThumbnailStorageStats
 import com.example.myapplication.data.local.DefaultSettings
 import com.example.myapplication.data.local.FeePreset
+import com.example.myapplication.data.local.StoreDefinition
 import com.example.myapplication.data.local.TextTemplate
+import com.example.myapplication.data.local.alignPresetsWithStores
+import com.example.myapplication.data.local.deleteStoreAndAlignPresets
 import com.example.myapplication.ui.FleaMarketViewModel
+import com.example.myapplication.ui.components.DropdownOption
+import com.example.myapplication.ui.components.SingleSelectDropdown
 import com.example.myapplication.ui.components.parseStoreColorOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -105,6 +111,12 @@ fun SettingsStorageScreen(
     val presetsList = remember(currentSettings) {
         mutableStateListOf<FeePreset>().apply { addAll(currentSettings.presets) }
     }
+    // ストア分離ステップ3: 独立ストア一覧 (設定画面が正として編集する)
+    val storesList = remember(currentSettings) {
+        mutableStateListOf<StoreDefinition>().apply { addAll(currentSettings.stores) }
+    }
+    var selectedStoreId by remember { mutableStateOf<String?>(null) }
+    var selectedPresetId by remember { mutableStateOf<String?>(null) }
     val titleTemplatesList = remember(currentSettings) {
         mutableStateListOf<TextTemplate>().apply { addAll(currentSettings.titleTemplates) }
     }
@@ -130,6 +142,10 @@ fun SettingsStorageScreen(
     var presetToEdit by remember { mutableStateOf<FeePreset?>(null) }
     var presetToDelete by remember { mutableStateOf<FeePreset?>(null) }
 
+    var showAddStoreDialog by remember { mutableStateOf(false) }
+    var storeToEdit by remember { mutableStateOf<StoreDefinition?>(null) }
+    var storeToDelete by remember { mutableStateOf<StoreDefinition?>(null) }
+
     var editingTemplateCategory by remember { mutableStateOf<TemplateCategory?>(null) }
     var templateToEdit by remember { mutableStateOf<TextTemplate?>(null) }
     var templateToDelete by remember { mutableStateOf<Pair<TemplateCategory, TextTemplate>?>(null) }
@@ -146,6 +162,7 @@ fun SettingsStorageScreen(
 
     fun persistSettingsNow(
         targetPresets: List<FeePreset> = presetsList.toList(),
+        targetStores: List<StoreDefinition> = storesList.toList(),
         targetActiveId: String = activePresetId,
         targetFee: Int = feeRateText.toIntOrNull() ?: currentSettings.defaultFeeRatePercent,
         targetShipping: Int = shippingCostText.toIntOrNull() ?: currentSettings.defaultShippingCost,
@@ -164,6 +181,9 @@ fun SettingsStorageScreen(
                 p
             }
         }.ifEmpty { DefaultSettings.defaultPresets }
+        // ストア分離ステップ3: ストア一覧を正とし、プリセットの legacy
+        // フィールド (isStore/色/CSVヒント) をストアから導出して整合させる。
+        val alignedPresets = alignPresetsWithStores(syncedPresets, targetStores)
 
         viewModel.updateDefaultSettings(
             DefaultSettings(
@@ -174,12 +194,15 @@ fun SettingsStorageScreen(
                 thumbnailMaxDimension = thumbDim,
                 autoCleanupSoldDays = cleanupDays,
                 activePresetId = targetActiveId,
-                presets = syncedPresets,
-                stores = currentSettings.stores,
+                presets = alignedPresets,
+                stores = targetStores,
                 titleTemplates = targetTitleTemplates,
                 descriptionTemplates = targetDescTemplates,
                 promptTemplates = targetPromptTemplates
-            )
+            ),
+            // ストア管理UIが stores を正として渡すため、プリセット変化からの
+            // 逆同期はしない (削除済みストアの復活防止)
+            syncStoresFromPresetChanges = false
         )
     }
 
@@ -208,14 +231,218 @@ fun SettingsStorageScreen(
         }
     }
 
+    // ストア追加ダイアログ (ストア分離ステップ3)
+    if (showAddStoreDialog) {
+        var newStoreName by remember { mutableStateOf("") }
+        var newStoreColor by remember { mutableStateOf("") }
+        var newStoreCsvHint by remember { mutableStateOf("") }
+
+        AlertDialog(
+            onDismissRequest = { showAddStoreDialog = false },
+            title = { Text("新しいストアを追加", style = FurimaTheme.textRoles.title) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = newStoreName,
+                        onValueChange = { newStoreName = it },
+                        label = { Text("ストア名 (例: メルカリ)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("store_add_name_input")
+                    )
+                    StoreColorSelector(
+                        storeColor = newStoreColor,
+                        onStoreColorChange = { newStoreColor = it },
+                        testTagPrefix = "store_add"
+                    )
+                    OutlinedTextField(
+                        value = newStoreCsvHint,
+                        onValueChange = { newStoreCsvHint = it },
+                        label = { Text("CSV形式ヒント (任意・例: yahoo_furima)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("store_add_csv_hint_input")
+                    )
+                    Text(
+                        text = "手数料率は発送プリセット側で保持します。ストアは販路・売上集計の単位です。",
+                        style = FurimaTheme.textRoles.caption,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (newStoreName.isNotBlank()) {
+                            val newStore = StoreDefinition(
+                                id = "store_${System.currentTimeMillis()}",
+                                name = newStoreName.trim(),
+                                storeColor = newStoreColor,
+                                csvFormatHint = newStoreCsvHint.trim()
+                            )
+                            storesList.add(newStore)
+                            selectedStoreId = newStore.id
+                            showAddStoreDialog = false
+                            persistSettingsNow(targetStores = storesList.toList())
+                            Toast.makeText(context, "ストア「${newStore.name}」を追加しました", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    enabled = newStoreName.isNotBlank(),
+                    modifier = Modifier.testTag("confirm_add_store_button")
+                ) {
+                    Text("追加する")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddStoreDialog = false }) {
+                    Text("キャンセル")
+                }
+            }
+        )
+    }
+
+    // ストア編集ダイアログ (名前・色・CSVヒント。IDは商品参照のため変更不可)
+    storeToEdit?.let { target ->
+        var editStoreName by remember(target.id) { mutableStateOf(target.name) }
+        var editStoreColor by remember(target.id) { mutableStateOf(target.storeColor.orEmpty()) }
+        var editStoreCsvHint by remember(target.id) { mutableStateOf(target.csvFormatHint.orEmpty()) }
+
+        AlertDialog(
+            onDismissRequest = { storeToEdit = null },
+            title = { Text("ストアを編集", style = FurimaTheme.textRoles.title) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "ストアID: ${target.id}（商品の出品・成約参照のため変更できません）",
+                        style = FurimaTheme.textRoles.caption,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = editStoreName,
+                        onValueChange = { editStoreName = it },
+                        label = { Text("ストア名") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("store_edit_name_input")
+                    )
+                    StoreColorSelector(
+                        storeColor = editStoreColor,
+                        onStoreColorChange = { editStoreColor = it },
+                        testTagPrefix = "store_edit"
+                    )
+                    OutlinedTextField(
+                        value = editStoreCsvHint,
+                        onValueChange = { editStoreCsvHint = it },
+                        label = { Text("CSV形式ヒント (任意)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("store_edit_csv_hint_input")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (editStoreName.isNotBlank()) {
+                            val updatedStore = target.copy(
+                                name = editStoreName.trim(),
+                                storeColor = editStoreColor,
+                                csvFormatHint = editStoreCsvHint.trim()
+                            )
+                            val idx = storesList.indexOfFirst { it.id == target.id }
+                            if (idx >= 0) {
+                                storesList[idx] = updatedStore
+                            }
+                            storeToEdit = null
+                            persistSettingsNow(targetStores = storesList.toList())
+                            Toast.makeText(context, "ストアを更新しました", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    enabled = editStoreName.isNotBlank(),
+                    modifier = Modifier.testTag("confirm_edit_store_button")
+                ) {
+                    Text("保存")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { storeToEdit = null }) {
+                    Text("キャンセル")
+                }
+            }
+        )
+    }
+
+    // ストア削除ダイアログ (最後の1件は削除不可。プリセットの親参照も掃除する)
+    storeToDelete?.let { store ->
+        val isLastStore = storesList.size <= 1
+        AlertDialog(
+            onDismissRequest = { storeToDelete = null },
+            icon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("ストアの削除", style = FurimaTheme.textRoles.title) },
+            text = {
+                Text(
+                    text = if (isLastStore) {
+                        "最後の1件のストアは削除できません。別のストアを追加してから削除してください。"
+                    } else {
+                        "「${store.name}」ストアを削除しますか？（元に戻せません）" +
+                            "このストアを親に持つ発送プリセットの紐づけは解除されます。" +
+                            "過去の商品に残るストアIDは削除済みとして表示されます。"
+                    },
+                    style = FurimaTheme.textRoles.body
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (!isLastStore) {
+                            val (nextStores, nextPresets) = deleteStoreAndAlignPresets(
+                                stores = storesList.toList(),
+                                presets = presetsList.toList(),
+                                storeId = store.id
+                            )
+                            storesList.clear()
+                            storesList.addAll(nextStores)
+                            presetsList.clear()
+                            presetsList.addAll(nextPresets)
+                            if (selectedStoreId == store.id) {
+                                selectedStoreId = nextStores.firstOrNull()?.id
+                            }
+                            persistSettingsNow(
+                                targetPresets = nextPresets,
+                                targetStores = nextStores
+                            )
+                            Toast.makeText(context, "ストアを削除しました", Toast.LENGTH_SHORT).show()
+                        }
+                        storeToDelete = null
+                    },
+                    enabled = !isLastStore,
+                    modifier = Modifier.testTag("confirm_delete_store_button"),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("削除する")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { storeToDelete = null }) { Text("キャンセル") }
+            }
+        )
+    }
+
     // プリセット追加ダイアログ
     if (showAddPresetDialog) {
         var newName by remember { mutableStateOf("") }
         var newFeeText by remember { mutableStateOf("10") }
         var newShippingText by remember { mutableStateOf("210") }
         var newExpenseText by remember { mutableStateOf("55") }
-        var newIsStore by remember { mutableStateOf(false) }
-        var newStoreColor by remember { mutableStateOf("") }
+        // 親ストアの初期値は現在のデフォルトプリセットの親ストア (登録済みの場合のみ)
+        var newParentStoreId by remember {
+            mutableStateOf(
+                currentSettings.activePreset.storeId.orEmpty()
+                    .takeIf { parentId -> storesList.any { it.id == parentId } } ?: ""
+            )
+        }
 
         AlertDialog(
             onDismissRequest = { showAddPresetDialog = false },
@@ -256,13 +483,11 @@ fun SettingsStorageScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("preset_add_expense_input")
                     )
-                    // Phase 1b: ストア属性 (追加時は他ストアの有無によらず自由にON/OFF可)
-                    PresetStoreFields(
-                        isStore = newIsStore,
-                        onIsStoreChange = { newIsStore = it },
-                        isLastStore = false,
-                        storeColor = newStoreColor,
-                        onStoreColorChange = { newStoreColor = it },
+                    // ストア分離ステップ3: 親ストア選択 (任意)
+                    ParentStoreField(
+                        stores = storesList.toList(),
+                        selectedStoreId = newParentStoreId,
+                        onSelectStoreId = { newParentStoreId = it },
                         testTagPrefix = "preset_add"
                     )
                 }
@@ -278,10 +503,11 @@ fun SettingsStorageScreen(
                                 feeRatePercent = (newFeeText.toIntOrNull() ?: 10).coerceAtLeast(0),
                                 shippingCost = (newShippingText.toIntOrNull() ?: 210).coerceAtLeast(0),
                                 expenseCost = (newExpenseText.toIntOrNull() ?: 55).coerceAtLeast(0),
-                                // Phase 1b: ストア属性を落とさず保存する (ストア時は自身のidをstoreIdに)
-                                isStore = newIsStore,
-                                storeId = if (newIsStore) newPresetId else "",
-                                storeColor = if (newIsStore) newStoreColor else "",
+                                // ストア分離ステップ3: 発送プリセットとして保存し、
+                                // 親ストアだけを紐づける (isStore は legacy 導出に任せる)
+                                isStore = false,
+                                storeId = newParentStoreId,
+                                storeColor = "",
                                 csvFormatHint = ""
                             )
                             presetsList.add(newPreset)
@@ -320,11 +546,8 @@ fun SettingsStorageScreen(
         var editFeeText by remember(target.id) { mutableStateOf(target.feeRatePercent.toString()) }
         var editShippingText by remember(target.id) { mutableStateOf(target.shippingCost.toString()) }
         var editExpenseText by remember(target.id) { mutableStateOf(target.expenseCost.toString()) }
-        var editIsStore by remember(target.id) { mutableStateOf(target.isStore) }
-        var editStoreColor by remember(target.id) { mutableStateOf(target.storeColor.orEmpty()) }
-        // 全ストアOFF防止: このプリセット以外にストアが無ければ最後の1件として外せない
-        // (全OFFで保存すると normalizeFeePresets の自動昇格で戻ってしまうため)
-        val isLastStore = target.isStore && presetsList.none { it.isStore && it.id != target.id }
+        // 親ストア (legacy ストアプリセットでは自身のストアIDが入っている)
+        var editParentStoreId by remember(target.id) { mutableStateOf(target.storeId.orEmpty()) }
 
         AlertDialog(
             onDismissRequest = { presetToEdit = null },
@@ -365,13 +588,11 @@ fun SettingsStorageScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("preset_edit_expense_input")
                     )
-                    // Phase 1b: ストア属性 (最後の1件のストアは外せない)
-                    PresetStoreFields(
-                        isStore = editIsStore,
-                        onIsStoreChange = { editIsStore = it },
-                        isLastStore = isLastStore,
-                        storeColor = editStoreColor,
-                        onStoreColorChange = { editStoreColor = it },
+                    // ストア分離ステップ3: 親ストア選択 (任意)
+                    ParentStoreField(
+                        stores = storesList.toList(),
+                        selectedStoreId = editParentStoreId,
+                        onSelectStoreId = { editParentStoreId = it },
                         testTagPrefix = "preset_edit"
                     )
                 }
@@ -380,26 +601,19 @@ fun SettingsStorageScreen(
                 Button(
                     onClick = {
                         if (editName.isNotBlank()) {
-                            // Phase 1b: isStore/storeId/storeColor/csvFormatHint を落とさない。
-                            // ストアONで storeId が空なら自身の id を補う。元々非ストアの親ストア
-                            // 紐づけ (yupaket_mini 型) は保持し、既存ストアを OFF にした場合は
-                            // storeId/storeColor を残さない。csvFormatHint は copy で維持。
+                            // ストア分離ステップ3: 親ストアだけを更新する。
+                            // isStore / 色 / CSVヒントは保存時にストア一覧から導出される
+                            // (alignPresetsWithStores)。親を自身のストアに戻せば
+                            // legacy ストアプリセットとして復帰する。
                             val updatedPreset = target.copy(
                                 name = editName.trim(),
                                 feeRatePercent = (editFeeText.toIntOrNull() ?: target.feeRatePercent).coerceAtLeast(0),
                                 shippingCost = (editShippingText.toIntOrNull() ?: target.shippingCost).coerceAtLeast(0),
                                 expenseCost = (editExpenseText.toIntOrNull() ?: target.expenseCost).coerceAtLeast(0),
-                                isStore = editIsStore,
-                                // 既存ストアを OFF にした場合は自身の ID を残さない
-                                // (残ると親ストア紐づけとして誤解釈される)。元々非ストアの
-                                // 親ストア紐づけ (yupaket_mini 型) は保持する。
-                                storeId = when {
-                                    editIsStore -> target.storeId.orEmpty().ifBlank { target.id }
-                                    !target.isStore -> target.storeId.orEmpty()
-                                    else -> ""
-                                },
-                                storeColor = if (editIsStore) editStoreColor else "",
-                                csvFormatHint = target.csvFormatHint.orEmpty()
+                                isStore = false,
+                                storeId = editParentStoreId,
+                                storeColor = "",
+                                csvFormatHint = ""
                             )
                             val idx = presetsList.indexOfFirst { it.id == target.id }
                             if (idx >= 0) {
@@ -435,21 +649,17 @@ fun SettingsStorageScreen(
             onDismissRequest = { presetToDelete = null },
             icon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
             title = { Text("プリセットの削除", style = FurimaTheme.textRoles.title) },
-            text = { Text("「${preset.name}」プリセットを削除しますか？（元に戻せません）", style = FurimaTheme.textRoles.body) },
+            text = { Text("「${preset.name}」プリセットを削除しますか？（元に戻せません。ストア自体は削除されません）", style = FurimaTheme.textRoles.body) },
             confirmButton = {
                 Button(
                     onClick = {
-                        // 最後の1件のストアは削除不可 (ストア0件は正規化で自動昇格して戻るため)
-                        val isLastStore = preset.isStore &&
-                            presetsList.none { it.isStore && it.id != preset.id }
-                        if (isLastStore) {
-                            Toast.makeText(
-                                context,
-                                "最後の1件のストアは削除できません。別のプリセットをストアにしてから削除してください",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        } else if (presetsList.size > 1) {
+                        // ストア分離ステップ3: プリセット削除ではストアを消さない。
+                        // 最後の1件のプリセットだけは残す (従来どおり)。
+                        if (presetsList.size > 1) {
                             presetsList.removeAll { it.id == preset.id }
+                            if (selectedPresetId == preset.id) {
+                                selectedPresetId = presetsList.firstOrNull()?.id
+                            }
                             if (activePresetId == preset.id) {
                                 val fallback = presetsList.first()
                                 activePresetId = fallback.id
@@ -685,7 +895,138 @@ fun SettingsStorageScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. 基本費用設定 ＆ デフォルトプリセット管理
+            // 1. ストア管理 (ストア分離ステップ3: ドロップダウン選択 + サマリー)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(imageVector = Icons.Default.Store, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("ストア管理", fontWeight = FontWeight.Bold, style = FurimaTheme.textRoles.body)
+                        }
+
+                        OutlinedButton(
+                            onClick = { showAddStoreDialog = true },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("add_store_button")
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("追加", style = FurimaTheme.textRoles.bodySmall)
+                        }
+                    }
+
+                    Text(
+                        text = "販路・売上集計の単位です。手数料率は発送プリセット側で保持します（変更すると即座にPCへ同期されます）。",
+                        style = FurimaTheme.textRoles.caption,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
+                    )
+
+                    val selectedStore = storesList.find { it.id == selectedStoreId }
+                        ?: storesList.firstOrNull()
+                    SingleSelectDropdown(
+                        options = storesList.map { store ->
+                            DropdownOption(store.id, store.name.ifBlank { store.id }, store.storeColor)
+                        },
+                        selectedValue = selectedStore?.id ?: "",
+                        onSelect = { selectedStoreId = it },
+                        testTag = "settings_store_dropdown",
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    if (selectedStore != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    val dotColor = parseStoreColorOrNull(selectedStore.storeColor)
+                                    if (dotColor != null) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(10.dp)
+                                                .clip(CircleShape)
+                                                .background(dotColor)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                    }
+                                    Text(
+                                        text = selectedStore.name.ifBlank { selectedStore.id },
+                                        style = FurimaTheme.textRoles.body,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                }
+                                Text(
+                                    text = "ID: ${selectedStore.id} / CSVヒント: " +
+                                        selectedStore.csvFormatHint.orEmpty().ifBlank { "未設定" },
+                                    style = FurimaTheme.textRoles.caption,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    TextButton(
+                                        onClick = { storeToEdit = selectedStore },
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("edit_store_${selectedStore.id}")
+                                    ) {
+                                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        Spacer(modifier = Modifier.width(2.dp))
+                                        Text("編集", style = FurimaTheme.textRoles.caption)
+                                    }
+                                    if (storesList.size <= 1) {
+                                        Text(
+                                            text = "最後の1件のため削除できません",
+                                            style = FurimaTheme.textRoles.caption,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    } else {
+                                        TextButton(
+                                            onClick = { storeToDelete = selectedStore },
+                                            colors = ButtonDefaults.textButtonColors(
+                                                contentColor = MaterialTheme.colorScheme.error
+                                            ),
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("delete_store_${selectedStore.id}")
+                                        ) {
+                                            Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(14.dp))
+                                            Spacer(modifier = Modifier.width(2.dp))
+                                            Text("削除", style = FurimaTheme.textRoles.caption)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. 発送プリセット (ドロップダウン選択 + サマリー + デフォルト費用)
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
@@ -705,7 +1046,9 @@ fun SettingsStorageScreen(
 
                         OutlinedButton(
                             onClick = { showAddPresetDialog = true },
-                            modifier = Modifier.testTag("add_preset_button")
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("add_preset_button")
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
@@ -714,100 +1057,78 @@ fun SettingsStorageScreen(
                     }
 
                     Text(
-                        text = "新規出品時に標準適用されるデフォルトプリセットの選択・値編集・削除が行えます（変更すると即座にPCへ同期されます）。",
+                        text = "発送・手数料プリセットです。親ストアを紐づけると適用時に出品ストアへ連動します（変更すると即座にPCへ同期されます）。",
                         style = FurimaTheme.textRoles.caption,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                         modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
                     )
 
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        presetsList.forEach { preset ->
-                            val isSelected = (activePresetId == preset.id)
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(
-                                    width = if (isSelected) 1.5.dp else 1.dp,
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                                )
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            if (isSelected) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Star,
-                                                    contentDescription = "現在のデフォルト",
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(15.dp)
-                                                )
-                                            }
-                                            Text(
-                                                text = preset.name,
-                                                style = FurimaTheme.textRoles.body,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f, fill = false)
-                                            )
-                                            // Phase 1b: ストアプリセットの目印
-                                            if (preset.isStore) {
-                                                val dotColor = parseStoreColorOrNull(preset.storeColor)
-                                                if (dotColor != null) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(10.dp)
-                                                            .clip(CircleShape)
-                                                            .background(dotColor)
-                                                    )
-                                                }
-                                                Surface(
-                                                    color = MaterialTheme.colorScheme.secondaryContainer,
-                                                    shape = RoundedCornerShape(6.dp)
-                                                ) {
-                                                    Text(
-                                                        text = "ストア",
-                                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                        style = FurimaTheme.textRoles.badge,
-                                                        fontWeight = FontWeight.Bold,
-                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        Text(
-                                            text = "手数料 ${preset.feeRatePercent}% / 送料 ¥${preset.shippingCost} / 経費 ¥${preset.expenseCost}",
-                                            style = FurimaTheme.textRoles.caption,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
+                    val selectedPreset = presetsList.find { it.id == selectedPresetId }
+                        ?: presetsList.find { it.id == activePresetId }
+                        ?: presetsList.firstOrNull()
+                    SingleSelectDropdown(
+                        options = presetsList.map { preset ->
+                            val parentColor = storesList
+                                .find { it.id == preset.storeId.orEmpty() }?.storeColor
+                            DropdownOption(preset.id, preset.name, parentColor)
+                        },
+                        selectedValue = selectedPreset?.id ?: "",
+                        onSelect = { selectedPresetId = it },
+                        testTag = "settings_preset_dropdown",
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
-                                    if (!isSelected) {
-                                        TextButton(
-                                            onClick = {
-                                                activePresetId = preset.id
-                                                feeRateText = preset.feeRatePercent.toString()
-                                                shippingCostText = preset.shippingCost.toString()
-                                                expenseCostText = preset.expenseCost.toString()
-                                                persistSettingsNow(
-                                                    targetActiveId = preset.id,
-                                                    targetFee = preset.feeRatePercent,
-                                                    targetShipping = preset.shippingCost,
-                                                    targetExpense = preset.expenseCost
-                                                )
-                                                Toast.makeText(context, "「${preset.name}」をデフォルトに変更しました", Toast.LENGTH_SHORT).show()
-                                            },
-                                            modifier = Modifier.testTag("set_default_preset_${preset.id}")
-                                        ) {
-                                            Text("標準にする", style = FurimaTheme.textRoles.caption, fontWeight = FontWeight.Bold)
-                                        }
-                                    } else {
+                    if (selectedPreset != null) {
+                        val isActivePreset = (activePresetId == selectedPreset.id)
+                        val parentStoreId = selectedPreset.storeId.orEmpty()
+                        val parentStoreLabel = when {
+                            parentStoreId.isBlank() -> "なし"
+                            else -> storesList.find { it.id == parentStoreId }?.name
+                                ?: "$parentStoreId（削除済み）"
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isActivePreset) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            },
+                            border = BorderStroke(
+                                width = if (isActivePreset) 1.5.dp else 1.dp,
+                                color = if (isActivePreset) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                }
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (isActivePreset) {
+                                        Icon(
+                                            imageVector = Icons.Default.Star,
+                                            contentDescription = "現在のデフォルト",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                    }
+                                    Text(
+                                        text = selectedPreset.name,
+                                        style = FurimaTheme.textRoles.body,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (isActivePreset) {
+                                        Spacer(modifier = Modifier.width(6.dp))
                                         Surface(
                                             color = MaterialTheme.colorScheme.primary,
                                             shape = RoundedCornerShape(6.dp)
@@ -821,38 +1142,64 @@ fun SettingsStorageScreen(
                                             )
                                         }
                                     }
-
-                                    IconButton(
-                                        onClick = { presetToEdit = preset },
-                                        modifier = Modifier.testTag("edit_preset_${preset.id}")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Edit,
-                                            contentDescription = "プリセットを編集",
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-
-                                    // 最後の1件のストアは削除ボタンを出さず理由を表示する
-                                    val isLastStorePreset = preset.isStore &&
-                                        presetsList.none { it.isStore && it.id != preset.id }
-                                    if (isLastStorePreset) {
-                                        Text(
-                                            text = "最後のストア",
-                                            style = FurimaTheme.textRoles.caption,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    } else if (presetsList.size > 1) {
-                                        IconButton(
-                                            onClick = { presetToDelete = preset },
-                                            modifier = Modifier.testTag("delete_preset_${preset.id}")
+                                }
+                                Text(
+                                    text = "手数料 ${selectedPreset.feeRatePercent}% / 送料 ¥${selectedPreset.shippingCost} / " +
+                                        "経費 ¥${selectedPreset.expenseCost} / 親ストア: $parentStoreLabel",
+                                    style = FurimaTheme.textRoles.caption,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (!isActivePreset) {
+                                        TextButton(
+                                            onClick = {
+                                                activePresetId = selectedPreset.id
+                                                selectedPresetId = selectedPreset.id
+                                                feeRateText = selectedPreset.feeRatePercent.toString()
+                                                shippingCostText = selectedPreset.shippingCost.toString()
+                                                expenseCostText = selectedPreset.expenseCost.toString()
+                                                persistSettingsNow(
+                                                    targetActiveId = selectedPreset.id,
+                                                    targetFee = selectedPreset.feeRatePercent,
+                                                    targetShipping = selectedPreset.shippingCost,
+                                                    targetExpense = selectedPreset.expenseCost
+                                                )
+                                                Toast.makeText(context, "「${selectedPreset.name}」をデフォルトに変更しました", Toast.LENGTH_SHORT).show()
+                                            },
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("set_default_preset_${selectedPreset.id}")
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Delete,
-                                                contentDescription = "プリセットを削除",
-                                                tint = MaterialTheme.colorScheme.error,
-                                                modifier = Modifier.size(18.dp)
-                                            )
+                                            Text("標準にする", style = FurimaTheme.textRoles.caption, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                    TextButton(
+                                        onClick = { presetToEdit = selectedPreset },
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("edit_preset_${selectedPreset.id}")
+                                    ) {
+                                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        Spacer(modifier = Modifier.width(2.dp))
+                                        Text("編集", style = FurimaTheme.textRoles.caption)
+                                    }
+                                    if (presetsList.size > 1) {
+                                        TextButton(
+                                            onClick = { presetToDelete = selectedPreset },
+                                            colors = ButtonDefaults.textButtonColors(
+                                                contentColor = MaterialTheme.colorScheme.error
+                                            ),
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("delete_preset_${selectedPreset.id}")
+                                        ) {
+                                            Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(14.dp))
+                                            Spacer(modifier = Modifier.width(2.dp))
+                                            Text("削除", style = FurimaTheme.textRoles.caption)
                                         }
                                     }
                                 }
@@ -862,6 +1209,13 @@ fun SettingsStorageScreen(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
+                    Text(
+                        text = "デフォルト（標準）プリセットの費用（下の保存ボタンで反映）",
+                        style = FurimaTheme.textRoles.caption,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = feeRateText,
@@ -891,7 +1245,7 @@ fun SettingsStorageScreen(
                 }
             }
 
-            // 2. タイトル・商品説明テンプレート管理
+            // 3. タイトル・商品説明テンプレート管理
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
@@ -971,7 +1325,7 @@ fun SettingsStorageScreen(
                 }
             }
 
-            // 3. 売上データのエクスポート
+            // 4. 売上データのエクスポート
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
@@ -1001,7 +1355,7 @@ fun SettingsStorageScreen(
                 }
             }
 
-            // 4. 写真ストレージ管理（PC母艦同期連携）
+            // 5. 写真ストレージ管理（PC母艦同期連携）
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
@@ -1022,7 +1376,7 @@ fun SettingsStorageScreen(
                 }
             }
 
-            // 5. サムネイル圧縮率・画質設定
+            // 6. サムネイル圧縮率・画質設定
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),

@@ -38,10 +38,13 @@ val customStartMs: Long? = null,
 val customEndMs: Long? = null,
 // true: SHIPPING (発送準備中) も売上に含める (従来動作)。false: SOLD のみ。
 val includeShippingInSales: Boolean = true,
-// "ALL" = 全ストア、"__UNSET__" = 販売ストア未設定、それ以外はストアID。
-val selectedStoreFilter: String = STORE_FILTER_ALL,
+// ストア分離ステップ3: 複数ストア選択集合。空集合 = 全ストア (制限なし)。
+// 要素はストアIDまたは "__UNSET__" (販売ストア未設定)。OR 判定。
+val selectedStoreFilters: Set<String> = emptySet(),
 // true のとき検索キーワードに一致する商品だけを集計する (既定 ON)。
-val linkSearchQuery: Boolean = true
+val linkSearchQuery: Boolean = true,
+// 検索キーワード連動時の検索対象 (一覧ヘッダーの検索範囲と共通)。
+val searchScope: SearchScope = SearchScope.ALL
 )
 
 // ストア分離ステップ1: 検索対象の型定義 (UI 組み込みはステップ3)。
@@ -105,19 +108,30 @@ return words.all { lowerText.contains(it)}
 }
 
 // Phase 2: 検索対象テキスト。外部商品ID (externalOrderId) でも引けるようにする。
-fun searchableText(item: ItemEntity): String =
-"${item.title} ${item.description} ${item.externalOrderId}"
+fun searchableText(item: ItemEntity): String = searchableText(item, SearchScope.ALL)
+
+// ストア分離ステップ3: 検索範囲別の検索対象テキスト。
+// ALL はタイトル+本文+外部商品ID、TITLE / DESCRIPTION はその範囲のみ。
+fun searchableText(item: ItemEntity, scope: SearchScope): String = when (scope) {
+SearchScope.ALL -> "${item.title} ${item.description} ${item.externalOrderId}"
+SearchScope.TITLE -> item.title
+SearchScope.DESCRIPTION -> item.description
+}
 
 fun filterAndSortItems(
 items: List<ItemWithPhotos>,
 query: String,
 status: String,
 sort: SortOption,
-settings: DefaultSettings
+settings: DefaultSettings,
+selectedStoreFilters: Set<String> = emptySet(),
+searchScope: SearchScope = SearchScope.ALL
 ): List<ItemWithPhotos> {
 return items.filter { itemWithPhotos ->
 val item = itemWithPhotos.item
-val matchesQuery = matchesSearchQuery(searchableText(item), query)
+val matchesQuery = matchesSearchQuery(searchableText(item, searchScope), query)
+// ストア分離ステップ3: 状態連動の複数ストア判定 (確定決定4)。
+val matchesStore = matchesStoreSetByStatus(item, status, selectedStoreFilters)
 
 val matchesStatus = when (status) {
 "LISTED" -> item.status == "LISTED"
@@ -127,7 +141,7 @@ val matchesStatus = when (status) {
 else -> true
 }
 
-matchesQuery && matchesStatus
+matchesQuery && matchesStatus && matchesStore
 }.sortedWith { a, b ->
 when (sort) {
 SortOption.DATE_DESC -> b.item.createdAt.compareTo(a.item.createdAt)
@@ -226,14 +240,6 @@ start to endExclusive
 }
 }
 
-/** 販売ストア (soldStore) による絞り込み判定。 */
-fun matchesStoreFilter(item: ItemEntity, selectedStoreFilter: String): Boolean =
-when (selectedStoreFilter) {
-STORE_FILTER_ALL, "" -> true
-STORE_FILTER_UNSET -> item.soldStore.isBlank()
-else -> item.soldStore == selectedStoreFilter
-}
-
 /**
 * ストア分離ステップ1: 複数ストア選択集合の正規化。
 * 空集合 = 全ストア (制限なし)。"" / "ALL" は制限なしとして取り除く。
@@ -311,12 +317,60 @@ else -> labelOf(selected[0]) + " ほか" + (selected.size - 1) + "件"
 }
 }
 
+/**
+* ストア分離ステップ3: 複数ストア選択のトグル。
+* 全解除で空集合 (= 全ストア制限なし) に戻る。"" / "ALL" は要素として残さない。
+*/
+fun toggleStoreFilterSelection(selectedStoreSet: Set<String>, storeId: String): Set<String> {
+val current = normalizeSelectedStoreFilters(selectedStoreSet).toMutableSet()
+val target = storeId.trim()
+if (target.isEmpty() || target == STORE_FILTER_ALL) return current
+if (target in current) current.remove(target) else current.add(target)
+return current
+}
+
+/**
+* ストア分離ステップ3: 商品データ中に残る削除済み (未登録) ストアID一覧。
+* フィルタメニュー末尾に表示して識別・選択可能にするため。
+* [includeListed] が true なら listedStores も、false なら soldStore のみ見る。
+* 選択中の未登録IDも含める (選択を外せるように)。
+*/
+fun unknownStoreIdsInItems(
+items: List<ItemWithPhotos>,
+registeredStoreIds: Set<String>,
+selectedStoreSet: Set<String> = emptySet(),
+includeListed: Boolean = true
+): List<String> {
+val unknown = sortedSetOf<String>()
+for (itemWithPhotos in items) {
+val item = itemWithPhotos.item
+if (item.soldStore.isNotBlank() && item.soldStore !in registeredStoreIds) {
+unknown.add(item.soldStore)
+}
+if (includeListed) {
+for (storeId in item.listedStoreList()) {
+if (storeId !in registeredStoreIds) unknown.add(storeId)
+}
+}
+}
+for (storeId in normalizeSelectedStoreFilters(selectedStoreSet)) {
+if (storeId != STORE_FILTER_UNSET && storeId !in registeredStoreIds) {
+unknown.add(storeId)
+}
+}
+return unknown.toList()
+}
+
 // 出品中件数のストア判定: soldStore は未成約では空なので listedStores で見る。
-private fun matchesListedStoreFilter(item: ItemEntity, selectedStoreFilter: String): Boolean =
-when (selectedStoreFilter) {
-STORE_FILTER_ALL, "" -> true
-STORE_FILTER_UNSET -> item.listedStoreList().isEmpty()
-else -> selectedStoreFilter in item.listedStoreList()
+private fun matchesListedStoreSet(item: ItemEntity, selectedStoreSet: Set<String>): Boolean {
+val selected = normalizeSelectedStoreFilters(selectedStoreSet)
+if (selected.isEmpty()) return true
+val listed = item.listedStoreList()
+return if (listed.isEmpty()) {
+STORE_FILTER_UNSET in selected
+} else {
+listed.any { it in selected }
+}
 }
 
 private fun isExcludedFromSales(item: ItemEntity): Boolean =
@@ -326,15 +380,16 @@ item.deletedAt!= null || item.status == "MERGED" || (item.mergedParentId?: 0) > 
 private fun matchesSalesTarget(
 item: ItemEntity,
 includeShipping: Boolean,
-selectedStoreFilter: String,
+selectedStoreFilters: Set<String>,
 searchQuery: String,
-linkSearchQuery: Boolean
+linkSearchQuery: Boolean,
+searchScope: SearchScope = SearchScope.ALL
 ): Boolean {
 if (isExcludedFromSales(item)) return false
 val statusOk = item.status == "SOLD" || (includeShipping && item.status == "SHIPPING")
 if (!statusOk) return false
-if (!matchesStoreFilter(item, selectedStoreFilter)) return false
-if (linkSearchQuery &&!matchesSearchQuery(searchableText(item), searchQuery)) return false
+if (!matchesSalesTargetStores(item, selectedStoreFilters)) return false
+if (linkSearchQuery &&!matchesSearchQuery(searchableText(item, searchScope), searchQuery)) return false
 return true
 }
 
@@ -358,9 +413,10 @@ soldAt!= null && soldAt > 0L && soldAt >= start && soldAt < endExclusive &&
 matchesSalesTarget(
 item,
 options.includeShippingInSales,
-options.selectedStoreFilter,
+options.selectedStoreFilters,
 searchQuery,
-options.linkSearchQuery
+options.linkSearchQuery,
+options.searchScope
 )
 }
 }
@@ -376,9 +432,10 @@ val item = itemWithPhotos.item
 matchesSalesTarget(
 item,
 options.includeShippingInSales,
-options.selectedStoreFilter,
+options.selectedStoreFilters,
 searchQuery,
-options.linkSearchQuery
+options.linkSearchQuery,
+options.searchScope
 )
 }
 
@@ -445,8 +502,8 @@ var listedCount = 0
 for (itemWithPhotos in items) {
 val item = itemWithPhotos.item
 if (item.status!= "LISTED" || isExcludedFromSales(item)) continue
-if (!matchesListedStoreFilter(item, options.selectedStoreFilter)) continue
-if (options.linkSearchQuery &&!matchesSearchQuery(searchableText(item), searchQuery)) continue
+if (!matchesListedStoreSet(item, options.selectedStoreFilters)) continue
+if (options.linkSearchQuery &&!matchesSearchQuery(searchableText(item, options.searchScope), searchQuery)) continue
 listedCount++
 }
 
@@ -466,8 +523,8 @@ missingSoldAtCount = missingSoldAtItems(items, options, searchQuery).size
 }
 
 /**
-* ストア別内訳。selectedStoreFilter は無視して全ストア分を出す
-* (絞り込み中でも他ストアとの比較ができるように)。
+* ストア別内訳。ストア分離ステップ3: 複数ストア選択に連動し、選択集合が
+* 空でなければ選択中のストア行だけを出す (空 = 全ストア)。
 * 出品中件数は現在の在庫数 (期間不問、listedStores に複数あれば各ストアに数える)。
 */
 fun computeStoreBreakdown(
@@ -478,8 +535,9 @@ nowMillis: Long = System.currentTimeMillis(),
 options: SalesFilterOptions = SalesFilterOptions(),
 searchQuery: String = ""
 ): List<SalesBreakdownRow> {
-val allStoreOptions = options.copy(selectedStoreFilter = STORE_FILTER_ALL)
-val soldItems = filterSoldItemsForSales(items, range, allStoreOptions, searchQuery, nowMillis)
+val selected = normalizeSelectedStoreFilters(options.selectedStoreFilters)
+fun isRowVisible(storeKey: String): Boolean = selected.isEmpty() || storeKey in selected
+val soldItems = filterSoldItemsForSales(items, range, options, searchQuery, nowMillis)
 
 val accumulators = linkedMapOf<String, BreakdownAccumulator>()
 fun accumulatorFor(storeId: String): BreakdownAccumulator {
@@ -492,9 +550,10 @@ label = if (key == STORE_FILTER_UNSET) "未設定" else settings.resolveStoreNam
 }
 }
 // 登録済みストアは売上ゼロでも行を出す (見落とし防止)。
-for (preset in settings.storePresets()) {
-val storeId = if (preset.storeId.isNullOrBlank()) preset.id else preset.storeId
-if (storeId.isNotBlank()) accumulatorFor(storeId)
+// ストア分離ステップ3: プリセットではなく独立ストア一覧を正とする。
+for (store in settings.stores) {
+val storeId = store.id.orEmpty()
+if (storeId.isNotBlank() && isRowVisible(storeId)) accumulatorFor(storeId)
 }
 for (itemWithPhotos in soldItems) {
 accumulatorFor(itemWithPhotos.item.soldStore).addSold(itemWithPhotos.item, settings)
@@ -504,13 +563,17 @@ val listedCounts = mutableMapOf<String, Int>()
 for (itemWithPhotos in items) {
 val item = itemWithPhotos.item
 if (item.status!= "LISTED" || isExcludedFromSales(item)) continue
-if (options.linkSearchQuery &&!matchesSearchQuery(searchableText(item), searchQuery)) continue
+if (options.linkSearchQuery &&!matchesSearchQuery(searchableText(item, options.searchScope), searchQuery)) continue
 val stores = item.listedStoreList()
 if (stores.isEmpty()) {
+if (isRowVisible(STORE_FILTER_UNSET)) {
 listedCounts[STORE_FILTER_UNSET] = (listedCounts[STORE_FILTER_UNSET]?: 0) + 1
+}
 } else {
 for (storeId in stores) {
+if (isRowVisible(storeId)) {
 listedCounts[storeId] = (listedCounts[storeId]?: 0) + 1
+}
 }
 }
 }

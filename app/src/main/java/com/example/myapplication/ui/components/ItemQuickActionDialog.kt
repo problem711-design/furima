@@ -194,7 +194,7 @@ fun ItemQuickActionDialog(
     // Phase 1b: 成約ストア選択 (キャンセル時はクイック操作へ戻り、ステータスは変更しない)
     pendingSoldStatus?.let { targetStatus ->
         SoldStoreSelectDialog(
-            storePresets = defaultSettings.storePresets(),
+            stores = defaultSettings.stores,
             candidateStoreIds = item.listedStoreList(),
             resolveStoreName = { storeId -> defaultSettings.resolveStoreName(storeId) },
             onConfirm = { selectedStoreId ->

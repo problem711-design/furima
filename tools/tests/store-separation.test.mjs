@@ -221,3 +221,132 @@ test('ステップ1: 要約ラベル生成', () => {
     );
     assert.equal(ctx.__summaryLabel(new Set(['__UNSET__'])), '未設定');
 });
+
+// ===== ストア分離ステップ2 (Build 12): PC UI 純粋関数・要素契約 =====
+function step2Context() {
+    const { html, script, ctx } = storeContext();
+    const parts = [
+        'function isItemTrashed',
+        'function isSoldFamilyStatus',
+        'function statRangeBounds',
+        'function matchesStatSearch',
+        'function selectSalesItems'
+    ].map(marker => extractJsBlock(script, marker));
+    vm.runInContext(parts.join('\n')
+        + '\nglobalThis.__matchesSearch = matchesSearchScope;'
+        + '\nglobalThis.__toggle = toggleSelectedStoreFilter;'
+        + '\nglobalThis.__deletedIds = collectDeletedStoreIds;'
+        + '\nglobalThis.__cleanPresets = cleanPresetsAfterStoreDeletion;'
+        + '\nglobalThis.__selectSales = selectSalesItems;', ctx);
+    return { html, script, ctx };
+}
+
+test('ステップ2: 検索範囲 ALL/TITLE/DESCRIPTION', () => {
+    const { ctx } = step2Context();
+    const item = { title: 'ブレスレット 青', description: '天然石の説明', externalOrderId: 'z999' };
+    assert.equal(ctx.__matchesSearch(item, 'ブレスレット', 'ALL'), true);
+    assert.equal(ctx.__matchesSearch(item, '天然石', 'ALL'), true);
+    assert.equal(ctx.__matchesSearch(item, 'z999', 'ALL'), true);
+    assert.equal(ctx.__matchesSearch(item, '天然石', 'TITLE'), false);
+    assert.equal(ctx.__matchesSearch(item, 'z999', 'TITLE'), false);
+    assert.equal(ctx.__matchesSearch(item, 'ブレスレット', 'TITLE'), true);
+    assert.equal(ctx.__matchesSearch(item, 'ブレスレット', 'DESCRIPTION'), false);
+    assert.equal(ctx.__matchesSearch(item, '天然石', 'DESCRIPTION'), true);
+    assert.equal(ctx.__matchesSearch(item, '', 'TITLE'), true);
+    // 未知の範囲は ALL 扱い
+    assert.equal(ctx.__matchesSearch(item, 'z999', 'UNKNOWN'), true);
+});
+
+test('ステップ2: 複数ストア選択トグルと全解除で全ストア復帰', () => {
+    const { ctx } = step2Context();
+    let set = ctx.__toggle(new Set(), 'mercari');
+    assert.deepEqual([...set], ['mercari']);
+    set = ctx.__toggle(set, 'rakuma');
+    assert.deepEqual([...set], ['mercari', 'rakuma']);
+    set = ctx.__toggle(set, '__UNSET__');
+    assert.ok(set.has('__UNSET__'));
+    set = ctx.__toggle(set, 'mercari');
+    set = ctx.__toggle(set, 'rakuma');
+    set = ctx.__toggle(set, '__UNSET__');
+    assert.equal(set.size, 0, '全解除で空集合 (全ストア) にならない');
+    assert.equal(ctx.__toggle(new Set(['mercari']), 'ALL').size, 0);
+});
+
+test('ステップ2: 削除済みストアID収集 (登録済み除外・出現順・重複除去)', () => {
+    const { ctx } = step2Context();
+    const items = [
+        { listedStores: 'mercari,old_shop', soldStore: '' },
+        { listedStores: 'yahoo_furima', soldStore: 'gone_store' },
+        { listedStores: 'old_shop', soldStore: 'old_shop' },
+        { listedStores: '', soldStore: '' }
+    ];
+    assert.deepEqual(
+        [...ctx.__deletedIds(items, ['yahoo_furima', 'mercari', 'rakuma'])],
+        ['old_shop', 'gone_store']);
+});
+
+test('ステップ2: ストア削除でプリセット legacy が掃除され同期で復活しない', () => {
+    const { ctx } = step2Context();
+    const stores = ctx.__migrate(DEFAULT_PRESETS);
+    const withoutMercari = stores.filter(s => s.id !== 'mercari');
+    const cleaned = ctx.__cleanPresets(DEFAULT_PRESETS, 'mercari');
+    const mercariPreset = cleaned.find(p => p.id === 'mercari');
+    assert.equal(mercariPreset.isStore, false);
+    assert.equal(mercariPreset.storeId, '');
+    assert.equal(mercariPreset.storeColor, '');
+    // 親ストアが削除対象の子プリセットも未設定へ戻る
+    const cleanedYahoo = ctx.__cleanPresets(DEFAULT_PRESETS, 'yahoo_furima');
+    const yupaket = cleanedYahoo.find(p => p.id === 'yupaket_mini');
+    assert.equal(yupaket.storeId, '');
+    assert.equal(yupaket.isStore, false);
+    // 保存経路 (syncStoresWithPresetChanges) でも削除ストアが復活しない
+    const synced = ctx.__syncChanges(DEFAULT_PRESETS, cleaned, withoutMercari);
+    assert.deepEqual([...synced.map(s => s.id)], ['yahoo_furima', 'rakuma']);
+    const normalized = ctx.__normalizeSettings({ presets: cleaned, stores: withoutMercari });
+    assert.deepEqual([...normalized.stores.map(s => s.id)], ['yahoo_furima', 'rakuma']);
+    assert.equal(normalized.presets.find(p => p.id === 'mercari').isStore, false);
+});
+
+test('ステップ2: selectSalesItems の複数ストア合算と検索範囲', () => {
+    const { ctx } = step2Context();
+    const dec = new Date(2026, 11, 10).getTime();
+    const items = [
+        { id: 1, status: 'SOLD', soldAt: dec, soldStore: 'yahoo_furima', title: '青ブレス', description: '天然石' },
+        { id: 2, status: 'SOLD', soldAt: dec, soldStore: 'mercari', title: '赤ブレス', description: 'ガラス' },
+        { id: 3, status: 'SOLD', soldAt: dec, soldStore: 'rakuma', title: '緑ブレス', description: '天然石' },
+        { id: 4, status: 'SOLD', soldAt: dec, soldStore: '', title: '無地', description: '天然石' }
+    ];
+    const ids = (opts) => JSON.parse(JSON.stringify(ctx.__selectSales(items, opts).items.map(i => i.id)));
+    // 複数ストア OR 合算 / 空集合 = 全ストア / 未設定混在
+    assert.deepEqual(ids({ stores: new Set(['yahoo_furima', 'rakuma']) }), [1, 3]);
+    assert.deepEqual(ids({ stores: new Set() }), [1, 2, 3, 4]);
+    assert.deepEqual(ids({ stores: ['mercari', '__UNSET__'] }), [2, 4]);
+    // 旧単一 store 文字列互換
+    assert.deepEqual(ids({ store: 'mercari' }), [2]);
+    assert.deepEqual(ids({ store: 'ALL' }), [1, 2, 3, 4]);
+    // 検索範囲が集計検索にも効く
+    assert.deepEqual(ids({ query: '天然石', searchScope: 'DESCRIPTION' }), [1, 3, 4]);
+    assert.deepEqual(ids({ query: '天然石', searchScope: 'TITLE' }), []);
+    assert.deepEqual(ids({ query: 'ブレス', searchScope: 'TITLE' }), [1, 2, 3]);
+});
+
+test('ステップ2: ヘッダー/売上/設定ドロップダウンの要素契約', () => {
+    const { html } = step2Context();
+    for (const id of ['header-store-filter-btn', 'header-store-filter-panel', 'header-store-filter-label',
+        'search-scope-select', 'stat-store-filter-btn', 'stat-store-filter-panel',
+        'sales-detail-store-btn', 'sales-detail-store-panel',
+        'settings-store-select', 'setting-store-edit-id', 'setting-store-name',
+        'setting-store-color', 'setting-store-csv-hint', 'setting-store-delete-btn',
+        'setting-store-last-note', 'settings-preset-select',
+        'settings-title-tpl-select', 'settings-desc-tpl-select', 'settings-prompt-tpl-select']) {
+        assert.ok(html.includes("id='" + id + "'"), '#' + id + ' がない');
+    }
+    assert.ok(html.includes('すべて（制限なし）'), 'すべて（制限なし）行がない');
+    assert.ok(html.includes('v1.7 (Build 12)'), 'バージョン表記が Build 12 でない');
+    assert.ok(html.includes('matchesStoreSetByStatus(item, currentFilter, headerStoreSet)'),
+        '一覧フィルタが状態連動判定を使っていない');
+    assert.ok(html.includes('cleanPresetsAfterStoreDeletion(pcSettings.presets || [], editId)'),
+        'ストア削除時のプリセット掃除がない');
+    assert.ok(html.includes('最後の1件のストアは削除できません'),
+        '最後のストア削除不可の理由明示がない');
+});

@@ -323,6 +323,9 @@ function phase2Context() {
         'function calcItemSalesFigures',
         'function formatYen',
         'function statRangeBounds',
+        'function normalizeSelectedStoreFilters',
+        'function matchesSalesTargetStores',
+        'function matchesSearchScope',
         'function matchesStatSearch',
         'function matchesSoldStoreFilter',
         'function selectSalesItems',
@@ -368,7 +371,7 @@ test('Phase 2: 集計コントロール・集計表モーダル・確定申告CS
     assert.ok(html.includes('確定申告用売上CSV出力'), '確定申告CSVボタンがない');
     assert.ok(html.includes('function downloadTaxCsv('), 'downloadTaxCsv がない');
     assert.ok(html.includes('function downloadPcCsv()'), '既存 downloadPcCsv が消えている');
-    assert.ok(html.includes('v1.7 (Build 11)'), 'バージョン表記が Build 11 でない');
+    assert.ok(html.includes('v1.7 (Build 12)'), 'バージョン表記が Build 12 でない');
     // カードのストアバッジ・取下げ確認チップ
     assert.ok(html.includes('data-store-badges='), 'カードのストアバッジ枠がない');
     assert.ok(html.includes('他ストア取下げ確認'), '他ストア取下げ確認チップがない');
@@ -513,10 +516,12 @@ test('Phase 2 レビュー是正: 設定再描画・集計合計行の出品中�
     const saveSrc = extractJsBlock(script, 'async function savePcSettingsPayload');
     assert.ok(saveSrc.includes('updateStats();') && saveSrc.includes('renderItems();'),
         'savePcSettingsPayload が再描画していない');
-    // ストア別集計の合計行: 絞り込み時は該当ストア行の出品中件数を使う
+    // ストア別集計の合計行: 複数選択時は該当商品の実件数 (二重計上しない)
     const breakdownSrc = extractJsBlock(script, 'function renderSalesBreakdown');
-    assert.ok(breakdownSrc.includes("state.store === 'ALL' ? activeListed.length : storeRows[0].listedCount"),
-        '合計行の出品中件数がストア絞り込みを反映していない');
+    assert.ok(breakdownSrc.includes("selectedStoreSet.size === 0"),
+        '合計行の出品中件数が複数ストア選択を反映していない');
+    assert.ok(breakdownSrc.includes("matchesStoreSetByStatus(i, 'LISTED', selectedStoreSet)"),
+        '合計行の出品中件数が状態連動判定を使っていない');
     assert.ok(!breakdownSrc.includes("{ text: activeListed.length + '件'"),
         '合計行が全ストア合算の出品中件数のまま');
     // 取下げ確認チップ: 成約ストア未選択の単一ストア出品では出さない
