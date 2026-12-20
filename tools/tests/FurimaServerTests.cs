@@ -983,6 +983,71 @@ public static class FurimaServerTests
                 AssertEquals("custom", custom2.csvFormatHint, "custom store hint lost on reload");
             });
 
+            RunTest("NotifyQueue: dedup, ack cursor, epoch mismatch", () =>
+            {
+                var state = NotifyQueue.CreateEmpty();
+                long now = 1766130000000L;
+                var ev1 = new NotifyEvent { site = "yahoo-furima", page = "notification", kind = "consult", dedupKey = "abc123", ts = now, title = "商品A" };
+                long id1 = NotifyQueue.AddEvent(state, ev1, now);
+                AssertTrue(id1 == 1, "first id should be 1");
+                var dup = new NotifyEvent { site = "yahoo-furima", page = "notification", kind = "consult", dedupKey = "abc123", ts = now + 3600000L, title = "商品A" };
+                AssertTrue(NotifyQueue.AddEvent(state, dup, now + 3600000L) == 0, "duplicate dedupKey must be rejected");
+                var ev2 = new NotifyEvent { site = "yahoo-furima", page = "todo", kind = "purchase", dedupKey = "def456", ts = now, title = "" };
+                AssertTrue(NotifyQueue.AddEvent(state, ev2, now) == 2, "second id should be 2");
+                AssertTrue(NotifyQueue.GetUnacked(state, 0).Count == 2, "unacked should be 2 before ack");
+                AssertTrue(!NotifyQueue.Ack(state, "wrong-epoch", 2), "epoch mismatch must fail");
+                AssertTrue(NotifyQueue.Ack(state, state.epoch, 1), "ack 1 should succeed");
+                AssertTrue(NotifyQueue.GetUnacked(state, 0).Count == 1, "unacked should be 1 after ack 1");
+                AssertTrue(NotifyQueue.Ack(state, state.epoch, 0), "ack backwards should be no-op success");
+                AssertTrue(state.ackCursor == 1, "cursor must not go backwards");
+                AssertTrue(NotifyQueue.Ack(state, state.epoch, 9999), "ack beyond max should clamp");
+                AssertTrue(state.ackCursor == 2, "cursor should clamp to max id");
+            });
+
+            RunTest("NotifyQueue: sanitize title and validation", () =>
+            {
+                AssertEquals("a b c", NotifyQueue.SanitizeTitle("  a\r\n b\t\tc  "), "control chars and spaces must collapse");
+                string longTitle = new string('あ', 300);
+                AssertTrue(NotifyQueue.SanitizeTitle(longTitle).Length == 200, "title must cap at 200");
+                AssertTrue(NotifyQueue.IsValidSite("yahoo-furima"), "site yahoo-furima valid");
+                AssertTrue(!NotifyQueue.IsValidSite("Yahoo!"), "site with symbols invalid");
+                AssertTrue(!NotifyQueue.IsValidSite(""), "empty site invalid");
+                AssertTrue(NotifyQueue.IsAllowedKind("purchase"), "kind purchase allowed");
+                AssertTrue(!NotifyQueue.IsAllowedKind("like"), "kind like not allowed");
+                AssertTrue(NotifyQueue.IsAllowedPage("todo"), "page todo allowed");
+                AssertTrue(!NotifyQueue.IsAllowedPage("liked"), "page liked not allowed");
+                AssertTrue(NotifyQueue.IsValidDedupKey("aB09-_"), "dedupKey charset valid");
+                AssertTrue(!NotifyQueue.IsValidDedupKey("a b"), "dedupKey with space invalid");
+            });
+
+            RunTest("NotifyQueue: heartbeat per page and prune retention", () =>
+            {
+                var state = NotifyQueue.CreateEmpty();
+                long now = 1766130000000L;
+                NotifyQueue.UpdateHeartbeat(state, "yahoo-furima", "todo", now, 0, "ok");
+                NotifyQueue.UpdateHeartbeat(state, "yahoo-furima", "notification", now, 3, "ok");
+                AssertTrue(state.heartbeats.Count == 2, "heartbeats are per page");
+                state.heartbeats[0].alertSent = true;
+                NotifyQueue.UpdateHeartbeat(state, "yahoo-furima", "todo", now + 3600000L, 0, "ok");
+                AssertTrue(!state.heartbeats[0].alertSent, "new heartbeat resets alertSent");
+                AssertTrue(state.heartbeats[1].droppedCount == 3, "droppedCount kept");
+
+                var old = new NotifyEvent { site = "yahoo-furima", page = "todo", kind = "purchase", dedupKey = "old1", ts = now, title = "" };
+                NotifyQueue.AddEvent(state, old, now - NotifyQueue.RetentionMs - 1000L);
+                var fresh = new NotifyEvent { site = "yahoo-furima", page = "todo", kind = "purchase", dedupKey = "new1", ts = now, title = "" };
+                NotifyQueue.AddEvent(state, fresh, now);
+                AssertTrue(state.events.Count == 1 && state.events[0].dedupKey == "new1",
+                    "events older than retention must be pruned");
+            });
+
+            RunTest("NotifyQueue: token compare", () =>
+            {
+                AssertTrue(FurimaServerNative.TokenEquals("Bearer abc", "Bearer abc"), "equal tokens match");
+                AssertTrue(!FurimaServerNative.TokenEquals("Bearer abc", "Bearer abd"), "different tokens rejected");
+                AssertTrue(!FurimaServerNative.TokenEquals("Bearer abc", "Bearer abcd"), "length mismatch rejected");
+                AssertTrue(!FurimaServerNative.TokenEquals(null, "Bearer abc"), "null rejected");
+            });
+
         }
         finally
         {
