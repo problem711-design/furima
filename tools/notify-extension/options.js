@@ -63,8 +63,9 @@
 
   document.getElementById("save").addEventListener("click", async function () {
     var port = parseInt(portInput.value, 10);
-    if (!port || port < 1 || port > 65535) {
-      message.textContent = "ポートは1〜65535で入力してください。";
+    // 送信先をフリマサーバーのポート範囲に限定する (L3)。
+    if (!port || port < 8080 || port > 8129) {
+      message.textContent = "ポートは8080〜8129で入力してください。";
       return;
     }
     var obj = {};

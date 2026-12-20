@@ -7,6 +7,9 @@
 
   var QUEUE_CAP = 200; // 送信待ちイベント上限
   var SEEN_CAP = 1000; // ページ別に覚える dedupKey 上限（FIFO）
+  // サーバー受付上限（100件 / 32KB）より十分小さく切る（H2対策）。
+  var CHUNK_MAX_EVENTS = 50;
+  var CHUNK_MAX_BYTES = 20 * 1024;
 
   function createPageState() {
     return {
@@ -50,6 +53,12 @@
   //   通常イベントも itemId を含むので、送信前に落とすこと。
   function planCheck(pageState, input) {
     var events = [];
+    // 回線断・タイムアウト・5xx（M1）: 状態も lastCheckAt も変えず静かに
+    // スキップする。parse_error イベントは生成しない。継続すれば
+    // heartbeat 途絶として検知される。
+    if (input.status === "network_error") {
+      return { events: events, heartbeatStatus: "network_error", skipped: true };
+    }
     pageState.lastCheckAt = input.ts;
 
     if (input.status !== "ok") {
@@ -132,34 +141,93 @@
     return dropped;
   }
 
+  // JSON 文字列の UTF-8 バイト数（TextEncoder が無い環境では上限側に倒す）。
+  function utf8Bytes(text) {
+    if (typeof TextEncoder !== "undefined") {
+      return new TextEncoder().encode(text).length;
+    }
+    return text.length * 3;
+  }
+
+  // 送信キューを、サーバー受付上限（100件 / 32KB）に確実に収まる
+  // チャンクへ分割する（H2）。heartbeat を同梱する分として
+  // overheadBytes を各チャンクの予算から差し引く。
+  // 1件だけで上限を超えるイベントも単独チャンクとして返す
+  // （送信側で 413 時にさらに割る／最終的に破棄する判断をする）。
+  function chunkEvents(events, overheadBytes) {
+    var budget = CHUNK_MAX_BYTES - (overheadBytes || 0);
+    if (budget < 1024) budget = 1024;
+    var chunks = [];
+    var current = [];
+    var currentBytes = 2; // "[]"
+    (events || []).forEach(function (ev) {
+      var evBytes = utf8Bytes(JSON.stringify(ev)) + 1; // カンマ分
+      if (
+        current.length > 0 &&
+        (current.length >= CHUNK_MAX_EVENTS || currentBytes + evBytes > budget)
+      ) {
+        chunks.push(current);
+        current = [];
+        currentBytes = 2;
+      }
+      current.push(ev);
+      currentBytes += evBytes;
+    });
+    if (current.length > 0) chunks.push(current);
+    return chunks;
+  }
+
   // 送信結果の分類:
-  //   "success" … 2xx。キューを空にし droppedCount をリセット
+  //   "success" … 2xx。そのチャンク分だけキューから削除
   //   "discard" … 400/401/403。再送せず破棄し lastAuthErrorAt に記録
+  //   "too_large" … 413。チャンクを割って再送（単独でも駄目なら破棄）
   //   "retain"  … 通信断・タイムアウト・5xx・その他。保持して次回再送
   function classifySendStatus(httpStatus) {
     if (httpStatus === null || httpStatus === undefined) return "retain";
     if (httpStatus >= 200 && httpStatus < 300) return "success";
+    if (httpStatus === 413) return "too_large";
     if (httpStatus === 400 || httpStatus === 401 || httpStatus === 403) {
       return "discard";
     }
     return "retain";
   }
 
-  // 送信試行の結果を state に反映する。
+  // チャンク1件分の送信結果を state に反映する。
+  // chunkCount: そのチャンクのイベント件数（キュー先頭からその分を落とす。
+  // 送信はロック内で直列実行されるため先頭が当該チャンクで安定する）。
+  // heartbeatDelivered: このチャンクに heartbeat が同梱され成功したか。
+  function applyChunkOutcome(state, chunkCount, httpStatus, ts, heartbeatDelivered) {
+    var outcome = classifySendStatus(httpStatus);
+    if (outcome === "success") {
+      state.queue = state.queue.slice(chunkCount);
+      if (heartbeatDelivered) state.droppedCount = 0;
+      state.lastSendAt = ts;
+    } else if (outcome === "discard") {
+      state.queue = state.queue.slice(chunkCount);
+      state.lastAuthErrorAt = ts;
+      state.lastAuthErrorStatus = httpStatus;
+      // droppedCount は heartbeat 未達のため保持し、次回に含める。
+    } else if (outcome === "retain") {
+      state.lastSendErrorAt = ts;
+      // queue / droppedCount はそのまま保持。
+    }
+    // too_large は呼び出し側が分割再送するため state を変えない。
+    return outcome;
+  }
+
+  // 旧API（全件一括送信前提）。互換のため残すが新規コードでは使わない。
   function applySendOutcome(state, httpStatus, ts) {
     var outcome = classifySendStatus(httpStatus);
     if (outcome === "success") {
       state.queue = [];
-      state.droppedCount = 0; // heartbeat で届いたのでリセット
+      state.droppedCount = 0;
       state.lastSendAt = ts;
     } else if (outcome === "discard") {
       state.queue = [];
       state.lastAuthErrorAt = ts;
       state.lastAuthErrorStatus = httpStatus;
-      // droppedCount は heartbeat 未達のため保持し、次回に含める。
     } else {
       state.lastSendErrorAt = ts;
-      // queue / droppedCount はそのまま保持。
     }
     return outcome;
   }
@@ -173,7 +241,11 @@
     getPageState: getPageState,
     planCheck: planCheck,
     enqueueEvents: enqueueEvents,
+    chunkEvents: chunkEvents,
+    CHUNK_MAX_EVENTS: CHUNK_MAX_EVENTS,
+    CHUNK_MAX_BYTES: CHUNK_MAX_BYTES,
     classifySendStatus: classifySendStatus,
+    applyChunkOutcome: applyChunkOutcome,
     applySendOutcome: applySendOutcome,
   };
 

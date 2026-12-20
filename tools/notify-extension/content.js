@@ -41,20 +41,18 @@
         signal: controller.signal,
       });
     } catch (e) {
-      // 通信断・タイムアウト。heartbeat 上は parse_error として扱う。
-      return { site: site.id, page: page, status: "parse_error", items: [] };
+      // 通信断・タイムアウト (M1): parse_error にせず静かにスキップする。
+      return { site: site.id, page: page, status: "network_error", items: [] };
     } finally {
       clearTimeout(timer);
     }
 
     // redirect:"manual" ではリダイレクト時に opaqueredirect になる。
+    // ログイン切れとは限らない（末尾スラッシュ正規化等）ため (L2)、
+    // redirect:"follow" で1回だけ辿り、最終URLで判定する。
+    // 辿るのはサーバーが指示したリダイレクト先への GET のみ。
     if (response.type === "opaqueredirect" || response.status === 0) {
-      return {
-        site: site.id,
-        page: page,
-        status: "login_required",
-        items: [],
-      };
+      return checkRedirected(pageDef, page);
     }
     // 万一リダイレクトを辿っていたら、/my/ 外への遷移はログイン切れ扱い。
     if (response.redirected) {
@@ -73,6 +71,14 @@
       }
     }
     if (!response.ok) {
+      // 5xx・408・429 は一時的なサーバー側問題として静かにスキップ (M1)。
+      if (
+        response.status >= 500 ||
+        response.status === 408 ||
+        response.status === 429
+      ) {
+        return { site: site.id, page: page, status: "network_error", items: [] };
+      }
       return {
         site: site.id,
         page: page,
@@ -88,7 +94,73 @@
     try {
       html = await response.text();
     } catch (e) {
+      // 本文読み取り中の切断も通信問題としてスキップ (M1)。
+      return { site: site.id, page: page, status: "network_error", items: [] };
+    }
+    var assessed = NotifyExtract.assessPage(site, pageDef, html);
+    return {
+      site: site.id,
+      page: page,
+      status: assessed.status,
+      items: assessed.items,
+    };
+  }
+
+  // opaqueredirect 時の追跡判定 (L2)。最終URLが対象ページ
+  // （末尾スラッシュ有無を許容）なら本文を解析し、/my/ 外や
+  // 別ホスト（ログイン画面等）なら login_required とする。
+  async function checkRedirected(pageDef, page) {
+    var controller = new AbortController();
+    var timer = setTimeout(function () {
+      controller.abort();
+    }, FETCH_TIMEOUT_MS);
+    var response;
+    try {
+      response = await fetch(pageDef.url, {
+        method: "GET",
+        credentials: "include",
+        redirect: "follow",
+        cache: "no-store",
+        headers: { Accept: "text/html" },
+        signal: controller.signal,
+      });
+    } catch (e) {
+      return { site: site.id, page: page, status: "network_error", items: [] };
+    } finally {
+      clearTimeout(timer);
+    }
+    var finalUrl;
+    try {
+      finalUrl = new URL(response.url);
+    } catch (e) {
       return { site: site.id, page: page, status: "parse_error", items: [] };
+    }
+    var expectedPaths = [pageDef.path, pageDef.path + "/"];
+    if (
+      finalUrl.hostname !== new URL(pageDef.url).hostname ||
+      expectedPaths.indexOf(finalUrl.pathname) === -1
+    ) {
+      return { site: site.id, page: page, status: "login_required", items: [] };
+    }
+    if (!response.ok) {
+      if (response.status >= 500 || response.status === 408 || response.status === 429) {
+        return { site: site.id, page: page, status: "network_error", items: [] };
+      }
+      return {
+        site: site.id,
+        page: page,
+        status:
+          response.status === 401 || response.status === 403
+            ? "login_required"
+            : "parse_error",
+        items: [],
+      };
+    }
+    var html;
+    try {
+      html = await response.text();
+    } catch (e) {
+      return { site: site.id, page: page, status: "network_error", items: [] };
     }
     var assessed = NotifyExtract.assessPage(site, pageDef, html);
     return {
@@ -144,7 +216,7 @@
                 result: {
                   site: site.id,
                   page: message.page,
-                  status: "parse_error",
+                  status: "network_error",
                   items: [],
                 },
               });

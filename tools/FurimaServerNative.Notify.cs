@@ -56,7 +56,11 @@ internal partial class FurimaServerNative
     private static bool SaveNotifyStateLocked()
     {
         string path = GetNotifyQueuePath();
-        if (string.IsNullOrEmpty(path)) return false;
+        if (string.IsNullOrEmpty(path))
+        {
+            notifyState = null;
+            return false;
+        }
         try
         {
             AtomicFileWriter.WriteTextAtomic(path,
@@ -66,6 +70,10 @@ internal partial class FurimaServerNative
         catch (Exception ex)
         {
             Console.WriteLine("[警告] notify_queue.json の保存に失敗しました: " + ex.Message);
+            // 未永続化の変更をメモリに残さない (M3)。次回アクセスで
+            // ファイルから読み直す。呼び出し側は 500 を返すため、
+            // 拡張側は保持して再送し、dedupKey で二重登録は防げる。
+            notifyState = null;
             return false;
         }
     }
@@ -183,7 +191,6 @@ internal partial class FurimaServerNative
         string hbSite = null;
         string hbPage = null;
         string hbStatus = null;
-        long hbTs = 0;
         long hbDropped = 0;
         bool hasHeartbeat = false;
         JObject hbObj = body["heartbeat"] as JObject;
@@ -192,7 +199,7 @@ internal partial class FurimaServerNative
             hbSite = GetStringField(hbObj, "site");
             hbPage = GetStringField(hbObj, "page");
             hbStatus = GetStringField(hbObj, "status");
-            hbTs = GetLongField(hbObj, "ts", 0);
+            // heartbeat の ts は参考値。lastSeenAt は受信時刻で記録する (M4)。
             hbDropped = GetLongField(hbObj, "droppedCount", 0);
             if (!NotifyQueue.IsValidSite(hbSite) || !NotifyQueue.IsAllowedPage(hbPage) ||
                 !NotifyQueue.IsAllowedHeartbeatStatus(hbStatus) || hbDropped < 0)
@@ -200,7 +207,6 @@ internal partial class FurimaServerNative
                 SendNotifyError(res, 400, "heartbeat の項目が不正です");
                 return;
             }
-            if (hbTs <= 0 || hbTs > nowMs + 24L * 60L * 60L * 1000L) hbTs = nowMs;
             hasHeartbeat = true;
         }
 
@@ -217,7 +223,7 @@ internal partial class FurimaServerNative
             }
             if (hasHeartbeat)
             {
-                NotifyQueue.UpdateHeartbeat(state, hbSite, hbPage, hbTs, hbDropped, hbStatus);
+                NotifyQueue.UpdateHeartbeat(state, hbSite, hbPage, nowMs, hbDropped, hbStatus);
             }
             NotifyQueue.Prune(state, nowMs);
             if (!SaveNotifyStateLocked())

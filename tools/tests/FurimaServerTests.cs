@@ -1031,6 +1031,21 @@ public static class FurimaServerTests
                 NotifyQueue.UpdateHeartbeat(state, "yahoo-furima", "todo", now + 3600000L, 0, "ok");
                 AssertTrue(!state.heartbeats[0].alertSent, "new heartbeat resets alertSent");
                 AssertTrue(state.heartbeats[1].droppedCount == 3, "droppedCount kept");
+                // M4: 受信時刻基準。時計が巻き戻っても lastSeenAt は受信時刻で更新され
+                // alertSent が解除される (拡張 ts は渡さない設計)。
+                state.heartbeats[0].alertSent = true;
+                NotifyQueue.UpdateHeartbeat(state, "yahoo-furima", "todo", now - 7200000L, 0, "ok");
+                AssertTrue(state.heartbeats[0].lastSeenAt == now - 7200000L,
+                    "lastSeenAt must use server receive time");
+                AssertTrue(!state.heartbeats[0].alertSent,
+                    "heartbeat receipt must reset alertSent even after clock rollback");
+                // M2: ACK (報告完了) で droppedCount がクリアされ、以後 0 のまま。
+                AssertTrue(NotifyQueue.Ack(state, state.epoch, 0), "ack for droppedCount clear");
+                AssertTrue(state.heartbeats[1].droppedCount == 0,
+                    "droppedCount must clear on ack");
+                NotifyQueue.UpdateHeartbeat(state, "yahoo-furima", "notification", now + 7200000L, 0, "ok");
+                AssertTrue(state.heartbeats[1].droppedCount == 0,
+                    "droppedCount must stay cleared after ack");
 
                 var old = new NotifyEvent { site = "yahoo-furima", page = "todo", kind = "purchase", dedupKey = "old1", ts = now, title = "" };
                 NotifyQueue.AddEvent(state, old, now - NotifyQueue.RetentionMs - 1000L);

@@ -4,6 +4,7 @@ using System.Text;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System.Collections.Generic;
+using System.Security.Cryptography;
 
 public class FeePresetConfig
 {
@@ -535,6 +536,19 @@ public static class SyncStore
     public static string AuthToken { get { return _authToken; } }
     public static string NotifyWriteToken { get { return _notifyWriteToken; } }
     public static string NotifyReadToken { get { return _notifyReadToken; } }
+
+    // 通知トークンは暗号学的乱数で生成する (L5)。32バイトを16進64文字で。
+    private static string GenerateNotifyToken()
+    {
+        byte[] bytes = new byte[32];
+        using (var rng = new RNGCryptoServiceProvider())
+        {
+            rng.GetBytes(bytes);
+        }
+        var sb = new StringBuilder(bytes.Length * 2);
+        foreach (byte b in bytes) sb.Append(b.ToString("x2"));
+        return sb.ToString();
+    }
 
     // テスト用: 通知トークンを直接設定する。
     internal static void SetNotifyTokensForTest(string writeToken, string readToken)
@@ -1143,12 +1157,12 @@ public static class SyncStore
                     // 通知監視トークン: 無ければ生成して store.json へ書き戻す。
                     if (string.IsNullOrEmpty(cfg.notifyWriteToken))
                     {
-                        cfg.notifyWriteToken = Guid.NewGuid().ToString("N");
+                        cfg.notifyWriteToken = GenerateNotifyToken();
                         dirty = true;
                     }
                     if (string.IsNullOrEmpty(cfg.notifyReadToken))
                     {
-                        cfg.notifyReadToken = Guid.NewGuid().ToString("N");
+                        cfg.notifyReadToken = GenerateNotifyToken();
                         dirty = true;
                     }
                     _notifyWriteToken = cfg.notifyWriteToken;
@@ -1198,8 +1212,8 @@ public static class SyncStore
         _authToken = !string.IsNullOrEmpty(serverAuthToken) ? serverAuthToken : Guid.NewGuid().ToString("N").Substring(0, 12);
         Directory.CreateDirectory(_syncDir);
 
-        _notifyWriteToken = Guid.NewGuid().ToString("N");
-        _notifyReadToken = Guid.NewGuid().ToString("N");
+        _notifyWriteToken = GenerateNotifyToken();
+        _notifyReadToken = GenerateNotifyToken();
         StoreConfig newCfg = new StoreConfig
         {
             storeId = _storeId,

@@ -199,14 +199,14 @@
       if (!label) {
         var prevEnd = i > 0 ? anchors[i - 1].end : 0;
         var beforeText = stripTags(mainHtml.slice(prevEnd, anchor.start));
-        label = findLabelLast(site, beforeText.slice(-300));
+        label = findLabelLast(site, beforeText.slice(-60));
         if (label) contextText = beforeText + " " + anchor.text;
       }
       if (!label) {
         var nextStart =
           i + 1 < anchors.length ? anchors[i + 1].start : mainHtml.length;
         var afterText = stripTags(mainHtml.slice(anchor.end, nextStart));
-        label = findLabelFirst(site, afterText.slice(0, 500));
+        label = findLabelFirst(site, afterText.slice(0, 60));
         if (label) contextText = anchor.text + " " + afterText;
       }
 

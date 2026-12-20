@@ -138,3 +138,73 @@ test("送信結果の分類と反映（成功/破棄/保持）", () => {
   assert.equal(s3.droppedCount, 0);
   assert.equal(s3.lastSendAt, 333);
 });
+
+test("H2: 101件・200件でもチャンク分割でサーバー上限に収まる", () => {
+  const mk = (n) =>
+    Array.from({ length: n }, (_, i) => ({
+      site: "yahoo-furima", page: "notification", kind: "message",
+      dedupKey: "k" + i, ts: 1000, title: "",
+    }));
+  for (const n of [101, 200]) {
+    const chunks = core.chunkEvents(mk(n), 200);
+    assert.equal(chunks.flat().length, n);
+    for (const c of chunks) {
+      assert.ok(c.length <= 50, "chunk event cap");
+      assert.ok(
+        Buffer.byteLength(JSON.stringify({ events: c }), "utf8") < 32 * 1024,
+        "chunk byte cap"
+      );
+    }
+  }
+});
+
+test("H2: titleが長いイベントでもバイト上限で分割される", () => {
+  const events = Array.from({ length: 100 }, (_, i) => ({
+    site: "yahoo-furima", page: "notification", kind: "question",
+    dedupKey: "k" + i, ts: 1000, title: "あ".repeat(200),
+  }));
+  const chunks = core.chunkEvents(events, 200);
+  assert.ok(chunks.length > 2);
+  for (const c of chunks) {
+    assert.ok(
+      Buffer.byteLength(JSON.stringify({ events: c }), "utf8") <= 20 * 1024,
+      "20KB budget"
+    );
+  }
+});
+
+test("H2: チャンク成功分だけキューから削除される", () => {
+  const s = core.createState();
+  s.queue = [{ dedupKey: "a" }, { dedupKey: "b" }, { dedupKey: "c" }];
+  s.droppedCount = 5;
+  // heartbeat 同梱チャンク成功で droppedCount リセット
+  assert.equal(core.applyChunkOutcome(s, 2, 200, 111, true), "success");
+  assert.deepEqual(s.queue.map((e) => e.dedupKey), ["c"]);
+  assert.equal(s.droppedCount, 0);
+  // 400 はそのチャンクだけ破棄
+  assert.equal(core.applyChunkOutcome(s, 1, 400, 222, false), "discard");
+  assert.equal(s.queue.length, 0);
+  assert.equal(s.lastAuthErrorStatus, 400);
+});
+
+test("H2: 413は too_large 分類で state を変えない", () => {
+  assert.equal(core.classifySendStatus(413), "too_large");
+  const s = core.createState();
+  s.queue = [{ dedupKey: "a" }];
+  assert.equal(core.applyChunkOutcome(s, 1, 413, 111, false), "too_large");
+  assert.equal(s.queue.length, 1);
+});
+
+test("M1: network_error は状態も lastCheckAt も変えずイベントなし", () => {
+  const ps = core.createPageState();
+  check(ps, "ok", [item("z1", "message", "k1")], 1000);
+  const before = ps.lastCheckAt;
+  const r = check(ps, "network_error", [], 2000);
+  assert.equal(r.events.length, 0);
+  assert.equal(r.skipped, true);
+  assert.equal(ps.status, "ok");
+  assert.equal(ps.lastCheckAt, before);
+  // 復旧後の新着は通常どおり通知される
+  const next = check(ps, "ok", [item("z2", "message", "k2")], 3000);
+  assert.equal(next.events.length, 1);
+});

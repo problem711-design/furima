@@ -56,6 +56,8 @@ var nextRequestId = 1;
 
 chrome.runtime.onConnect.addListener(function (port) {
   if (port.name !== "notify") return;
+  // 自拡張の内容スクリプト以外からの接続は受けない (L4)。
+  if (!port.sender || port.sender.id !== chrome.runtime.id) return;
   var entry = { port: port, page: null, connectedAt: Date.now() };
   ports.push(entry);
 
@@ -162,7 +164,19 @@ chrome.alarms.onAlarm.addListener(function (alarm) {
 // 接続中のタブ（新しい順）にチェックを依頼する。
 // どちらのページのタブでも両ページを fetch できる（同一オリジン）。
 // タブが無ければその回はスキップ（heartbeat 途絶で検知される設計）。
-async function requestCheck(siteId, page) {
+// チェック依頼を直列化する (L1)。1タブ運用で2ページの依頼が重なっても
+// 内容スクリプト側の busy スキップにならないよう順番に処理する。
+var checkChain = Promise.resolve();
+function requestCheck(siteId, page) {
+  var run = checkChain.then(
+    function () { return requestCheckOnce(siteId, page); },
+    function () { return requestCheckOnce(siteId, page); }
+  );
+  checkChain = run.then(function () {}, function () {});
+  return run;
+}
+
+async function requestCheckOnce(siteId, page) {
   var candidates = ports.slice().sort(function (a, b) {
     return b.connectedAt - a.connectedAt;
   });
@@ -186,6 +200,11 @@ async function processResult(result, immediate) {
   if (!site) return { skipped: true, reason: "unknown-site" };
   var pageDef = NotifySites.getPageDef(site, result.page);
   if (!pageDef) return { skipped: true, reason: "unknown-page" };
+  // 回線断・タイムアウト・5xx (M1): イベントも heartbeat も出さず静かに
+  // スキップする。継続すれば heartbeat 途絶として検知される。
+  if (result.status === "network_error") {
+    return { skipped: true, reason: "network-error" };
+  }
   var status = ["ok", "login_required", "parse_error"].includes(result.status)
     ? result.status
     : "parse_error";
@@ -272,22 +291,15 @@ async function processResult(result, immediate) {
   });
 }
 
-async function sendToServer(state, heartbeat) {
-  var settings = await chrome.storage.local.get([TOKEN_KEY, PORT_KEY]);
-  var token = settings[TOKEN_KEY];
-  if (!token) {
-    // トークン未設定: イベントは保持し、設定後の次回チェックで送る。
-    return "no-token";
-  }
-  var port = parseInt(settings[PORT_KEY], 10);
-  if (!port || port < 1 || port > 65535) port = DEFAULT_PORT;
-
-  var payload = { events: state.queue.slice(), heartbeat: heartbeat };
+// 1チャンク分を POST して HTTP ステータスを返す（通信断は null）。
+async function postChunk(port, token, events, heartbeat) {
+  var payload = heartbeat
+    ? { events: events, heartbeat: heartbeat }
+    : { events: events };
   var controller = new AbortController();
   var timer = setTimeout(function () {
     controller.abort();
   }, SEND_TIMEOUT_MS);
-  var httpStatus = null;
   try {
     var response = await fetch(
       "http://127.0.0.1:" + port + "/api/notify/events",
@@ -301,19 +313,89 @@ async function sendToServer(state, heartbeat) {
         signal: controller.signal,
       }
     );
-    httpStatus = response.status;
+    return response.status;
   } catch (e) {
-    httpStatus = null; // 通信断・タイムアウト → 保持して次回再送
+    return null; // 通信断・タイムアウト → 保持して次回再送
   } finally {
     clearTimeout(timer);
   }
-  return NotifyCore.applySendOutcome(state, httpStatus, Date.now());
+}
+
+// キューをチャンク分割して順に送る (H2)。
+// - 成功したチャンク分だけキューから削除する
+// - 400 はそのチャンクだけ破棄して次へ（不良イベントで全滅させない）
+// - 401/403 は認証問題のため残り全件を破棄して止める
+// - 413 はチャンクを半分に割って再送、単独イベントでも駄目なら破棄
+// - 通信断・5xx は残りを保持して止める（次回チェックで再送）
+// heartbeat は最初のチャンクに同梱する（キューが空なら単独で送る）。
+async function sendToServer(state, heartbeat) {
+  var settings = await chrome.storage.local.get([TOKEN_KEY, PORT_KEY]);
+  var token = settings[TOKEN_KEY];
+  if (!token) {
+    // トークン未設定: イベントは保持し、設定後の次回チェックで送る。
+    return "no-token";
+  }
+  var port = parseInt(settings[PORT_KEY], 10);
+  // 送信先はフリマサーバーのポート範囲に限定する (L3)。
+  if (!port || port < 8080 || port > 8129) port = DEFAULT_PORT;
+
+  var overhead = heartbeat ? JSON.stringify(heartbeat).length + 32 : 32;
+  var chunks = NotifyCore.chunkEvents(state.queue.slice(), overhead);
+  if (chunks.length === 0) chunks = [[]];
+
+  var lastOutcome = "success";
+  for (var i = 0; i < chunks.length; i++) {
+    var chunk = chunks[i];
+    var withHeartbeat = i === 0 ? heartbeat : null;
+    // 413 の間は割って再送する。
+    while (true) {
+      var httpStatus = await postChunk(port, token, chunk, withHeartbeat);
+      var outcome = NotifyCore.classifySendStatus(httpStatus);
+      if (outcome === "too_large" && chunk.length > 1) {
+        var half = Math.ceil(chunk.length / 2);
+        // 後半を次のチャンクとして差し込み、前半だけ再送する。
+        chunks.splice(i + 1, 0, chunk.slice(half));
+        chunk = chunk.slice(0, half);
+        continue;
+      }
+      if (outcome === "too_large") {
+        // 単独イベントでも大きすぎる場合は破棄して詰まりを解消する。
+        outcome = NotifyCore.applyChunkOutcome(
+          state, chunk.length, 400, Date.now(), false
+        );
+        lastOutcome = outcome;
+        break;
+      }
+      outcome = NotifyCore.applyChunkOutcome(
+        state,
+        chunk.length,
+        httpStatus,
+        Date.now(),
+        outcome === "success" && !!withHeartbeat
+      );
+      lastOutcome = outcome;
+      if (outcome === "retain") return outcome;
+      if (outcome === "discard" && (httpStatus === 401 || httpStatus === 403)) {
+        // 認証エラー: 残りも同じ結果になるため全件破棄して止める。
+        if (state.queue.length > 0) {
+          NotifyCore.applyChunkOutcome(
+            state, state.queue.length, httpStatus, Date.now(), false
+          );
+        }
+        return outcome;
+      }
+      break;
+    }
+  }
+  return lastOutcome;
 }
 
 // ---------------------------------------------------------------- メッセージ
 
 chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
   if (!message) return false;
+  // 自拡張以外（他拡張・Webページ）からのメッセージは受けない (L4)。
+  if (!sender || sender.id !== chrome.runtime.id) return false;
 
   if (message.type === "result" && message.result) {
     processResult(message.result, !!message.immediate).then(

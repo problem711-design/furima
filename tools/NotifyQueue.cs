@@ -192,9 +192,12 @@ public static class NotifyQueue
         return ev.id;
     }
 
-    // heartbeat を上書き更新する。復旧 (新しい lastSeenAt) で alertSent を戻す。
+    // heartbeat を上書き更新する。lastSeenAt は拡張側 ts ではなく
+    // サーバー受信時刻 nowMs を使う (M4: PC時計の巻き戻りで更新が
+    // 止まらないように)。受信できたら復旧とみなし alertSent を戻す。
+    // droppedCount は ACK (報告完了) でクリアされるまで最大値を保持する (M2)。
     public static void UpdateHeartbeat(NotifyQueueState state, string site, string page,
-        long ts, long droppedCount, string status)
+        long nowMs, long droppedCount, string status)
     {
         if (state == null) return;
         Normalize(state);
@@ -208,11 +211,8 @@ public static class NotifyQueue
             found = new NotifyHeartbeat { site = site, page = page };
             state.heartbeats.Add(found);
         }
-        if (ts > found.lastSeenAt)
-        {
-            found.lastSeenAt = ts;
-            found.alertSent = false;
-        }
+        found.lastSeenAt = nowMs;
+        found.alertSent = false;
         if (droppedCount > found.droppedCount) found.droppedCount = droppedCount;
         found.status = status;
     }
@@ -243,6 +243,12 @@ public static class NotifyQueue
         {
             long maxId = state.nextId - 1;
             state.ackCursor = cursor > maxId ? maxId : cursor;
+        }
+        // ACK は報告完了の合図。報告済み droppedCount をクリアする (M2)。
+        // 拡張側も送信成功で 0 に戻るため、次回 heartbeat で復活しない。
+        foreach (NotifyHeartbeat hb in state.heartbeats)
+        {
+            if (hb != null) hb.droppedCount = 0;
         }
         return true;
     }
