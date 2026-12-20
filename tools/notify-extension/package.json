@@ -1,0 +1,1 @@
+{"description":"Yahoo!フリマ通知監視Chrome拡張（単体テスト用package.json。Chromeは無視する）","name":"yahoo-furima-notify-extension","private":true,"scripts":{"test":"node --test"},"version":"1.0.0"}

@@ -54,6 +54,19 @@ internal partial class FurimaServerNative
         }
     }
 
+    // トークン比較は長さが同じ場合に全文字を走査する (タイミング差の緩和)。
+    internal static bool TokenEquals(string provided, string expected)
+    {
+        if (provided == null || expected == null) return false;
+        if (provided.Length != expected.Length) return false;
+        int diff = 0;
+        for (int i = 0; i < provided.Length; i++)
+        {
+            diff |= provided[i] ^ expected[i];
+        }
+        return diff == 0;
+    }
+
     private static bool AuthenticateRequest(HttpListenerContext ctx)
     {
         HttpListenerRequest req = ctx.Request;
@@ -101,6 +114,46 @@ internal partial class FurimaServerNative
             {
                 res.StatusCode = 403;
                 SendJson(res, new Dictionary<string, object> { { "status", "error" }, { "message", "画像エディタ API は PC ローカルからのみ利用できます" } });
+                return false;
+            }
+            return true;
+        }
+
+        // 通知監視 (PLAN_YAHOO_FURIMA_NOTIFY.md): /api/notify/* はループバック
+        // 無認証バイパスより前に判定し、専用トークンを必須とする。
+        // 書き込み (拡張) はループバック直接＋書き込み専用トークン、
+        // 読み取り/ACK (Muse) は読み取り専用トークン必須で、trustedMuseIp が
+        // 設定されている場合はそのアドレス一致＋転送ヘッダなしも併せて要求する。
+        if (path.StartsWith("/api/notify/", StringComparison.Ordinal) || path == "/api/notify")
+        {
+            string notifyAuth = (req.Headers["Authorization"] ?? "").Trim();
+            bool notifyOk = false;
+            if (req.HttpMethod == "POST" && path == "/api/notify/events")
+            {
+                notifyOk = isLoopback && !forwarded &&
+                    TokenEquals(notifyAuth, "Bearer " + SyncStore.NotifyWriteToken) &&
+                    !string.IsNullOrEmpty(SyncStore.NotifyWriteToken);
+            }
+            else if ((req.HttpMethod == "GET" && path == "/api/notify/events") ||
+                     (req.HttpMethod == "POST" && path == "/api/notify/ack"))
+            {
+                notifyOk = TokenEquals(notifyAuth, "Bearer " + SyncStore.NotifyReadToken) &&
+                    !string.IsNullOrEmpty(SyncStore.NotifyReadToken);
+                string trustedIp = SyncStore.GetTrustedMuseIp();
+                if (notifyOk && !string.IsNullOrEmpty(trustedIp))
+                {
+                    notifyOk = IsTrustedClaudeIp(remoteIp, forwarded, trustedIp);
+                }
+            }
+            if (!notifyOk)
+            {
+                Console.WriteLine("[認証失敗] 通知APIトークン不一致または欠落 (IP: " + remoteIp + ", Path: " + path + ")");
+                res.StatusCode = 401;
+                SendJson(res, new Dictionary<string, object>
+                {
+                    { "status", "error" },
+                    { "message", "401 Unauthorized: Invalid or missing Bearer token" }
+                });
                 return false;
             }
             return true;

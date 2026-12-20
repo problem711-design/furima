@@ -4,6 +4,7 @@ using System.Text;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System.Collections.Generic;
+using System.Security.Cryptography;
 
 public class FeePresetConfig
 {
@@ -347,6 +348,11 @@ public class StoreConfig
     // 別 PC からの画面アクセス許可リスト。サーバー専用領域であり、
     // スマホと同期される DefaultSettingsConfig には絶対に入れない (同期で上書き消去されるため)。
     public List<TrustedUiIpEntry> trustedUiIps { get; set; }
+    // 通知監視 (PLAN_YAHOO_FURIMA_NOTIFY.md): 拡張へ渡す書き込み専用トークンと
+    // Muse 側読み取り専用トークン。マスター authToken とは権限分離し、
+    // スマホと同期される DefaultSettingsConfig には絶対に入れない。
+    public string notifyWriteToken { get; set; }
+    public string notifyReadToken { get; set; }
     public long lastClaudePatrolContactAt { get; set; }
     public string createdAt { get; set; }
     public DefaultSettingsConfig defaultSettings { get; set; }
@@ -518,6 +524,8 @@ public static class SyncStore
     private static string _storeId = "";
     private static string _syncDir = "";
     private static string _authToken = "";
+    private static string _notifyWriteToken = "";
+    private static string _notifyReadToken = "";
     private static long _lastClaudePatrolPersistMs = 0;
     private const long PatrolContactPersistIntervalMs = 30000L;
     private static Dictionary<string, long> _deletedUuidMap = null;
@@ -526,6 +534,31 @@ public static class SyncStore
     public static string StoreId { get { return _storeId; } }
     public static string SyncDir { get { return _syncDir; } }
     public static string AuthToken { get { return _authToken; } }
+    public static string NotifyWriteToken { get { return _notifyWriteToken; } }
+    public static string NotifyReadToken { get { return _notifyReadToken; } }
+
+    // 通知トークンは暗号学的乱数で生成する (L5)。32バイトを16進64文字で。
+    private static string GenerateNotifyToken()
+    {
+        byte[] bytes = new byte[32];
+        using (var rng = new RNGCryptoServiceProvider())
+        {
+            rng.GetBytes(bytes);
+        }
+        var sb = new StringBuilder(bytes.Length * 2);
+        foreach (byte b in bytes) sb.Append(b.ToString("x2"));
+        return sb.ToString();
+    }
+
+    // テスト用: 通知トークンを直接設定する。
+    internal static void SetNotifyTokensForTest(string writeToken, string readToken)
+    {
+        lock (_configLock)
+        {
+            _notifyWriteToken = writeToken ?? "";
+            _notifyReadToken = readToken ?? "";
+        }
+    }
 
     internal static void SetSyncDirForTest(string dir)
     {
@@ -1121,6 +1154,19 @@ public static class SyncStore
                     {
                         _authToken = cfg.authToken;
                     }
+                    // 通知監視トークン: 無ければ生成して store.json へ書き戻す。
+                    if (string.IsNullOrEmpty(cfg.notifyWriteToken))
+                    {
+                        cfg.notifyWriteToken = GenerateNotifyToken();
+                        dirty = true;
+                    }
+                    if (string.IsNullOrEmpty(cfg.notifyReadToken))
+                    {
+                        cfg.notifyReadToken = GenerateNotifyToken();
+                        dirty = true;
+                    }
+                    _notifyWriteToken = cfg.notifyWriteToken;
+                    _notifyReadToken = cfg.notifyReadToken;
                     if (cfg.defaultSettings == null)
                     {
                         cfg.defaultSettings = DefaultSettingsConfig.CreateDefault();
@@ -1166,11 +1212,15 @@ public static class SyncStore
         _authToken = !string.IsNullOrEmpty(serverAuthToken) ? serverAuthToken : Guid.NewGuid().ToString("N").Substring(0, 12);
         Directory.CreateDirectory(_syncDir);
 
+        _notifyWriteToken = GenerateNotifyToken();
+        _notifyReadToken = GenerateNotifyToken();
         StoreConfig newCfg = new StoreConfig
         {
             storeId = _storeId,
             path = _syncDir,
             authToken = _authToken,
+            notifyWriteToken = _notifyWriteToken,
+            notifyReadToken = _notifyReadToken,
             createdAt = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ssK"),
             defaultSettings = DefaultSettingsConfig.CreateDefault()
         };

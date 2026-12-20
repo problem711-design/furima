@@ -711,6 +711,18 @@ internal partial class FurimaServerNative
             {
                 ServeEditorHtml(res);
             }
+            else if (rawPath == "/api/notify/events" && req.HttpMethod == "POST")
+            {
+                HandleNotifyPostEvents(req, res);
+            }
+            else if (rawPath == "/api/notify/events" && req.HttpMethod == "GET")
+            {
+                HandleNotifyGetEvents(res);
+            }
+            else if (rawPath == "/api/notify/ack" && req.HttpMethod == "POST")
+            {
+                HandleNotifyAck(req, res);
+            }
             else if (rawPath == "/api/editor/workspace-version" && req.HttpMethod == "GET")
             {
                 HandleGetEditorWorkspaceVersion(res);
