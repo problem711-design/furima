@@ -757,7 +757,9 @@ public static class FurimaServerTests
                 AssertTrue(item["soldAt"] == null, "soldAt must reset on relist");
                 AssertEquals("", (string)item["soldStore"], "soldStore must reset on relist");
                 AssertTrue(item["actualFeeCost"] == null, "actualFeeCost must reset on relist");
-                AssertEquals("", (string)item["externalOrderId"], "externalOrderId must reset on relist");
+                // Build 13: 非売却へ戻してもストア別ID・派生 externalOrderId は保持する
+                AssertEquals("z724736152", (string)item["externalOrderId"], "externalOrderId must survive relist");
+                AssertEquals("{\"yahoo_furima\":\"z724736152\"}", (string)item["externalOrderIds"], "externalOrderIds must survive relist");
                 AssertEquals("mercari,yahoo_furima", (string)item["listedStores"], "listedStores must survive relist");
             });
 

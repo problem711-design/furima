@@ -425,7 +425,8 @@ class StoreAndProfitSyncTest {
         soldStore: String = "mercari",
         costPrice: Int = 250,
         actualFeeCost: Int? = 0,
-        externalOrderId: String = "z222222222"
+        externalOrderId: String = "z222222222",
+        externalOrderIds: String = """{"$soldStore":"$externalOrderId"}"""
     ): JSONArray {
         val obj = JSONObject().apply {
             put("id", itemId)
@@ -455,6 +456,7 @@ class StoreAndProfitSyncTest {
                 } else {
                     put("actualFeeCost", JSONObject.NULL)
                 }
+                put("externalOrderIds", externalOrderIds)
                 put("externalOrderId", externalOrderId)
             }
             put("photos", JSONArray())
@@ -557,9 +559,11 @@ class StoreAndProfitSyncTest {
         assertEquals("LISTED", merged.status)
         assertNull(merged.soldAt)
         assertNull(merged.actualFeeCost)
-        // サーバーが soldStore/externalOrderId を送ってきても非売却系ではクリアする (注記9)
+        // サーバーが soldStore を送ってきても非売却系ではクリアする (注記9)。
+        // Build 13: externalOrderIds / 派生 externalOrderId は非売却系でも保持する。
         assertEquals("", merged.soldStore)
-        assertEquals("", merged.externalOrderId)
+        assertEquals("""{"mercari":"z222222222"}""", merged.externalOrderIds)
+        assertEquals("z222222222", merged.externalOrderId)
         // listedStores / costPrice は非売却系でも保持する
         assertEquals("mercari,rakuma", merged.listedStores)
         assertEquals(250, merged.costPrice)

@@ -3,7 +3,7 @@ package com.example
 import com.example.myapplication.data.local.ExternalOrderIdsCodec
 import com.example.myapplication.data.local.ItemEntity
 import com.example.myapplication.ui.SearchScope
-import com.example.myapplication.ui.searchableText
+import com.example.myapplication.ui.ItemFilterSorter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -65,11 +65,11 @@ class PerStoreOrderIdsTest {
         assertEquals(listOf("m-999", "z-111"), item.allExternalOrderIdValues())
         assertEquals("z-111", item.primaryExternalOrderId())
 
-        val allText = searchableText(item, SearchScope.ALL)
+        val allText = ItemFilterSorter.searchableText(item, SearchScope.ALL)
         assertTrue(allText.contains("m-999"))
         assertTrue(allText.contains("z-111"))
 
-        val titleText = searchableText(item, SearchScope.TITLE)
+        val titleText = ItemFilterSorter.searchableText(item, SearchScope.TITLE)
         assertFalse(titleText.contains("m-999"))
     }
 }
