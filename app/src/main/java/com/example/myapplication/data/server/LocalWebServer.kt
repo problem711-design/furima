@@ -314,17 +314,18 @@ class LocalWebServer(
                     // (listedStores と costPrice は残す)。売却系へ入る際は、成約ストア未設定で
                     // 出品中ストアが1件だけならその1件を自動セットする。
                     val inSoldFamily = isSoldFamilyStatus(newStatus)
+                    val resolvedSoldStore = when {
+                        !inSoldFamily -> ""
+                        existing.item.soldStore.isNotBlank() -> existing.item.soldStore
+                        else -> existing.item.listedStoreList().singleOrNull() ?: ""
+                    }
                     var updatedItem = existing.item.copy(
                         status = newStatus,
                         soldPrice = if (inSoldFamily) existing.item.soldPrice else 0,
                         soldAt = if (inSoldFamily) (existing.item.soldAt ?: System.currentTimeMillis()) else null,
-                        soldStore = when {
-                            !inSoldFamily -> ""
-                            existing.item.soldStore.isNotBlank() -> existing.item.soldStore
-                            else -> existing.item.listedStoreList().singleOrNull() ?: ""
-                        },
+                        soldStore = resolvedSoldStore,
                         actualFeeCost = if (inSoldFamily) existing.item.actualFeeCost else null,
-                        externalOrderId = if (inSoldFamily) existing.item.externalOrderId else "",
+                        externalOrderId = com.example.myapplication.data.local.ExternalOrderIdsCodec.derivePrimary(existing.item.externalOrderIdMap(), resolvedSoldStore),
                         updatedAt = System.currentTimeMillis(),
                         isDirty = true
                     )

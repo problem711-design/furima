@@ -741,18 +741,22 @@ fun ItemDetailScreen(
                                 )
                             }
                         }
-                        if (currentItem.externalOrderId.isNotBlank()) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("外部商品ID / 取引ID:", color = MaterialTheme.colorScheme.onSurfaceVariant, style = FurimaTheme.textRoles.bodySmall)
-                                Text(
-                                    text = currentItem.externalOrderId,
-                                    style = FurimaTheme.textRoles.bodySmall,
-                                    textAlign = TextAlign.End,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .padding(start = 12.dp)
-                                        .testTag("detail_external_order_id")
-                                )
+                        val storeIdEntries = currentItem.externalOrderIdMap().entries.sortedBy { it.key }
+                        if (storeIdEntries.isNotEmpty()) {
+                            storeIdEntries.forEachIndexed { idx, entry ->
+                                val storeName = defaultSettings.resolveStoreName(entry.key).ifBlank { entry.key }
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("商品ID ($storeName):", color = MaterialTheme.colorScheme.onSurfaceVariant, style = FurimaTheme.textRoles.bodySmall)
+                                    Text(
+                                        text = entry.value,
+                                        style = FurimaTheme.textRoles.bodySmall,
+                                        textAlign = TextAlign.End,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(start = 12.dp)
+                                            .testTag(if (idx == 0) "detail_external_order_id" else "detail_external_order_id_${entry.key}")
+                                    )
+                                }
                             }
                         }
                     }

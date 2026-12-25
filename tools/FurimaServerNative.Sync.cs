@@ -320,12 +320,31 @@ internal partial class FurimaServerNative
                                 resolvedSoldStore = "";
                                 resolvedActualFeeCost = null;
                             }
-                            string resolvedExternalOrderId = GetItemStringSafe(existingItem, "externalOrderId").Trim();
-                            if (phoneIsNewerOrEqual && item["externalOrderId"] != null && item["externalOrderId"].Type != JTokenType.Null)
+                            string resolvedExternalOrderIds = NormalizeExternalOrderIds(GetItemStringSafe(existingItem, "externalOrderIds"));
+                            if (resolvedExternalOrderIds == "{}")
                             {
-                                resolvedExternalOrderId = item["externalOrderId"].ToString().Trim();
+                                string legacyExistingId = GetItemStringSafe(existingItem, "externalOrderId").Trim();
+                                if (legacyExistingId.Length > 0)
+                                {
+                                    resolvedExternalOrderIds = SetStoreExternalOrderId("{}", "yahoo_furima", legacyExistingId);
+                                }
                             }
-                            if (phoneIsNewerOrEqual && !IsSoldFamily(itemStatus)) resolvedExternalOrderId = "";
+                            // キー未指定 (旧クライアント) は既存値を維持し、明示指定 (空 "{}" を含む) は LWW 反映。
+                            // 非売却系へ戻してもストア別IDは保持する。
+                            if (phoneIsNewerOrEqual && item["externalOrderIds"] != null && item["externalOrderIds"].Type != JTokenType.Null)
+                            {
+                                resolvedExternalOrderIds = NormalizeExternalOrderIdsFromToken(item["externalOrderIds"]);
+                            }
+                            else if (existingItem == null && item["externalOrderId"] != null && item["externalOrderId"].Type != JTokenType.Null)
+                            {
+                                string legacyIncoming = item["externalOrderId"].ToString().Trim();
+                                if (legacyIncoming.Length > 0)
+                                {
+                                    string legacyStore = !string.IsNullOrEmpty(resolvedSoldStore) ? resolvedSoldStore : "yahoo_furima";
+                                    resolvedExternalOrderIds = SetStoreExternalOrderId("{}", legacyStore, legacyIncoming);
+                                }
+                            }
+                            string resolvedExternalOrderId = DerivePrimaryExternalOrderId(resolvedExternalOrderIds, resolvedSoldStore);
 
                             // まとめ親IDの解決 (syncUuid優先で番号衝突時にも追従)
                             object resolvedMergedParentIdObj = null;
@@ -382,6 +401,7 @@ internal partial class FurimaServerNative
                                 { "soldStore", resolvedSoldStore },
                                 { "costPrice", resolvedCostPrice },
                                 { "actualFeeCost", resolvedActualFeeCost },
+                                { "externalOrderIds", resolvedExternalOrderIds },
                                 { "externalOrderId", resolvedExternalOrderId }
                             };
 

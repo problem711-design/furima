@@ -1063,6 +1063,75 @@ public static class FurimaServerTests
                 AssertTrue(!FurimaServerNative.TokenEquals(null, "Bearer abc"), "null rejected");
             });
 
+            RunTest("ExternalOrderIds: parse, serialize, normalize, merge, derive", () =>
+            {
+                AssertEquals("{}", FurimaServerNative.NormalizeExternalOrderIds(null), "null -> empty json");
+                AssertEquals("{}", FurimaServerNative.NormalizeExternalOrderIds(""), "empty -> empty json");
+                AssertEquals("{}", FurimaServerNative.NormalizeExternalOrderIds("not-json"), "invalid json -> empty json");
+                AssertEquals(
+                    "{\"mercari\":\"m1\",\"yahoo_furima\":\"z1\"}",
+                    FurimaServerNative.NormalizeExternalOrderIds(" { \"yahoo_furima\": \" z1 \", \"mercari\": \"m1\", \"empty\": \"  \", \"nil\": null } "),
+                    "sorted normalized map"
+                );
+                AssertEquals(
+                    "{\"mercari\":\"m1\",\"yahoo_furima\":\"z2\"}",
+                    FurimaServerNative.MergeExternalOrderIds("{\"mercari\":\"m1\",\"yahoo_furima\":\"z1\"}", "{\"yahoo_furima\":\"z2\"}"),
+                    "merge keeps other store IDs"
+                );
+                AssertEquals(
+                    "{\"mercari\":\"m1\"}",
+                    FurimaServerNative.SetStoreExternalOrderId("{\"mercari\":\"m1\",\"yahoo_furima\":\"z1\"}", "yahoo_furima", "  "),
+                    "blank order id removes only target store"
+                );
+                AssertEquals("m1", FurimaServerNative.DerivePrimaryExternalOrderId("{\"mercari\":\"m1\",\"yahoo_furima\":\"z1\"}", "mercari"), "soldStore priority");
+                AssertEquals("z1", FurimaServerNative.DerivePrimaryExternalOrderId("{\"mercari\":\"m1\",\"yahoo_furima\":\"z1\"}", ""), "yahoo_furima fallback");
+                AssertEquals("r1", FurimaServerNative.DerivePrimaryExternalOrderId("{\"rakuma\":\"r1\"}", ""), "sorted first fallback");
+                AssertEquals("", FurimaServerNative.DerivePrimaryExternalOrderId("{}", "mercari"), "empty map -> empty string");
+            });
+
+            RunTest("ExternalOrderIds: ApplyReconcileUpdate keeps IDs on non-sold and merges per store", () =>
+            {
+                var item = new Dictionary<string, object>
+                {
+                    { "id", 10 },
+                    { "title", "テスト商品" },
+                    { "description", "" },
+                    { "status", "SOLD" },
+                    { "price", 1200 },
+                    { "soldPrice", 1200 },
+                    { "shippingCost", 210 },
+                    { "feeRatePercent", 5 },
+                    { "expenseCost", 55 },
+                    { "useCustomSettings", false },
+                    { "listedStores", "mercari,yahoo_furima" },
+                    { "soldStore", "yahoo_furima" },
+                    { "costPrice", 100 },
+                    { "actualFeeCost", 60 },
+                    { "externalOrderIds", "{\"mercari\":\"m-keep\"}" },
+                    { "externalOrderId", "m-keep" },
+                    { "soldAt", 1766130000000L }
+                };
+                var patch = JObject.Parse("{\"status\":\"SOLD\",\"soldStore\":\"yahoo_furima\",\"externalOrderIds\":\"{\\\"yahoo_furima\\\":\\\"z-new\\\"}\"}");
+                AssertTrue(FurimaServerNative.ApplyReconcileUpdateToItem(item, patch, "yahoo_furima", 1766130001000L, 5, 55), "reconcile update succeeded");
+                AssertEquals("{\"mercari\":\"m-keep\",\"yahoo_furima\":\"z-new\"}", item["externalOrderIds"].ToString(), "other store ID preserved");
+                AssertEquals("z-new", item["externalOrderId"].ToString(), "derived primary follows soldStore");
+
+                var revert = JObject.Parse("{\"status\":\"LISTED\"}");
+                AssertTrue(FurimaServerNative.ApplyReconcileUpdateToItem(item, revert, "yahoo_furima", 1766130002000L, 5, 55), "revert to LISTED succeeded");
+                AssertEquals("{\"mercari\":\"m-keep\",\"yahoo_furima\":\"z-new\"}", item["externalOrderIds"].ToString(), "IDs retained when returning to LISTED");
+                AssertEquals("z-new", item["externalOrderId"].ToString(), "derived primary falls back to yahoo_furima");
+                AssertEquals("", item["soldStore"].ToString(), "soldStore cleared when returning to LISTED");
+            });
+
+            RunTest("ExternalOrderIds: BuildReconcileCreatedItem normalizes and derives", () =>
+            {
+                var entry = JObject.Parse("{\"title\":\"新規\",\"status\":\"LISTED\",\"price\":1000,\"externalOrderIds\":\"{\\\"mercari\\\":\\\"m-1\\\"}\"}");
+                var created = FurimaServerNative.BuildReconcileCreatedItem(entry, 99, "uuid-99", 1766130003000L, "yahoo_furima", 5, 210, 55);
+                AssertTrue(created != null, "created item not null");
+                AssertEquals("{\"mercari\":\"m-1\"}", created["externalOrderIds"].ToString(), "externalOrderIds kept on LISTED create");
+                AssertEquals("m-1", created["externalOrderId"].ToString(), "derived primary uses sorted first");
+            });
+
         }
         finally
         {

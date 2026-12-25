@@ -46,6 +46,15 @@ function csvContext() {
         'function normalizeCsvTitleForMatch',
         'function csvTitleCommonPrefixLength',
         'function isCsvReconcileCandidateItem',
+        'function parseExternalOrderIds',
+        'function serializeExternalOrderIds',
+        'function getExternalOrderIdForStore',
+        'function getAllExternalOrderIds',
+        'function derivePrimaryExternalOrderId',
+        'function stripCsvTitleSpaces',
+        'function csvTitleCodePointLength',
+        'function evaluateCsvTitleSync',
+        'function isCsvNumericSyncedWithItem',
         'function isCsvRowSyncedWithItem',
         'function csvReconcileCandidateScore',
         'function matchCsvReconcileRows',
@@ -66,6 +75,7 @@ function csvContext() {
         + '\nglobalThis.__match = matchCsvReconcileRows;'
         + '\nglobalThis.__validate = validateCsvReconcileSelection;'
         + '\nglobalThis.__payload = buildCsvReconcilePayload;'
+        + '\nglobalThis.__evalTitle = evaluateCsvTitleSync;'
         + '\nglobalThis.__preview = buildCsvReconcilePreviewText;', ctx);
     return { html, script, ctx };
 }
@@ -86,12 +96,13 @@ test('Phase 3: 入口UI・モーダル・単一script・バージョン表記の
     assert.ok(html.includes("id='csv-reconcile-file-input'"), 'ファイル入力がない');
     assert.ok(html.includes("accept='.csv,text/csv'"), 'accept 指定がない');
     for (const id of ['csv-reconcile-modal', 'csv-reconcile-summary', 'csv-reconcile-store-select',
-        'csv-reconcile-align-title', 'csv-reconcile-rows', 'csv-reconcile-apply-btn']) {
+        'csv-reconcile-rows', 'csv-reconcile-apply-btn']) {
         assert.ok(html.includes(`id='${id}'`), `#${id} がない`);
     }
     assert.ok(html.includes("'/api/items/batch-reconcile'"), 'batch-reconcile への fetch がない');
-    assert.ok(html.includes('タイトルもCSV表記に揃える'), 'タイトル整列オプションがない');
-    assert.ok(html.includes('v1.7 (Build 12)'), 'バージョン表記が Build 12 でない');
+    assert.ok(!html.includes("id='csv-reconcile-align-title'"), '旧align-titleチェックボックスが残っている');
+    assert.ok(html.includes("id='select-all-visible-btn'"), '表示中を全選択ボタンがない');
+    assert.ok(html.includes('v1.7 (Build 13)'), 'バージョン表記が Build 13 でない');
     // CSV由来文字列は textContent 表示 (行描画に innerHTML 文字列埋め込みを使わない)
     const renderSrc = extractJsBlock(script, 'function renderCsvReconcileModal');
     assert.ok(renderSrc.includes('titleEl.textContent = csvRow.title'), 'CSVタイトルが textContent でない');
@@ -103,8 +114,8 @@ test('Phase 3: 入口UI・モーダル・単一script・バージョン表記の
     const fileSelectSrc = extractJsBlock(script, 'async function handleCsvReconcileFileSelect');
     assert.ok(fileSelectSrc.includes("p.csvFormatHint === 'yahoo_furima'"), '初期ストアの csvFormatHint 判定がない');
     const storeChangeSrc = extractJsBlock(script, 'function onCsvReconcileStoreChange');
-    assert.ok(storeChangeSrc.includes('isCsvRowSyncedWithItem(entry.csvRow, item, csvReconcileState.storeId)'),
-        'ストア変更時の同期済み再評価がない');
+    assert.ok(storeChangeSrc.includes('matchCsvReconcileRows('),
+        'ストア変更時の再マッチングがない');
 });
 
 test('Phase 3: 文字コード判定 (UTF-8 BOM / UTF-8 / Shift-JIS)', () => {
@@ -371,18 +382,21 @@ test('Phase 3: ペイロード構築 (手数料0明示・受取連絡待ちは�
     assert.equal(payload.updates.length, 2);
     assert.deepEqual(payload.updates[0], {
         itemId: 50, status: 'SOLD', soldAt: SOLD_AT, soldPrice: 1200,
-        actualFeeCost: 0, shippingCost: 160, externalOrderId: 'z666666661', soldStore: 'yahoo_furima'
+        actualFeeCost: 0, shippingCost: 160,
+        externalOrderIds: '{"yahoo_furima":"z666666661"}', externalOrderId: 'z666666661',
+        soldStore: 'yahoo_furima'
     });
     // 確定前: soldPrice / actualFeeCost / shippingCost はキー自体を送らない (変更なし)
     assert.deepEqual(payload.updates[1], {
         itemId: 51, status: 'SOLD', soldAt: new Date(2026, 11, 17, 11, 9).getTime(),
-        externalOrderId: 'z666666662', soldStore: 'yahoo_furima'
+        externalOrderIds: '{"yahoo_furima":"z666666662"}', externalOrderId: 'z666666662',
+        soldStore: 'yahoo_furima'
     });
     assert.equal(payload.creates.length, 2);
     assert.deepEqual(payload.creates[0], {
         title: '未登録の新規作成商品です', status: 'SOLD', price: 1000, soldPrice: 1000,
         costPrice: 0, soldAt: SOLD_AT, actualFeeCost: 50, shippingCost: 180,
-        expenseCost: 55, externalOrderId: 'z666666663',
+        expenseCost: 55, externalOrderIds: '{"yahoo_furima":"z666666663"}', externalOrderId: 'z666666663',
         soldStore: 'yahoo_furima', listedStores: 'yahoo_furima'
     });
     // 確定前の新規作成は売上欄の価格を使い、手数料・送料は送らない (既定値に委ねる)
@@ -392,35 +406,83 @@ test('Phase 3: ペイロード構築 (手数料0明示・受取連絡待ちは�
     assert.ok(!('shippingCost' in payload.creates[1]));
 });
 
-test('Phase 3: タイトル整列オプションと選択検証 (重複・既存IDの新規作成)', () => {
+test('Phase 3: タイトル正本同期と選択検証 (重複・既存IDの新規作成)', () => {
     const { ctx } = csvContext();
     const csv = yahooCsv([
         `CSV側のタイトル表記です,z777777771,"2026年12月16日 07時39分",売上金,1040,1200,-,-,160,-`
     ]);
     const items = [
-        { id: 60, title: 'アプリ側の長いタイトル表記です（追加説明）', status: 'LISTED', price: 1200, soldPrice: 0, actualFeeCost: null, shippingCost: 210, soldAt: null, externalOrderId: '' }
+        { id: 60, title: 'アプリ側の短いタイトル表記です（追加説明）', status: 'LISTED', price: 1200, soldPrice: 0, actualFeeCost: null, shippingCost: 210, soldAt: null, externalOrderId: '' }
     ];
-    const entries = ctx.__match(ctx.__parseRows(csv), items);
+    const entries = ctx.__match(ctx.__parseRows(csv), items, { storeId: 'yahoo_furima' });
     entries[0].checked = true;
     const itemById = new Map(items.map(i => [i.id, i]));
-    const noAlign = ctx.__payload(entries, { storeId: 'yahoo_furima', alignTitle: false, itemById });
-    assert.ok(!('title' in noAlign.updates[0]), '既定OFFなのにタイトルを送っている');
-    const aligned = ctx.__payload(entries, { storeId: 'yahoo_furima', alignTitle: true, itemById });
-    assert.equal(aligned.updates[0].title, 'CSV側のタイトル表記です');
+    // 登録タイトル42文字以下で不一致 → 自動でCSVタイトルに上書き
+    const autoPayload = ctx.__payload(entries, { storeId: 'yahoo_furima', itemById });
+    assert.equal(autoPayload.updates[0].title, 'CSV側のタイトル表記です');
+    assert.equal(autoPayload.updates[0].externalOrderIds, '{"yahoo_furima":"z777777771"}');
 
     // 同じ商品を2行の対象にしたら検証エラー
     const dupEntries = [
         { checked: true, selectedValue: '60', csvRow: { externalOrderId: 'z1' } },
         { checked: true, selectedValue: '60', csvRow: { externalOrderId: 'z2' } }
     ];
-    assert.match(ctx.__validate(dupEntries, items), /同じ商品/);
-    // 既存IDを新規作成しようとしたら検証エラー
+    assert.match(ctx.__validate(dupEntries, items, 'yahoo_furima'), /同じ商品/);
+    // 既存IDを新規作成しようとしたら検証エラー (対象ストア単位)
     const createDup = [{ checked: true, selectedValue: '__CREATE__', csvRow: { externalOrderId: 'z777777771' } }];
-    const existing = [{ ...items[0], externalOrderId: 'z777777771' }];
-    assert.match(ctx.__validate(createDup, existing), /既にアプリ内/);
+    const existing = [{ ...items[0], externalOrderIds: '{"yahoo_furima":"z777777771"}', externalOrderId: 'z777777771' }];
+    assert.match(ctx.__validate(createDup, existing, 'yahoo_furima'), /既にアプリ内/);
+    // 別ストアのIDとは衝突しない
+    assert.equal(ctx.__validate(createDup, existing, 'mercari'), '');
     // 対象未選択でチェック済みもエラー、正常系は空文字
-    assert.match(ctx.__validate([{ checked: true, selectedValue: '', csvRow: {} }], items), /未選択/);
-    assert.equal(ctx.__validate(entries, items), '');
+    assert.match(ctx.__validate([{ checked: true, selectedValue: '', csvRow: {} }], items, 'yahoo_furima'), /未選択/);
+    assert.equal(ctx.__validate(entries, items, 'yahoo_furima'), '');
+});
+
+test('Build 13: タイトル42文字切り詰め判定・空白除去・同期済み判定・ストア別ID保持', () => {
+    const { ctx } = csvContext();
+    // 1. 半角/全角スペース差のみ → skip
+    assert.equal(ctx.__evalTitle('天然石　ブレス レット', '天然石ブレスレット').action, 'skip');
+    // 2. 生文字列が42文字 (空白を含むため空白除去後は42文字未満) かつ前方一致 → skip (破壊しない)
+    const csv42WithSpaces = 'あいうえお かきくけこ　さしすせそ たちつてと なにぬねの はひふへほ まみむめもや';
+    assert.equal(Array.from(csv42WithSpaces).length, 42);
+    const fullItemTitle = csv42WithSpaces + ' 追加のテキストです';
+    const truncEval = ctx.__evalTitle(csv42WithSpaces, fullItemTitle);
+    assert.equal(truncEval.action, 'skip');
+    assert.equal(truncEval.reason, 'truncated');
+    // 3. 数値等が完全一致でも42文字以下でタイトル不一致なら synced=false・overwrite
+    const shortDiffCsv = yahooCsv([
+        `新CSVタイトル,z999999991,"2026年12月16日 07時39分",売上金,1040,1200,-,-,160,-`
+    ]);
+    const shortDiffItem = {
+        id: 80, title: '旧アプリタイトル', status: 'SOLD', price: 1200, soldPrice: 1200,
+        actualFeeCost: 0, shippingCost: 160, useCustomSettings: true, soldAt: SOLD_AT,
+        soldStore: 'yahoo_furima', externalOrderIds: '{"yahoo_furima":"z999999991"}', externalOrderId: 'z999999991'
+    };
+    const shortEntries = ctx.__match(ctx.__parseRows(shortDiffCsv), [shortDiffItem], { storeId: 'yahoo_furima' });
+    assert.equal(shortEntries[0].synced, false);
+    assert.equal(shortEntries[0].checked, true);
+    assert.equal(shortEntries[0].titleSync.action, 'overwrite');
+    // 4. 42文字超で不一致 → warn・自動変更なし・初期OFF・手動ONで上書き可能
+    const longItemTitle = 'あ'.repeat(45);
+    const longItem = { ...shortDiffItem, id: 81, title: longItemTitle, externalOrderIds: '{"mercari":"m-1","yahoo_furima":"z999999991"}' };
+    const longEntries = ctx.__match(ctx.__parseRows(shortDiffCsv), [longItem], { storeId: 'yahoo_furima' });
+    assert.equal(longEntries[0].synced, false);
+    assert.equal(longEntries[0].checked, false);
+    assert.equal(longEntries[0].titleSync.action, 'warn');
+    assert.equal(longEntries[0].overwriteTitle, false);
+    const itemById = new Map([[81, longItem]]);
+    longEntries[0].checked = true;
+    const noTitleUpdate = ctx.__payload(longEntries, { storeId: 'yahoo_furima', itemById });
+    assert.ok(!('title' in noTitleUpdate.updates[0]));
+    // 他ストア(mercari)のIDが消えないこと
+    assert.equal(noTitleUpdate.updates[0].externalOrderIds, '{"mercari":"m-1","yahoo_furima":"z999999991"}');
+    longEntries[0].overwriteTitle = true;
+    const withTitleUpdate = ctx.__payload(longEntries, { storeId: 'yahoo_furima', itemById });
+    assert.equal(withTitleUpdate.updates[0].title, '新CSVタイトル');
+    // 5. 他ストアのIDとは Tier1 一致しない
+    const otherStoreEntries = ctx.__match(ctx.__parseRows(shortDiffCsv), [longItem], { storeId: 'mercari' });
+    assert.equal(otherStoreEntries[0].tier === 'TIER1', false);
 });
 
 test('Phase 3: 変更プレビュー文言', () => {
@@ -440,5 +502,5 @@ test('Phase 3: 変更プレビュー文言', () => {
     assert.match(text, /売却額 未設定 → ¥1,200/);
     assert.match(text, /手数料 料率5% → ¥0/);
     assert.match(text, /送料 ¥210 → ¥160/);
-    assert.match(text, /外部商品ID 未設定 → z888888881/);
+    assert.match(text, /商品ID\(Yahoo!フリマ\) 未設定 → z888888881/);
 });

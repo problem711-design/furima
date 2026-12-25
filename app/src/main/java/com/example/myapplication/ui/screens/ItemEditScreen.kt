@@ -127,6 +127,7 @@ import com.example.myapplication.ui.components.ClaudeJobCancelDialog
 import com.example.myapplication.ui.components.ClaudeSendDialog
 import com.example.myapplication.ui.components.ListingValidationBanner
 import com.example.myapplication.ui.components.evaluateListingWarnings
+import com.example.myapplication.data.local.ExternalOrderIdsCodec
 import com.example.myapplication.ui.components.ListedStoresFilterChips
 import com.example.myapplication.ui.components.PhotoPreviewDialog
 import com.example.myapplication.ui.components.SoldDatePickerDialog
@@ -177,7 +178,7 @@ fun ItemEditScreen(
     var soldStore by rememberSaveable(itemId) { mutableStateOf("") }
     var soldAtMillis by rememberSaveable(itemId) { mutableStateOf(0L) } // 0 = 未設定 (保存時は既存値/現在時刻)
     var actualFeeCostText by rememberSaveable(itemId) { mutableStateOf("") } // 空 = 料率自動計算
-    var externalOrderIdText by rememberSaveable(itemId) { mutableStateOf("") }
+    var externalOrderIdsJson by rememberSaveable(itemId) { mutableStateOf("{}") }
     var costPriceText by rememberSaveable(itemId) { mutableStateOf("") }
     var showSoldDatePicker by remember { mutableStateOf(false) }
 
@@ -220,7 +221,7 @@ fun ItemEditScreen(
     var initialSoldStore by rememberSaveable(itemId) { mutableStateOf("") }
     var initialSoldAtMillis by rememberSaveable(itemId) { mutableStateOf(0L) }
     var initialActualFeeCostText by rememberSaveable(itemId) { mutableStateOf("") }
-    var initialExternalOrderIdText by rememberSaveable(itemId) { mutableStateOf("") }
+    var initialExternalOrderIdsJson by rememberSaveable(itemId) { mutableStateOf("{}") }
     var initialCostPriceText by rememberSaveable(itemId) { mutableStateOf("") }
     var initialExistingFilePaths by rememberSaveable(
         itemId,
@@ -330,7 +331,7 @@ fun ItemEditScreen(
                     soldStore = item.soldStore
                     soldAtMillis = item.soldAt ?: 0L
                     actualFeeCostText = item.actualFeeCost?.toString() ?: ""
-                    externalOrderIdText = item.externalOrderId
+                    externalOrderIdsJson = ExternalOrderIdsCodec.serialize(item.externalOrderIdMap())
                     costPriceText = if (item.costPrice > 0) item.costPrice.toString() else ""
                     existingFilePaths.clear()
                     resolvedPairs.forEach { (targetPath, _) ->
@@ -362,7 +363,7 @@ fun ItemEditScreen(
             initialSoldStore = soldStore
             initialSoldAtMillis = soldAtMillis
             initialActualFeeCostText = actualFeeCostText
-            initialExternalOrderIdText = externalOrderIdText
+            initialExternalOrderIdsJson = externalOrderIdsJson
             initialCostPriceText = costPriceText
             initialExistingFilePaths = existingFilePaths.toList()
             isInitialized = true
@@ -499,7 +500,7 @@ fun ItemEditScreen(
             soldStore != initialSoldStore ||
             soldAtMillis != initialSoldAtMillis ||
             actualFeeCostText != initialActualFeeCostText ||
-            externalOrderIdText != initialExternalOrderIdText ||
+            externalOrderIdsJson != initialExternalOrderIdsJson ||
             costPriceText != initialCostPriceText ||
             existingFilePaths.toList() != initialExistingFilePaths ||
             newImageUris.isNotEmpty()
@@ -1517,6 +1518,32 @@ fun ItemEditScreen(
                 },
                 testTagPrefix = "edit_listed_store_chip"
             )
+            // Build 13: 選択ストア数分の商品ID入力欄を自動表示（外しても値は保持）。
+            val selectedListedStoreIds = listedStoresCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            val currentExternalOrderIdMap = ExternalOrderIdsCodec.parse(externalOrderIdsJson)
+            if (selectedListedStoreIds.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "ストア別 商品ID / 取引ID（任意・外しても保持）",
+                    style = FurimaTheme.textRoles.caption,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                selectedListedStoreIds.forEach { sid ->
+                    val storeLabel = defaultSettings.resolveStoreName(sid).ifBlank { sid }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = currentExternalOrderIdMap[sid].orEmpty(),
+                        onValueChange = { nextVal ->
+                            externalOrderIdsJson = ExternalOrderIdsCodec.setStoreId(externalOrderIdsJson, sid, nextVal)
+                        },
+                        label = { Text("$storeLabel の商品ID (任意)") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("edit_external_order_id_input_$sid")
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(14.dp))
 
@@ -1597,17 +1624,46 @@ fun ItemEditScreen(
                         .testTag("edit_actual_fee_input")
                 )
 
-                // Phase 1b: 外部商品ID / 取引ID (完全任意)
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = externalOrderIdText,
-                    onValueChange = { externalOrderIdText = it },
-                    label = { Text("外部商品ID / 取引ID (任意)") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("edit_external_order_id_input")
-                )
+                // Build 13: 成約ストアの商品ID（登録済みIDの候補選択＋直接入力に対応）
+                if (soldStore.isNotBlank()) {
+                    val soldStoreName = defaultSettings.resolveStoreName(soldStore).ifBlank { soldStore }
+                    val soldIdMap = ExternalOrderIdsCodec.parse(externalOrderIdsJson)
+                    val registeredChoices = soldIdMap.entries.sortedBy { it.key }.distinctBy { it.value }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    if (registeredChoices.isNotEmpty()) {
+                        Text(
+                            text = "登録済みIDから選択（または下で直接入力）",
+                            style = FurimaTheme.textRoles.caption,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            registeredChoices.forEach { (choiceStoreId, choiceVal) ->
+                                val choiceStoreName = defaultSettings.resolveStoreName(choiceStoreId).ifBlank { choiceStoreId }
+                                FilterChip(
+                                    selected = soldIdMap[soldStore] == choiceVal,
+                                    onClick = {
+                                        externalOrderIdsJson = ExternalOrderIdsCodec.setStoreId(externalOrderIdsJson, soldStore, choiceVal)
+                                    },
+                                    label = { Text("$choiceStoreName: $choiceVal") }
+                                )
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = soldIdMap[soldStore].orEmpty(),
+                        onValueChange = { nextVal ->
+                            externalOrderIdsJson = ExternalOrderIdsCodec.setStoreId(externalOrderIdsJson, soldStore, nextVal)
+                        },
+                        label = { Text("$soldStoreName の成約商品ID (任意)") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("edit_external_order_id_input")
+                    )
+                }
 
                 // Phase 1b: 仕入れ原価 (完全任意。空欄は 0)
                 Spacer(modifier = Modifier.height(10.dp))
@@ -1847,7 +1903,8 @@ fun ItemEditScreen(
                             costPrice = costPriceText.trim().toIntOrNull()?.coerceAtLeast(0) ?: 0,
                             actualFeeCost = actualFeeCostText.trim().toIntOrNull()?.coerceAtLeast(0),
                             updateActualFeeCost = true,
-                            externalOrderId = externalOrderIdText.trim(),
+                            externalOrderId = ExternalOrderIdsCodec.derivePrimary(externalOrderIdsJson, soldStore),
+                            externalOrderIds = ExternalOrderIdsCodec.normalize(externalOrderIdsJson),
                             onSkippedInvalidPhotos = { skippedCount ->
                                 Toast.makeText(
                                     context,

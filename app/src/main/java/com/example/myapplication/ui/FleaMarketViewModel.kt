@@ -302,6 +302,19 @@ class FleaMarketViewModel(application: Application) : AndroidViewModel(applicati
         _selectedItemIds.value = current
     }
 
+    fun selectAllItems(ids: Collection<Int>) {
+        if (ids.isEmpty()) return
+        val allowed = itemsWithPhotos.value
+            .asSequence()
+            .filter { it.item.status != "MERGED" && it.item.deletedAt == null }
+            .map { it.item.id }
+            .toSet()
+        val target = ids.filter { it in allowed }.toSet()
+        if (target.isEmpty()) return
+        _isSelectionMode.value = true
+        _selectedItemIds.value = target
+    }
+
     fun clearSelection() {
         _selectedItemIds.value = emptySet()
         _isSelectionMode.value = false
@@ -385,6 +398,7 @@ class FleaMarketViewModel(application: Application) : AndroidViewModel(applicati
         actualFeeCost: Int? = null,
         updateActualFeeCost: Boolean = false,
         externalOrderId: String? = null,
+        externalOrderIds: String? = null,
         onSuccess: () -> Unit
     ) {
         viewModelScope.launch {
@@ -403,7 +417,8 @@ class FleaMarketViewModel(application: Application) : AndroidViewModel(applicati
                     costPrice = costPrice,
                     actualFeeCost = actualFeeCost,
                     updateActualFeeCost = updateActualFeeCost,
-                    externalOrderId = externalOrderId
+                    externalOrderId = externalOrderId,
+                    externalOrderIds = externalOrderIds
                 )
                 if (skippedCount > 0) onSkippedInvalidPhotos(skippedCount)
                 triggerAutoSync()

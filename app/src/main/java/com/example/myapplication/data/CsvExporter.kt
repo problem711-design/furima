@@ -157,7 +157,7 @@ object CsvExporter {
                 createdDateText,
                 item.id.toString(),
                 escape(item.syncUuid),
-                escape(item.externalOrderId),
+                escape(item.primaryExternalOrderId()),
                 escape(storeText),
                 escape(item.title),
                 escape(statusLabelOf(item.status)),

@@ -7,6 +7,7 @@ import com.example.myapplication.data.FleaMarketRepository
 import com.example.myapplication.data.normalizeListedStores
 import com.example.myapplication.data.PhotoStorageManager
 import com.example.myapplication.data.local.PhotoEntity
+import com.example.myapplication.data.local.ExternalOrderIdsCodec
 import com.example.myapplication.data.local.isSoldFamilyStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -283,6 +284,10 @@ internal class ServerItemMergeEngine(
                 } else {
                     null
                 }
+                val hasExternalOrderIds = obj.has("externalOrderIds") && !obj.isNull("externalOrderIds")
+                val serverExternalOrderIds = if (hasExternalOrderIds) {
+                    ExternalOrderIdsCodec.normalize(obj.optString("externalOrderIds", "{}"))
+                } else "{}"
                 val hasExternalOrderId = obj.has("externalOrderId") && !obj.isNull("externalOrderId")
                 val serverExternalOrderId = if (hasExternalOrderId) obj.optString("externalOrderId", "") else ""
 
@@ -324,11 +329,17 @@ internal class ServerItemMergeEngine(
                         hasActualFeeCost && serverIsNewerOrEqual -> serverActualFeeCost
                         else -> existing.item.actualFeeCost
                     }
-                    val resolvedExternalOrderId = when {
-                        serverIsNewerOrEqual && !isSoldFamilyStatus(status) -> ""
-                        hasExternalOrderId && serverIsNewerOrEqual -> serverExternalOrderId
-                        else -> existing.item.externalOrderId
+                    // キー未指定 (旧サーバー) は既存値を維持し、明示指定 (空 "{}" を含む) は LWW 反映。
+                    // 非売却系へ戻してもストア別IDは保持する。
+                    val existingExternalOrderIds = ExternalOrderIdsCodec.serialize(
+                        ExternalOrderIdsCodec.parseWithLegacyFallback(existing.item.externalOrderIds, existing.item.externalOrderId)
+                    )
+                    val resolvedExternalOrderIds = if (hasExternalOrderIds && serverIsNewerOrEqual) {
+                        serverExternalOrderIds
+                    } else {
+                        existingExternalOrderIds
                     }
+                    val resolvedExternalOrderId = ExternalOrderIdsCodec.derivePrimary(resolvedExternalOrderIds, resolvedSoldStore)
                     val updated = existing.item.copy(
                         title = title,
                         description = description,
@@ -354,6 +365,7 @@ internal class ServerItemMergeEngine(
                         costPrice = resolvedCostPrice,
                         actualFeeCost = resolvedActualFeeCost,
                         externalOrderId = resolvedExternalOrderId,
+                        externalOrderIds = resolvedExternalOrderIds,
                         syncUuid = resolvedUuid,
                         deletedAt = serverDeletedAt,
                         isDirty = false
@@ -391,7 +403,25 @@ internal class ServerItemMergeEngine(
                         soldStore = if (isSoldFamilyStatus(status)) serverSoldStore else "",
                         costPrice = serverCostPrice,
                         actualFeeCost = if (isSoldFamilyStatus(status)) serverActualFeeCost else null,
-                        externalOrderId = if (isSoldFamilyStatus(status)) serverExternalOrderId else "",
+                        externalOrderIds = if (hasExternalOrderIds) {
+                            serverExternalOrderIds
+                        } else if (serverExternalOrderId.isNotBlank()) {
+                            val fallbackStore = if (isSoldFamilyStatus(status) && serverSoldStore.isNotBlank()) serverSoldStore else "yahoo_furima"
+                            ExternalOrderIdsCodec.serialize(mapOf(fallbackStore to serverExternalOrderId.trim()))
+                        } else {
+                            "{}"
+                        },
+                        externalOrderId = ExternalOrderIdsCodec.derivePrimary(
+                            if (hasExternalOrderIds) {
+                                serverExternalOrderIds
+                            } else if (serverExternalOrderId.isNotBlank()) {
+                                val fallbackStore = if (isSoldFamilyStatus(status) && serverSoldStore.isNotBlank()) serverSoldStore else "yahoo_furima"
+                                ExternalOrderIdsCodec.serialize(mapOf(fallbackStore to serverExternalOrderId.trim()))
+                            } else {
+                                "{}"
+                            },
+                            if (isSoldFamilyStatus(status)) serverSoldStore else ""
+                        ),
                         syncUuid = resolvedUuid,
                         deletedAt = serverDeletedAt,
                         isDirty = false

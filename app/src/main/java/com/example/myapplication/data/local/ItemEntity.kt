@@ -2,6 +2,8 @@ package com.example.myapplication.data.local
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 
 @Entity(tableName = "items")
 data class ItemEntity(
@@ -33,7 +35,8 @@ data class ItemEntity(
     val soldStore: String = "", // 実際に成約した単一ストアID。未売却・未設定時は ""
     val costPrice: Int = 0, // 仕入れ原価 (円)。未入力時は 0
     val actualFeeCost: Int? = null, // 実績販売手数料 (円固定)。null 時は料率から計算。無料キャンペーンは 0
-    val externalOrderId: String = "" // 外部サイトの商品ID/取引ID (例: "z732628626")。完全任意・文字列
+    val externalOrderId: String = "", // 外部サイトの商品ID/取引ID (互換用の単方向派生値)。正本は externalOrderIds
+    val externalOrderIds: String = "{}" // ストアID→商品ID の正規JSONオブジェクト文字列 (例: {"yahoo_furima":"z732628626"})
 ) {
     fun getEffectiveFeeRatePercent(defaultSettings: DefaultSettings): Int =
         if (useCustomSettings) feeRatePercent else defaultSettings.defaultFeeRatePercent
@@ -69,6 +72,22 @@ data class ItemEntity(
     fun listedStoreList(): List<String> =
         listedStores.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 
+    // ストア別商品IDマップ (正規JSON文字列が正本。旧形式のみ yahoo_furima フォールバック)。
+    fun externalOrderIdMap(): Map<String, String> =
+        ExternalOrderIdsCodec.parseWithLegacyFallback(externalOrderIds, externalOrderId)
+
+    fun externalOrderIdForStore(storeId: String): String {
+        val sid = storeId.trim()
+        if (sid.isEmpty()) return ""
+        return externalOrderIdMap()[sid].orEmpty()
+    }
+
+    fun allExternalOrderIdValues(): List<String> =
+        externalOrderIdMap().values.filter { it.isNotBlank() }.distinct()
+
+    fun primaryExternalOrderId(): String =
+        ExternalOrderIdsCodec.derivePrimary(externalOrderIdMap(), soldStore)
+
     // 一覧・カード上の簡易利益表示。従来互換のため 0 円クランプし、costPrice は含めない
     // (actualFeeCost は反映する)。原価控除後の値は getNetProfitRaw を使うこと。
     fun getCalculatedProfit(defaultSettings: DefaultSettings): Int =
@@ -84,6 +103,71 @@ fun isSoldFamilyStatus(status: String): Boolean = status == "SOLD" || status == 
 
 // フェーズ 6-4: ステータス表示名の統一表。不明なコードは出品中へ倒さずコードそのものを返す。
 // MERGED は親ステータスから決まるため、ここでは扱わない (mergedChildStatusLabelOf を使う)。
+// ストア別商品IDマップ (JSONオブジェクト文字列) の正規化・単方向派生ヘルパー。
+object ExternalOrderIdsCodec {
+    private val gson = Gson()
+    private val mapType = object : TypeToken<Map<String, Any?>>() {}.type
+
+    fun parse(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return try {
+            val parsed: Map<String, Any?>? = gson.fromJson(raw, mapType)
+            if (parsed == null) return emptyMap()
+            val sorted = sortedMapOf<String, String>()
+            for ((k, v) in parsed) {
+                val key = k.trim()
+                val value = v?.toString()?.trim().orEmpty()
+                if (key.isNotEmpty() && value.isNotEmpty()) {
+                    sorted[key] = value
+                }
+            }
+            sorted
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    fun parseWithLegacyFallback(rawJson: String?, legacyExternalOrderId: String?): Map<String, String> {
+        val map = parse(rawJson)
+        if (map.isNotEmpty()) return map
+        val legacy = legacyExternalOrderId?.trim().orEmpty()
+        return if (legacy.isNotEmpty()) mapOf("yahoo_furima" to legacy) else emptyMap()
+    }
+
+    fun serialize(map: Map<String, String>): String {
+        val sorted = sortedMapOf<String, String>()
+        for ((k, v) in map) {
+            val key = k.trim()
+            val value = v.trim()
+            if (key.isNotEmpty() && value.isNotEmpty()) {
+                sorted[key] = value
+            }
+        }
+        return gson.toJson(sorted)
+    }
+
+    fun normalize(raw: String?): String = serialize(parse(raw))
+
+    fun setStoreId(rawJson: String?, storeId: String, orderId: String): String {
+        val sid = storeId.trim()
+        if (sid.isEmpty()) return normalize(rawJson)
+        val mutable = parse(rawJson).toMutableMap()
+        val oid = orderId.trim()
+        if (oid.isEmpty()) mutable.remove(sid) else mutable[sid] = oid
+        return serialize(mutable)
+    }
+
+    fun derivePrimary(map: Map<String, String>, soldStore: String?): String {
+        val sid = soldStore?.trim().orEmpty()
+        if (sid.isNotEmpty() && !map[sid].isNullOrBlank()) return map[sid]!!
+        if (!map["yahoo_furima"].isNullOrBlank()) return map["yahoo_furima"]!!
+        return map.entries.sortedBy { it.key }.firstOrNull { it.value.isNotBlank() }?.value.orEmpty()
+    }
+
+    fun derivePrimary(rawJson: String?, soldStore: String?): String =
+        derivePrimary(parse(rawJson), soldStore)
+}
+
 fun statusLabelOf(status: String): String = when (status) {
     "DRAFT" -> "下書き中"
     "DRAFT_DONE" -> "下書き済み"

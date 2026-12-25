@@ -231,6 +231,8 @@ function step2Context() {
         'function isItemTrashed',
         'function isSoldFamilyStatus',
         'function statRangeBounds',
+        'function parseExternalOrderIds',
+        'function getAllExternalOrderIds',
         'function matchesStatSearch',
         'function selectSalesItems'
     ].map(marker => extractJsBlock(script, marker));
@@ -362,7 +364,7 @@ test('ステップ2: ヘッダー/売上/設定ドロップダウンの要素契
         assert.ok(html.includes("id='" + id + "'"), '#' + id + ' がない');
     }
     assert.ok(html.includes('すべて（制限なし）'), 'すべて（制限なし）行がない');
-    assert.ok(html.includes('v1.7 (Build 12)'), 'バージョン表記が Build 12 でない');
+    assert.ok(html.includes('v1.7 (Build 13)'), 'バージョン表記が Build 13 でない');
     assert.ok(html.includes('matchesStoreSetByStatus(item, currentFilter, headerStoreSet)'),
         '一覧フィルタが状態連動判定を使っていない');
     assert.ok(html.includes('cleanPresetsAfterStoreDeletion(pcSettings.presets || [], editId)'),

@@ -737,6 +737,29 @@ internal partial class FurimaServerNative
                 bool hadUuid = item.ContainsKey("syncUuid") && item["syncUuid"] != null && !string.IsNullOrEmpty(item["syncUuid"].ToString().Trim());
                 string uuid = EnsureItemSyncUuid(item);
                 if (!hadUuid) changed = true;
+                // Build 13: 旧 externalOrderId を初回読み込み時に yahoo_furima へ冪等移行
+                bool hadIdsKey = item.ContainsKey("externalOrderIds") && item["externalOrderIds"] != null;
+                string normalizedIds = hadIdsKey ? NormalizeExternalOrderIds(item["externalOrderIds"].ToString()) : "{}";
+                if (normalizedIds == "{}")
+                {
+                    string legacyExtId = GetItemStringSafe(item, "externalOrderId").Trim();
+                    if (legacyExtId.Length > 0)
+                    {
+                        normalizedIds = SetStoreExternalOrderId("{}", "yahoo_furima", legacyExtId);
+                        changed = true;
+                    }
+                }
+                if (!hadIdsKey || (item["externalOrderIds"] != null && item["externalOrderIds"].ToString() != normalizedIds))
+                {
+                    item["externalOrderIds"] = normalizedIds;
+                    changed = true;
+                }
+                string derivedExtId = DerivePrimaryExternalOrderId(normalizedIds, GetItemStringSafe(item, "soldStore"));
+                if (GetItemStringSafe(item, "externalOrderId") != derivedExtId)
+                {
+                    item["externalOrderId"] = derivedExtId;
+                    changed = true;
+                }
 
                 // Build 17: 空MD5かつ実ファイル参照不能な壊れ写真参照を起動時に自動浄化
                 if (item.ContainsKey("photos") && item["photos"] != null)

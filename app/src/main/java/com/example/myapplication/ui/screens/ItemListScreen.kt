@@ -385,11 +385,30 @@ fun ItemListScreen(
                     )
 
                     if (isSelectionMode) {
-                        TextButton(
-                            onClick = { viewModel.clearSelection() },
-                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onPrimary)
-                        ) {
-                            Text("完了", fontWeight = FontWeight.Bold)
+                        val selectableIds = filteredItems
+                            .asSequence()
+                            .filter { it.item.status != "MERGED" && it.item.deletedAt == null }
+                            .map { it.item.id }
+                            .toList()
+                        val allDisplayedSelected = selectableIds.isNotEmpty() && selectableIds.all { it in selectedItemIds }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(
+                                onClick = {
+                                    if (allDisplayedSelected) viewModel.clearSelection()
+                                    else viewModel.selectAllItems(selectableIds)
+                                },
+                                enabled = selectableIds.isNotEmpty(),
+                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onPrimary),
+                                modifier = Modifier.testTag("select_all_visible_button")
+                            ) {
+                                Text(if (allDisplayedSelected) "全解除" else "全選択", fontWeight = FontWeight.Bold)
+                            }
+                            TextButton(
+                                onClick = { viewModel.clearSelection() },
+                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onPrimary)
+                            ) {
+                                Text("完了", fontWeight = FontWeight.Bold)
+                            }
                         }
                     } else {
                         Row(

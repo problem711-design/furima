@@ -259,7 +259,8 @@ class FleaMarketRepository(private val context: Context) {
         costPrice: Int? = null,
         actualFeeCost: Int? = null,
         updateActualFeeCost: Boolean = false,
-        externalOrderId: String? = null
+        externalOrderId: String? = null,
+        externalOrderIds: String? = null
     ): Long = withContext(Dispatchers.IO) {
         // 1. 重いファイルI/O（画像コピー・リサイズ・サムネ生成・MD5計算）を DB トランザクションの前に完了させる
         val currentSettings = defaultSettings.value
@@ -401,8 +402,23 @@ class FleaMarketRepository(private val context: Context) {
                 updateActualFeeCost -> actualFeeCost?.coerceAtLeast(0)
                 else -> existingItem?.actualFeeCost
             }
-            val resolvedExternalOrderId = if (!inSoldFamily) "" else
-                externalOrderId?.trim() ?: existingItem?.externalOrderId ?: ""
+            val resolvedExternalOrderIds = when {
+                externalOrderIds != null -> com.example.myapplication.data.local.ExternalOrderIdsCodec.normalize(externalOrderIds)
+                externalOrderId != null -> {
+                    val baseMap = existingItem?.externalOrderIdMap().orEmpty().toMutableMap()
+                    val targetStore = resolvedSoldStore.ifBlank { "yahoo_furima" }
+                    val trimmed = externalOrderId.trim()
+                    if (trimmed.isEmpty()) baseMap.remove(targetStore) else baseMap[targetStore] = trimmed
+                    com.example.myapplication.data.local.ExternalOrderIdsCodec.serialize(baseMap)
+                }
+                else -> com.example.myapplication.data.local.ExternalOrderIdsCodec.serialize(
+                    existingItem?.externalOrderIdMap().orEmpty()
+                )
+            }
+            val resolvedExternalOrderId = com.example.myapplication.data.local.ExternalOrderIdsCodec.derivePrimary(
+                resolvedExternalOrderIds,
+                resolvedSoldStore
+            )
             preservedUuid = existingItem?.syncUuid?.takeIf { it.isNotBlank() }
                 ?: java.util.UUID.randomUUID().toString()
 
@@ -434,7 +450,8 @@ class FleaMarketRepository(private val context: Context) {
                 soldStore = resolvedSoldStore,
                 costPrice = resolvedCostPrice,
                 actualFeeCost = resolvedActualFeeCost,
-                externalOrderId = resolvedExternalOrderId
+                externalOrderId = resolvedExternalOrderId,
+                externalOrderIds = resolvedExternalOrderIds
             )
 
             val itemId = if (id == 0) {
@@ -672,7 +689,13 @@ class FleaMarketRepository(private val context: Context) {
                 soldAt = soldAt,
                 soldStore = resolvedSoldStore,
                 actualFeeCost = if (inFamily) fresh.actualFeeCost else null,
-                externalOrderId = if (inFamily) fresh.externalOrderId else "",
+                externalOrderId = com.example.myapplication.data.local.ExternalOrderIdsCodec.derivePrimary(
+                    com.example.myapplication.data.local.ExternalOrderIdsCodec.parseWithLegacyFallback(fresh.externalOrderIds, fresh.externalOrderId),
+                    resolvedSoldStore
+                ),
+                externalOrderIds = com.example.myapplication.data.local.ExternalOrderIdsCodec.serialize(
+                    com.example.myapplication.data.local.ExternalOrderIdsCodec.parseWithLegacyFallback(fresh.externalOrderIds, fresh.externalOrderId)
+                ),
                 updatedAt = now,
                 isDirty = true
             )
@@ -718,7 +741,8 @@ class FleaMarketRepository(private val context: Context) {
                 soldStore = "",
                 costPrice = src.costPrice.coerceAtLeast(0),
                 actualFeeCost = null,
-                externalOrderId = ""
+                externalOrderId = "",
+                externalOrderIds = "{}"
             )
             val newId = dao.insertItem(newItem).toInt()
             val newPhotos = source.photos.sortedBy { it.displayOrder }.map { p ->

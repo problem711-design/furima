@@ -113,7 +113,7 @@ fun searchableText(item: ItemEntity): String = searchableText(item, SearchScope.
 // ストア分離ステップ3: 検索範囲別の検索対象テキスト。
 // ALL はタイトル+本文+外部商品ID、TITLE / DESCRIPTION はその範囲のみ。
 fun searchableText(item: ItemEntity, scope: SearchScope): String = when (scope) {
-SearchScope.ALL -> "${item.title} ${item.description} ${item.externalOrderId}"
+SearchScope.ALL -> "${item.title} ${item.description} ${item.allExternalOrderIdValues().joinToString(" ")}"
 SearchScope.TITLE -> item.title
 SearchScope.DESCRIPTION -> item.description
 }

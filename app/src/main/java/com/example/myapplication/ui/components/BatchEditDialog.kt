@@ -399,7 +399,7 @@ fun BatchEditDialog(
                                 testTagPrefix = "batch_edit_listed_store_chip"
                             )
                             Text(
-                                text = "※ 未選択のまま適用すると全商品の出品ストアが空になります",
+                                text = "※ 出品ストアは置き換え方式です。付けたいストアを全部選択してください（未選択のまま適用すると全解除）。",
                                 style = FurimaTheme.textRoles.caption,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

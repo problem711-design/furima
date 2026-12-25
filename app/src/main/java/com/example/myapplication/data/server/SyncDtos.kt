@@ -41,7 +41,8 @@ data class SyncItemDto(
     @param:Json(name = "soldStore") val soldStore: String = "",
     @param:Json(name = "costPrice") val costPrice: Int = 0,
     @param:Json(name = "actualFeeCost") val actualFeeCost: Int? = null,
-    @param:Json(name = "externalOrderId") val externalOrderId: String = ""
+    @param:Json(name = "externalOrderId") val externalOrderId: String = "",
+    @param:Json(name = "externalOrderIds") val externalOrderIds: String = "{}"
 )
 
 @JsonClass(generateAdapter = true)

@@ -112,7 +112,7 @@
                 </select>
                 <div class='relative flex-1 min-w-[88px] max-w-[180px] xl:flex-none xl:w-56'>
                     <i class='fa-solid fa-magnifying-glass absolute left-2 top-2 text-indigo-300 text-xs'></i>
-                    <input type='text' id='search-input' aria-label='商品を検索' oninput='renderItems()' placeholder='商品名・説明文で検索...' class='w-full pl-6 pr-2 py-1 text-xs bg-indigo-800/80 text-white placeholder-indigo-300 border border-indigo-500/50 rounded-md focus:outline-none focus:bg-indigo-900 focus:ring-1 focus:ring-white'>
+                    <input type='text' id='search-input' aria-label='商品を検索' oninput='onSearchInput()' placeholder='商品名・説明文・IDで検索...' class='w-full pl-6 pr-2 py-1 text-xs bg-indigo-800/80 text-white placeholder-indigo-300 border border-indigo-500/50 rounded-md focus:outline-none focus:bg-indigo-900 focus:ring-1 focus:ring-white'>
                 </div>
                 <span id='stat-connection-status' title='未接続' class='font-bold text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-1.5 sm:px-2 py-0.5 flex items-center gap-1 shrink-0 whitespace-nowrap'><i class='fa-solid fa-circle-exclamation'></i><span class='hidden sm:inline'>未接続</span></span>
             </div>
@@ -135,6 +135,14 @@
                     </button>
                 </div>
 
+                <div class='mb-2 flex items-center justify-between gap-2 flex-wrap'>
+                    <div class='flex items-center gap-2'>
+                        <button type='button' id='select-all-visible-btn' onclick='selectAllVisibleItems()' disabled class='px-2.5 py-1 text-xs font-bold bg-white hover:bg-indigo-50 disabled:opacity-50 disabled:cursor-not-allowed text-indigo-700 border border-indigo-200 rounded-md shadow-xs transition flex items-center gap-1'>
+                            <i class='fa-regular fa-square-check'></i><span id='select-all-visible-label'>表示中を全選択</span>
+                        </button>
+                        <span id='visible-item-count' class='text-[11px] font-bold text-slate-500'>0件表示</span>
+                    </div>
+                </div>
                 <div id='items-grid' class='grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3'>
                     <!-- JavaScriptで動的生成 -->
                 </div>
@@ -368,7 +376,7 @@
                     </div>
                     <div class='bg-slate-50 p-2 rounded border border-slate-100 flex items-center justify-between text-[11px]'>
                         <span class='text-slate-600 font-medium'>バージョン</span>
-                        <span class='font-mono font-bold text-slate-700'>v1.7 (Build 12)</span>
+                        <span class='font-mono font-bold text-slate-700'>v1.7 (Build 13)</span>
                     </div>
                     <button onclick='openCleanupModal()' class='w-full bg-amber-700 hover:bg-amber-800 text-white font-medium py-1.5 px-2.5 rounded-lg text-xs flex items-center justify-center gap-1.5 transition'>
                         <i class='fa-solid fa-broom text-xs'></i> 売却30日経過写真の整理
@@ -478,7 +486,7 @@
                         <span>出品ストアを変更</span>
                     </label>
                     <div id='batch-listed-stores' class='flex flex-wrap gap-1.5'></div>
-                    <p class='text-[11px] text-slate-500'>※ 複数選択可。未選択のまま適用すると出品ストアを全解除します。</p>
+                    <p class='text-[11px] font-bold text-amber-700'>※ 出品ストアは置き換え方式です。付けたいストアを全部選択してください（未選択のまま適用すると全解除）。</p>
                 </div>
 
                 <!-- 6. 成約ストア -->
@@ -1095,11 +1103,12 @@
                     </div>
                 </div>
 
-                <!-- 出品ストア・売却情報 (Phase 1b) -->
+                <!-- 出品ストア・売却情報 (Phase 1b / Build 13 ストア別ID) -->
                 <div class='space-y-3'>
                     <div>
                         <span class='block font-bold text-slate-700 mb-1.5'>出品中のストア（複数選択可・任意）</span>
                         <div id='add-listed-stores' class='flex flex-wrap gap-1.5'></div>
+                        <div id='add-external-order-ids' class='mt-2 space-y-1.5'></div>
                     </div>
                     <div id='add-sold-fields' class='hidden space-y-3 bg-rose-50 border border-rose-200 rounded-xl p-3.5'>
                         <div>
@@ -1113,9 +1122,11 @@
                                 <input type='datetime-local' step='1' id='add-sold-at' class='w-full p-2 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500'>
                                 <p class='text-[11px] text-slate-500 mt-0.5'>空欄のまま保存すると既存値（未設定なら現在時刻）になります。</p>
                             </div>
-                            <div>
-                                <label for='add-external-order-id' class='block font-bold text-slate-700 mb-1'>外部商品ID / 取引ID（任意）</label>
-                                <input type='text' id='add-external-order-id' placeholder='例: z732628626' class='w-full p-2 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500'>
+                            <div id='add-sold-external-order-id-box'>
+                                <label for='add-sold-external-order-id' class='block font-bold text-slate-700 mb-1'>成約ストアの商品ID（任意）</label>
+                                <input type='text' id='add-sold-external-order-id' list='add-sold-external-order-id-list' placeholder='成約ストアを選択すると連動' class='w-full p-2 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500'>
+                                <datalist id='add-sold-external-order-id-list'></datalist>
+                                <p class='text-[11px] text-slate-500 mt-0.5'>登録済みIDがあれば候補から選択、または直接入力できます。</p>
                             </div>
                             <div>
                                 <label for='add-actual-fee' class='block font-bold text-slate-700 mb-1'>実績手数料（円・任意）</label>
@@ -1280,11 +1291,12 @@
                     </div>
                 </div>
 
-                <!-- 出品ストア・売却情報 (Phase 1b) -->
+                <!-- 出品ストア・売却情報 (Phase 1b / Build 13 ストア別ID) -->
                 <div class='space-y-3'>
                     <div>
                         <span class='block font-bold text-slate-700 mb-1.5'>出品中のストア（複数選択可・任意）</span>
                         <div id='edit-listed-stores' class='flex flex-wrap gap-1.5'></div>
+                        <div id='edit-external-order-ids' class='mt-2 space-y-1.5'></div>
                     </div>
                     <div id='edit-sold-fields' class='hidden space-y-3 bg-rose-50 border border-rose-200 rounded-xl p-3.5'>
                         <div>
@@ -1298,9 +1310,11 @@
                                 <input type='datetime-local' step='1' id='edit-sold-at' class='w-full p-2 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500'>
                                 <p class='text-[11px] text-slate-500 mt-0.5'>空欄のまま保存すると既存値（未設定なら現在時刻）になります。</p>
                             </div>
-                            <div>
-                                <label for='edit-external-order-id' class='block font-bold text-slate-700 mb-1'>外部商品ID / 取引ID（任意）</label>
-                                <input type='text' id='edit-external-order-id' placeholder='例: z732628626' class='w-full p-2 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500'>
+                            <div id='edit-sold-external-order-id-box'>
+                                <label for='edit-sold-external-order-id' class='block font-bold text-slate-700 mb-1'>成約ストアの商品ID（任意）</label>
+                                <input type='text' id='edit-sold-external-order-id' list='edit-sold-external-order-id-list' placeholder='成約ストアを選択すると連動' class='w-full p-2 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500'>
+                                <datalist id='edit-sold-external-order-id-list'></datalist>
+                                <p class='text-[11px] text-slate-500 mt-0.5'>登録済みIDがあれば候補から選択、または直接入力できます。</p>
                             </div>
                             <div>
                                 <label for='edit-actual-fee' class='block font-bold text-slate-700 mb-1'>実績手数料（円・任意）</label>
@@ -1693,12 +1707,8 @@
                         販売ストア
                         <select id='csv-reconcile-store-select' onchange='onCsvReconcileStoreChange()' class='text-xs font-bold bg-white border border-slate-300 rounded-md px-1.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-teal-600 cursor-pointer'></select>
                     </label>
-                    <label class='flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer'>
-                        <input type='checkbox' id='csv-reconcile-align-title' onchange='onCsvReconcileAlignTitleChange()' class='w-4 h-4 cursor-pointer'>
-                        タイトルもCSV表記に揃える
-                    </label>
                 </div>
-                <p class='text-[11px] text-slate-500 leading-relaxed'>売上金行の確定一致・高精度候補だけを既定でチェックします。受取連絡待ち・要確認候補・アプリ内未登録・同期済みは既定OFFです。対象商品はドロップダウンで変更できます。</p>
+                <p class='text-[11px] text-slate-500 leading-relaxed'>売上金行の確定一致・高精度候補だけを既定でチェックします。受取連絡待ち・要確認候補・アプリ内未登録・同期済みは既定OFFです。タイトルは42文字以下で不一致なら自動上書き、42文字切り詰め一致は維持、42文字超の不一致は警告＋行別チェック（初期OFF）です。</p>
             </div>
             <div id='csv-reconcile-rows' class='px-4 pb-3 flex-1 overflow-y-auto custom-scroll space-y-2'></div>
             <div class='bg-slate-100 px-5 py-3 border-t border-slate-200 flex items-center justify-end gap-2 shrink-0'>
@@ -1714,6 +1724,7 @@
         let allItems = [];
         let currentFilter = 'ALL';
         let selectedItemIds = new Set();
+        let lastRenderedItemIds = [];
         let lastKnownDataRevision = null;
         let lastKnownSettingsRevision = null;
         let lastKnownClaudeRevision = null;
@@ -2032,7 +2043,73 @@
             return labelOf(selected[0]) + " ほか" + (selected.length - 1) + "件";
         }
 
-        // ストア分離ステップ2: 検索範囲判定。ALL = タイトル+本文+外部商品ID、
+        // Build 13: ストア別商品IDマップ (JSONオブジェクト文字列) の正規化・参照ヘルパー。
+        function parseExternalOrderIds(raw) {
+            const out = {};
+            if (!raw) return out;
+            let obj = null;
+            if (typeof raw === "string") {
+                const s = raw.trim();
+                if (!s) return out;
+                try { obj = JSON.parse(s); } catch (e) { return out; }
+            } else if (typeof raw === "object" && !Array.isArray(raw)) {
+                obj = raw;
+            }
+            if (!obj || typeof obj !== "object" || Array.isArray(obj)) return out;
+            Object.keys(obj).forEach(k => {
+                const key = String(k || "").trim();
+                const val = obj[k] == null ? "" : String(obj[k]).trim();
+                if (key && val) out[key] = val;
+            });
+            return out;
+        }
+
+        function serializeExternalOrderIds(mapOrRaw) {
+            const map = parseExternalOrderIds(mapOrRaw);
+            const sorted = {};
+            Object.keys(map).sort().forEach(k => { sorted[k] = map[k]; });
+            return JSON.stringify(sorted);
+        }
+
+        function getExternalOrderIdForStore(item, storeId) {
+            if (!item) return "";
+            const sid = String(storeId || "").trim();
+            if (!sid) return "";
+            const hasMap = item.externalOrderIds != null && String(item.externalOrderIds).trim() !== "";
+            if (hasMap) {
+                const map = parseExternalOrderIds(item.externalOrderIds);
+                return map[sid] || "";
+            }
+            // 旧形式 (externalOrderIds 未設定) の互換フォールバックは yahoo_furima のみ許可
+            if (sid === "yahoo_furima") return String(item.externalOrderId || "").trim();
+            return "";
+        }
+
+        function getAllExternalOrderIds(item) {
+            if (!item) return [];
+            const vals = [];
+            const hasMap = item.externalOrderIds != null && String(item.externalOrderIds).trim() !== "";
+            if (hasMap) {
+                const map = parseExternalOrderIds(item.externalOrderIds);
+                Object.keys(map).sort().forEach(k => {
+                    if (map[k] && !vals.includes(map[k])) vals.push(map[k]);
+                });
+            }
+            const legacy = String(item.externalOrderId || "").trim();
+            if (legacy && !vals.includes(legacy)) vals.push(legacy);
+            return vals;
+        }
+
+        function derivePrimaryExternalOrderId(mapOrRaw, soldStore) {
+            const map = parseExternalOrderIds(mapOrRaw);
+            const sid = String(soldStore || "").trim();
+            if (sid && map[sid]) return map[sid];
+            if (map.yahoo_furima) return map.yahoo_furima;
+            const keys = Object.keys(map).sort();
+            return keys.length > 0 ? map[keys[0]] : "";
+        }
+
+        // ストア分離ステップ2 + Build 13: 検索範囲判定。ALL = タイトル+本文+全ストアの商品ID、
         // TITLE = タイトルのみ、DESCRIPTION = 本文のみ。未知の範囲は ALL 扱い。
         function matchesSearchScope(item, query, scope) {
             const q = String(query || "").trim().toLowerCase();
@@ -2042,8 +2119,8 @@
             if (scope === "TITLE") return inTitle;
             const inDescription = String(item.description || "").toLowerCase().includes(q);
             if (scope === "DESCRIPTION") return inDescription;
-            return inTitle || inDescription
-                || String(item.externalOrderId || "").toLowerCase().includes(q);
+            if (inTitle || inDescription) return true;
+            return getAllExternalOrderIds(item).some(id => id.toLowerCase().includes(q));
         }
 
         // 複数ストア選択のトグル。全解除で空集合 (= 全ストアへ自動復帰) になる。
@@ -2142,6 +2219,85 @@
             container.appendChild(empty);
         }
 
+        function renderModalExternalOrderIdInputs(prefix) {
+            const state = modalStoreState[prefix];
+            if (!state) return;
+            if (!state.externalOrderIds || typeof state.externalOrderIds !== "object") state.externalOrderIds = {};
+            const container = document.getElementById(prefix + "-external-order-ids");
+            if (container) {
+                container.innerHTML = "";
+                const activeStoreIds = state.listed.slice();
+                if (activeStoreIds.length > 0) {
+                    const heading = document.createElement("p");
+                    heading.className = "text-[11px] font-bold text-slate-600";
+                    heading.textContent = "ストア別 商品ID / 取引ID（任意・外しても入力値は保持）";
+                    container.appendChild(heading);
+                }
+                activeStoreIds.forEach(sid => {
+                    const row = document.createElement("div");
+                    row.className = "flex items-center gap-2";
+                    const label = document.createElement("label");
+                    label.className = "text-[11px] font-bold text-slate-700 w-32 shrink-0 truncate";
+                    label.textContent = resolveStoreName(sid);
+                    label.title = resolveStoreName(sid);
+                    const input = document.createElement("input");
+                    input.type = "text";
+                    input.value = state.externalOrderIds[sid] || "";
+                    input.placeholder = "例: z732628626";
+                    input.className = "flex-1 min-w-0 px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500";
+                    input.setAttribute("aria-label", resolveStoreName(sid) + "の商品ID");
+                    input.addEventListener("input", () => {
+                        const v = input.value.trim();
+                        if (v) state.externalOrderIds[sid] = v;
+                        else delete state.externalOrderIds[sid];
+                        if (state.sold === sid) {
+                            const soldInput = document.getElementById(prefix + "-sold-external-order-id");
+                            if (soldInput && soldInput.value !== input.value) soldInput.value = input.value;
+                        }
+                        refreshSoldExternalOrderIdDatalist(prefix);
+                    });
+                    row.appendChild(label);
+                    row.appendChild(input);
+                    container.appendChild(row);
+                });
+            }
+            const soldInput = document.getElementById(prefix + "-sold-external-order-id");
+            if (soldInput) {
+                const targetStore = state.sold || "";
+                soldInput.disabled = !targetStore;
+                soldInput.value = targetStore ? (state.externalOrderIds[targetStore] || "") : "";
+                soldInput.placeholder = targetStore
+                    ? (resolveStoreName(targetStore) + " の商品ID（任意）")
+                    : "成約ストアを選択すると連動";
+                soldInput.oninput = () => {
+                    if (!state.sold) return;
+                    const v = soldInput.value.trim();
+                    if (v) state.externalOrderIds[state.sold] = v;
+                    else delete state.externalOrderIds[state.sold];
+                    renderModalExternalOrderIdInputs(prefix);
+                };
+            }
+            refreshSoldExternalOrderIdDatalist(prefix);
+        }
+
+        function refreshSoldExternalOrderIdDatalist(prefix) {
+            const state = modalStoreState[prefix];
+            const dl = document.getElementById(prefix + "-sold-external-order-id-list");
+            if (!state || !dl) return;
+            dl.innerHTML = "";
+            const ids = state.externalOrderIds || {};
+            const seen = new Set();
+            Object.keys(ids).sort().forEach(sid => {
+                const val = String(ids[sid] || "").trim();
+                if (!val || seen.has(val)) return;
+                seen.add(val);
+                const opt = document.createElement("option");
+                opt.value = val;
+                opt.label = resolveStoreName(sid);
+                dl.appendChild(opt);
+            });
+        }
+
         function renderStoreChips(prefix) {
             const state = modalStoreState[prefix];
             if (!state) return;
@@ -2178,6 +2334,7 @@
                     }));
                 });
             }
+            renderModalExternalOrderIdInputs(prefix);
         }
 
         function updateSoldStoreHint(prefix) {
@@ -2196,20 +2353,23 @@
             return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
         }
 
-        // 保存 payload 用の新フィールド収集 (全て任意。非売却系では売却系項目を空へ正規化し、
-        // listedStores / costPrice は残す。soldAt 空欄は 0 = 既存値/現在時刻をサーバーに委ねる)。
+        // 保存 payload 用の新フィールド収集 (全て任意。非売却系では売却実績系のみ空へ正規化し、
+        // listedStores / costPrice / externalOrderIds は保持する)。
         function collectModalStoreFields(prefix, status) {
-            const state = modalStoreState[prefix] || { listed: [], sold: "" };
+            const state = modalStoreState[prefix] || { listed: [], sold: "", externalOrderIds: {} };
             const soldFamily = isSoldFamilyStatus(status);
+            const soldStore = soldFamily ? (state.sold || "") : "";
             const actualFeeRaw = (document.getElementById(prefix + "-actual-fee")?.value || "").trim();
             const soldAtRaw = document.getElementById(prefix + "-sold-at")?.value || "";
             const soldAtMs = soldAtRaw ? new Date(soldAtRaw).getTime() : 0;
+            const externalOrderIds = serializeExternalOrderIds(state.externalOrderIds || {});
             return {
                 listedStores: state.listed.join(","),
-                soldStore: soldFamily ? state.sold : "",
+                soldStore: soldStore,
                 costPrice: parseNonNegInt(document.getElementById(prefix + "-cost-price")?.value, 0),
                 actualFeeCost: (soldFamily && actualFeeRaw !== "") ? parseNonNegInt(actualFeeRaw, 0) : null,
-                externalOrderId: soldFamily ? (document.getElementById(prefix + "-external-order-id")?.value || "").trim() : "",
+                externalOrderIds: externalOrderIds,
+                externalOrderId: derivePrimaryExternalOrderId(externalOrderIds, soldStore),
                 soldAt: (soldFamily && soldAtMs > 0) ? soldAtMs : 0
             };
         }
@@ -2263,7 +2423,13 @@
                 labelId: "header-store-filter-label", mirrorId: "card-store-filter",
                 getSet: () => selectedStoreFilters,
                 setSet: (next) => { selectedStoreFilters = next; },
-                onChange: () => { renderItems(); }
+                onChange: () => {
+                    if (selectedItemIds.size > 0) {
+                        selectedItemIds.clear();
+                        updateSelectionBar();
+                    }
+                    renderItems();
+                }
             },
             {
                 key: "sales", wrapId: "stat-store-filter-wrap",
@@ -2411,6 +2577,10 @@
 
         function onSearchScopeChange(value) {
             searchScope = SEARCH_SCOPES.includes(value) ? value : "ALL";
+            if (selectedItemIds.size > 0) {
+                selectedItemIds.clear();
+                updateSelectionBar();
+            }
             renderItems();
         }
 
@@ -4904,7 +5074,7 @@
                     formatTaxCsvDate(Number(item.createdAt) || 0),
                     item.id != null ? item.id : '',
                     csvEscape(item.syncUuid || ''),
-                    csvEscape(item.externalOrderId || ''),
+                    csvEscape(derivePrimaryExternalOrderId(item.externalOrderIds || (item.externalOrderId ? { yahoo_furima: item.externalOrderId } : {}), item.soldStore) || item.externalOrderId || ''),
                     csvEscape(item.soldStore ? resolveStoreName(item.soldStore) : '未設定'),
                     csvEscape(item.title || ''),
                     item.status === 'SHIPPING' ? '発送準備中' : '売却済み',
@@ -5162,14 +5332,39 @@
                 && !(item.mergedParentId && item.mergedParentId > 0);
         }
 
-        // 既にCSVと完全一致しているか (同期済み)。決済金額が確定していない行は対象外。
-        // 送料は保存値ではなく実効送料 (非カスタム時は既定送料) で比較し、
-        // 販売ストアも一致していること (soldStore 未設定は同期済みにしない)。
-        function isCsvRowSyncedWithItem(csvRow, item, storeId) {
+        // Build 13: CSV 正本タイトル同期判定。
+        // 必ず「①生文字列のコードポイント数で42文字切り詰め判定 → ②比較時のみ空白除去」の順で評価する。
+        function stripCsvTitleSpaces(s) {
+            return String(s == null ? '' : s).replace(/[ \u3000]+/g, '');
+        }
+
+        function csvTitleCodePointLength(s) {
+            return Array.from(String(s == null ? '' : s)).length;
+        }
+
+        function evaluateCsvTitleSync(csvTitle, itemTitle) {
+            const csvRaw = String(csvTitle == null ? '' : csvTitle).trim();
+            const itemRaw = String(itemTitle == null ? '' : itemTitle).trim();
+            if (!csvRaw) return { action: 'skip', reason: 'empty', label: 'CSVタイトル空（変更なし）' };
+            const csvCompact = stripCsvTitleSpaces(csvRaw);
+            const itemCompact = stripCsvTitleSpaces(itemRaw);
+            if (csvCompact === itemCompact) return { action: 'skip', reason: 'match', label: 'タイトル一致（変更なし）' };
+            if (csvTitleCodePointLength(csvRaw) === 42 && itemCompact.startsWith(csvCompact)) {
+                return { action: 'skip', reason: 'truncated', label: '42文字切り詰め一致（維持）' };
+            }
+            if (csvTitleCodePointLength(itemRaw) <= 42) {
+                return { action: 'overwrite', reason: 'diff_short', label: 'タイトル上書き' };
+            }
+            return { action: 'warn', reason: 'diff_long', label: '⚠ 登録タイトルが42文字超のため自動変更しません' };
+        }
+
+        // 数値・日時・ストア・商品IDが既にCSVと完全一致しているか (タイトルを除く)。
+        function isCsvNumericSyncedWithItem(csvRow, item, storeId) {
             if (!csvRow || !item || item.status !== 'SOLD') return false;
             if (csvRow.settlementAmount == null || csvRow.feeAmount == null || csvRow.shippingAmount == null) return false;
             if (!csvRow.soldAtMs || Number(item.soldAt) !== csvRow.soldAtMs) return false;
-            if (csvRow.externalOrderId && String(item.externalOrderId || '') !== csvRow.externalOrderId) return false;
+            const itemStoreExtId = storeId ? getExternalOrderIdForStore(item, storeId) : String(item.externalOrderId || '').trim();
+            if (csvRow.externalOrderId && itemStoreExtId !== csvRow.externalOrderId) return false;
             if (Number(item.soldPrice) !== csvRow.settlementAmount) return false;
             if (item.actualFeeCost == null || Number(item.actualFeeCost) !== csvRow.feeAmount) return false;
             if (calcItemSalesFigures(item).effectiveShipping !== csvRow.shippingAmount) return false;
@@ -5177,7 +5372,13 @@
             return true;
         }
 
-        function csvReconcileCandidateScore(csvRow, item, csvNorm, itemNorm) {
+        // 既にCSVと完全一致しているか (同期済み)。タイトル判定も組み込む (Build 13)。
+        function isCsvRowSyncedWithItem(csvRow, item, storeId) {
+            if (!isCsvNumericSyncedWithItem(csvRow, item, storeId)) return false;
+            return evaluateCsvTitleSync(csvRow.title, item.title).action === 'skip';
+        }
+
+        function csvReconcileCandidateScore(csvRow, item, csvNorm, itemNorm, storeId) {
             let score = 0;
             if (isSoldFamilyStatus(item.status)) score += 10000;
             if (item.status === 'SOLD') score += 1000;
@@ -5187,8 +5388,9 @@
                 if (Number(item.soldPrice) === priceHint) score += 500;
                 else if (Number(item.price) === priceHint) score += 300;
             }
-            if (csvRow.externalOrderId && String(item.externalOrderId || '') === csvRow.externalOrderId) score += 5000;
-            else if (!String(item.externalOrderId || '')) score += 50;
+            const itemStoreExtId = storeId ? getExternalOrderIdForStore(item, storeId) : String(item.externalOrderId || '').trim();
+            if (csvRow.externalOrderId && itemStoreExtId === csvRow.externalOrderId) score += 5000;
+            else if (!itemStoreExtId) score += 50;
             score += Math.min(csvTitleCommonPrefixLength(csvNorm, itemNorm), 42) * 10;
             const itemDateMs = Number(item.soldAt) > 0 ? Number(item.soldAt) : (Number(item.createdAt) || 0);
             if (csvRow.soldAtMs && itemDateMs > 0) {
@@ -5221,9 +5423,10 @@
                 matchReason: '一致する商品が見つかりません'
             }));
             const usedItemIds = new Set();
+            const getStoreExtId = (item) => storeId ? getExternalOrderIdForStore(item, storeId) : String(item.externalOrderId || '').trim();
             const hasDifferentExternalId = (csvRow, item) => !!csvRow.externalOrderId
-                && !!String(item.externalOrderId || '')
-                && String(item.externalOrderId || '') !== csvRow.externalOrderId;
+                && !!getStoreExtId(item)
+                && getStoreExtId(item) !== csvRow.externalOrderId;
             const isTier2 = (entry, cand) => {
                 if (hasDifferentExternalId(entry.csvRow, cand.item)) return false;
                 if (entry.csvRow.settlementAmount == null) return false;
@@ -5247,9 +5450,9 @@
             };
             const tierDefs = [
                 {
-                    tier: 'TIER1', badgeLabel: '確定一致（商品ID）', matchReason: '商品IDが完全一致',
+                    tier: 'TIER1', badgeLabel: '確定一致（商品ID）', matchReason: '対象ストアの商品IDが完全一致',
                     eligible: (entry, cand) => !!entry.csvRow.externalOrderId
-                        && String(cand.item.externalOrderId || '') === entry.csvRow.externalOrderId
+                        && getStoreExtId(cand.item) === entry.csvRow.externalOrderId
                 },
                 {
                     tier: 'TIER2', badgeLabel: '高精度候補', matchReason: 'タイトル前方一致＋決済金額一致',
@@ -5268,7 +5471,7 @@
                     candidates.forEach(cand => {
                         if (usedItemIds.has(cand.item.id)) return;
                         if (!def.eligible(entry, cand)) return;
-                        const score = csvReconcileCandidateScore(entry.csvRow, cand.item, entry.csvNorm, cand.norm);
+                        const score = csvReconcileCandidateScore(entry.csvRow, cand.item, entry.csvNorm, cand.norm, storeId);
                         if (best === null || score > bestScore
                             || (score === bestScore && cand.item.id < best.item.id)) {
                             best = cand;
@@ -5288,13 +5491,19 @@
             const itemById = new Map(candidates.map(cand => [cand.item.id, cand.item]));
             entries.forEach(entry => {
                 const item = entry.itemId != null ? itemById.get(entry.itemId) : null;
+                const numericSynced = !!item && isCsvNumericSyncedWithItem(entry.csvRow, item, storeId);
+                const titleEval = item ? evaluateCsvTitleSync(entry.csvRow.title, item.title) : null;
+                entry.titleSync = titleEval;
+                entry.overwriteTitle = !!titleEval && titleEval.action === 'overwrite';
                 entry.synced = !!item && isCsvRowSyncedWithItem(entry.csvRow, item, storeId);
                 entry.tierBadgeLabel = entry.badgeLabel;
                 if (entry.synced) entry.badgeLabel = '同期済み';
                 entry.autoSelectedValue = entry.selectedValue;
+                const onlyLongTitleWarning = numericSynced && !!titleEval && titleEval.action === 'warn';
                 entry.checked = entry.csvRow.isSettled
                     && (entry.tier === 'TIER1' || entry.tier === 'TIER2')
                     && !entry.synced
+                    && !onlyLongTitleWarning
                     && entry.csvRow.payoutCheckOk !== false
                     && !!entry.csvRow.soldAtMs;
                 delete entry.csvNorm;
@@ -5303,12 +5512,12 @@
         }
 
         // チェック済み行の重複・対象未選択を検証する。問題があれば文言を返す。
-        function validateCsvReconcileSelection(entries, items) {
+        function validateCsvReconcileSelection(entries, items, storeId) {
             const seenItemIds = new Set();
             const seenCreateExternalIds = new Set();
             const existingExternalIds = new Set((items || [])
                 .filter(isCsvReconcileCandidateItem)
-                .map(item => String(item.externalOrderId || ''))
+                .map(item => storeId ? getExternalOrderIdForStore(item, storeId) : String(item.externalOrderId || '').trim())
                 .filter(id => !!id));
             for (const entry of (entries || [])) {
                 if (!entry.checked) continue;
@@ -5360,7 +5569,12 @@
                     if (csvRow.settlementAmount != null && csvRow.feeAmount != null) create.actualFeeCost = csvRow.feeAmount;
                     if (csvRow.settlementAmount != null && csvRow.shippingAmount != null) create.shippingCost = csvRow.shippingAmount;
                     if (opts.expenseCost != null) create.expenseCost = opts.expenseCost;
-                    if (csvRow.externalOrderId) create.externalOrderId = csvRow.externalOrderId;
+                    if (csvRow.externalOrderId) {
+                        const createMap = {};
+                        createMap[storeId || 'yahoo_furima'] = csvRow.externalOrderId;
+                        create.externalOrderIds = serializeExternalOrderIds(createMap);
+                        create.externalOrderId = csvRow.externalOrderId;
+                    }
                     if (storeId) {
                         create.soldStore = storeId;
                         create.listedStores = storeId;
@@ -5370,6 +5584,7 @@
                 }
                 const itemId = parseInt(entry.selectedValue, 10);
                 if (!itemId || itemId <= 0) return;
+                const item = itemById ? itemById.get(itemId) : null;
                 const update = { itemId: itemId, status: 'SOLD' };
                 if (csvRow.soldAtMs) update.soldAt = csvRow.soldAtMs;
                 if (csvRow.settlementAmount != null) {
@@ -5377,11 +5592,20 @@
                     if (csvRow.feeAmount != null) update.actualFeeCost = csvRow.feeAmount;
                     if (csvRow.shippingAmount != null) update.shippingCost = csvRow.shippingAmount;
                 }
-                if (csvRow.externalOrderId) update.externalOrderId = csvRow.externalOrderId;
+                if (csvRow.externalOrderId) {
+                    const targetStore = storeId || 'yahoo_furima';
+                    const mergedMap = item ? parseExternalOrderIds(item.externalOrderIds || (item.externalOrderId ? { yahoo_furima: item.externalOrderId } : {})) : {};
+                    mergedMap[targetStore] = csvRow.externalOrderId;
+                    update.externalOrderIds = serializeExternalOrderIds(mergedMap);
+                    update.externalOrderId = derivePrimaryExternalOrderId(mergedMap, targetStore);
+                }
                 if (storeId) update.soldStore = storeId;
-                if (opts.alignTitle && csvRow.title) {
-                    const item = itemById ? itemById.get(itemId) : null;
-                    if (!item || item.title !== csvRow.title) update.title = csvRow.title;
+                if (csvRow.title) {
+                    const titleEval = item ? evaluateCsvTitleSync(csvRow.title, item.title) : null;
+                    const shouldOverwriteTitle = titleEval
+                        ? (titleEval.action === 'overwrite' || (titleEval.action === 'warn' && !!entry.overwriteTitle))
+                        : false;
+                    if (shouldOverwriteTitle) update.title = String(csvRow.title).trim();
                 }
                 updates.push(update);
             });
@@ -5436,14 +5660,24 @@
                     changes.push('送料 ' + formatYen(effectiveShipping) + ' → ' + formatYen(csvRow.shippingAmount));
                 }
             }
-            if (csvRow.externalOrderId && String(item.externalOrderId || '') !== csvRow.externalOrderId) {
-                changes.push('外部商品ID ' + (item.externalOrderId || '未設定') + ' → ' + csvRow.externalOrderId);
+            const curStoreExtId = opts.storeId ? getExternalOrderIdForStore(item, opts.storeId) : String(item.externalOrderId || '').trim();
+            if (csvRow.externalOrderId && curStoreExtId !== csvRow.externalOrderId) {
+                changes.push('商品ID(' + (opts.storeName || opts.storeId || '既定') + ') ' + (curStoreExtId || '未設定') + ' → ' + csvRow.externalOrderId);
             }
             if (opts.storeId && String(item.soldStore || '') !== opts.storeId) {
                 changes.push('販売ストア ' + (item.soldStore || '未設定') + ' → ' + (opts.storeName || opts.storeId));
             }
-            if (opts.alignTitle && csvRow.title && item.title !== csvRow.title) {
-                changes.push('タイトルをCSV表記に揃えます');
+            const titleEval = evaluateCsvTitleSync(csvRow.title, item.title);
+            if (titleEval.action === 'overwrite') {
+                changes.push('タイトル上書き: 「' + (item.title || '') + '」 → 「' + String(csvRow.title || '').trim() + '」');
+            } else if (titleEval.action === 'warn') {
+                if (entry.overwriteTitle) {
+                    changes.push('タイトル上書き（要確認を許可）: 「' + String(csvRow.title || '').trim() + '」');
+                } else {
+                    lines.push(titleEval.label + '（上書きする場合は下のチェックをON）');
+                }
+            } else if (titleEval.reason === 'truncated') {
+                lines.push(titleEval.label);
             }
             if (changes.length === 0) lines.push('変更なし（同期済み）');
             else lines.push(changes.join(' / '));
@@ -5485,9 +5719,9 @@
                 const entries = matchCsvReconcileRows(csvRows, allItems, { storeId: initialStoreId });
                 csvReconcileState = {
                     fileName: file.name || '',
+                    csvRows: csvRows,
                     entries: entries,
-                    storeId: initialStoreId,
-                    alignTitle: false
+                    storeId: initialStoreId
                 };
                 renderCsvReconcileModal();
                 document.getElementById('csv-reconcile-modal').classList.remove('hidden');
@@ -5514,9 +5748,10 @@
 
         function csvReconcileItemOptionLabel(item) {
             const price = Number(item.soldPrice) > 0 ? Number(item.soldPrice) : (Number(item.price) || 0);
+            const extIds = getAllExternalOrderIds(item);
             return '#' + item.id + ' [' + statusLabelOf(item.status) + '] ' + (item.title || '無題')
                 + ' / ' + formatYen(price)
-                + (item.externalOrderId ? ' / ' + item.externalOrderId : '');
+                + (extIds.length > 0 ? ' / ' + extIds.join(', ') : '');
         }
 
         function appendCsvReconcileSelectOption(select, value, label) {
@@ -5564,10 +5799,17 @@
             const itemById = new Map(allItems.map(item => [item.id, item]));
             const itemId = parseInt(entry.selectedValue, 10);
             const item = itemId > 0 ? (itemById.get(itemId) || null) : null;
+            const storeId = csvReconcileState ? csvReconcileState.storeId : '';
+            const titleEval = item ? evaluateCsvTitleSync(entry.csvRow.title, item.title) : null;
+            entry.titleSync = titleEval;
+            if (entry._titleWarnWrap && entry._titleWarnCheck) {
+                const showWarn = !!titleEval && titleEval.action === 'warn';
+                entry._titleWarnWrap.classList.toggle('hidden', !showWarn);
+                entry._titleWarnCheck.checked = showWarn && !!entry.overwriteTitle;
+            }
             entry._previewEl.textContent = buildCsvReconcilePreviewText(entry, item, {
-                storeId: csvReconcileState ? csvReconcileState.storeId : '',
-                storeName: csvReconcileState ? resolveStoreName(csvReconcileState.storeId) : '',
-                alignTitle: csvReconcileState ? csvReconcileState.alignTitle : false,
+                storeId: storeId,
+                storeName: storeId ? resolveStoreName(storeId) : '',
                 defaultFeeRatePercent: pcSettings.defaultFeeRatePercent
             });
             if (entry._badgeEl) {
@@ -5614,9 +5856,6 @@
                     csvReconcileState.storeId = storeSelect.value || 'yahoo_furima';
                 }
             }
-            const alignCheckbox = document.getElementById('csv-reconcile-align-title');
-            if (alignCheckbox) alignCheckbox.checked = !!csvReconcileState.alignTitle;
-
             const rowsEl = document.getElementById('csv-reconcile-rows');
             if (!rowsEl) return;
             rowsEl.innerHTML = '';
@@ -5690,6 +5929,28 @@
                 previewEl.className = 'text-[11px] text-slate-500 whitespace-pre-line leading-relaxed';
                 entry._previewEl = previewEl;
                 mainEl.appendChild(previewEl);
+                const titleWarnWrap = document.createElement('label');
+                titleWarnWrap.className = 'hidden inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1 cursor-pointer';
+                const titleWarnCheck = document.createElement('input');
+                titleWarnCheck.type = 'checkbox';
+                titleWarnCheck.className = 'w-3.5 h-3.5 cursor-pointer';
+                titleWarnCheck.checked = !!entry.overwriteTitle;
+                titleWarnCheck.addEventListener('change', () => {
+                    entry.overwriteTitle = titleWarnCheck.checked;
+                    if (entry.overwriteTitle && !entry.checked && entry.selectedValue) {
+                        entry.checked = true;
+                        checkbox.checked = true;
+                    }
+                    refreshCsvReconcileRow(entry);
+                    updateCsvReconcileSummary();
+                });
+                const titleWarnText = document.createElement('span');
+                titleWarnText.textContent = 'この行のタイトルをCSV表記で上書きする（42文字超のため要確認）';
+                titleWarnWrap.appendChild(titleWarnCheck);
+                titleWarnWrap.appendChild(titleWarnText);
+                entry._titleWarnWrap = titleWarnWrap;
+                entry._titleWarnCheck = titleWarnCheck;
+                mainEl.appendChild(titleWarnWrap);
 
                 rowEl.appendChild(mainEl);
                 rowsEl.appendChild(rowEl);
@@ -5702,7 +5963,16 @@
             if (!csvReconcileState) return;
             const storeSelect = document.getElementById('csv-reconcile-store-select');
             csvReconcileState.storeId = storeSelect ? storeSelect.value : 'yahoo_furima';
-            // 販売ストアが変わると同期済み判定も変わるため再評価する
+            // Build 13: ストア切替時は Tier1 / hasDifferentExternalId / 同期済みを丸ごと再マッチングする
+            if (Array.isArray(csvReconcileState.csvRows)) {
+                csvReconcileState.entries = matchCsvReconcileRows(
+                    csvReconcileState.csvRows,
+                    allItems,
+                    { storeId: csvReconcileState.storeId }
+                );
+                renderCsvReconcileModal();
+                return;
+            }
             const itemById = new Map(allItems.map(item => [item.id, item]));
             csvReconcileState.entries.forEach(entry => {
                 const itemId = parseInt(entry.selectedValue, 10);
@@ -5718,17 +5988,10 @@
             updateCsvReconcileSummary();
         }
 
-        function onCsvReconcileAlignTitleChange() {
-            if (!csvReconcileState) return;
-            const alignCheckbox = document.getElementById('csv-reconcile-align-title');
-            csvReconcileState.alignTitle = !!(alignCheckbox && alignCheckbox.checked);
-            csvReconcileState.entries.forEach(refreshCsvReconcileRow);
-        }
-
         async function applyCsvReconcile() {
             return guardedOp('csv-reconcile-apply', async () => {
                 if (!csvReconcileState) return;
-                const validationError = validateCsvReconcileSelection(csvReconcileState.entries, allItems);
+                const validationError = validateCsvReconcileSelection(csvReconcileState.entries, allItems, csvReconcileState.storeId);
                 if (validationError) {
                     notifyError(validationError);
                     return;
@@ -5736,7 +5999,6 @@
                 const storeEntry = csvReconcileStoreEntries().find(e => e.id === csvReconcileState.storeId);
                 const payload = buildCsvReconcilePayload(csvReconcileState.entries, {
                     storeId: csvReconcileState.storeId,
-                    alignTitle: csvReconcileState.alignTitle,
                     expenseCost: storeEntry && storeEntry.expenseCost != null
                         ? storeEntry.expenseCost : pcSettings.defaultExpenseCost,
                     itemById: new Map(allItems.map(item => [item.id, item]))
@@ -5906,6 +6168,37 @@
                 selectedItemIds.delete(id);
             } else {
                 selectedItemIds.add(id);
+            }
+            updateSelectionBar();
+            renderItems();
+        }
+
+        function onSearchInput() {
+            if (selectedItemIds.size > 0) {
+                selectedItemIds.clear();
+                updateSelectionBar();
+            }
+            renderItems();
+        }
+
+        function updateSelectAllVisibleButton() {
+            const btn = document.getElementById('select-all-visible-btn');
+            const label = document.getElementById('select-all-visible-label');
+            const countEl = document.getElementById('visible-item-count');
+            const visibleCount = lastRenderedItemIds.length;
+            if (countEl) countEl.textContent = visibleCount + '件表示';
+            if (btn) btn.disabled = visibleCount === 0;
+            const allSelected = visibleCount > 0 && lastRenderedItemIds.every(id => selectedItemIds.has(id));
+            if (label) label.textContent = allSelected ? '表示中の選択を解除' : '表示中を全選択';
+        }
+
+        function selectAllVisibleItems() {
+            if (lastRenderedItemIds.length === 0) return;
+            const allSelected = lastRenderedItemIds.every(id => selectedItemIds.has(id));
+            if (allSelected) {
+                lastRenderedItemIds.forEach(id => selectedItemIds.delete(id));
+            } else {
+                lastRenderedItemIds.forEach(id => selectedItemIds.add(id));
             }
             updateSelectionBar();
             renderItems();
@@ -6252,6 +6545,8 @@
                 });
             }
 
+            lastRenderedItemIds = items.map(i => i.id);
+            updateSelectAllVisibleButton();
             if (items.length === 0) {
                 grid.innerHTML = '';
                 const emptyTitle = document.getElementById('empty-state-title');
@@ -8721,9 +9016,9 @@
             document.getElementById('edit-fee-rate').value = (item.feeRatePercent != null) ? item.feeRatePercent : pcSettings.defaultFeeRatePercent;
             document.getElementById('edit-expense').value = (item.expenseCost != null) ? item.expenseCost : pcSettings.defaultExpenseCost;
 
-            modalStoreState.edit = { listed: parseListedStores(item.listedStores), sold: item.soldStore || "" };
+            const editIdsMap = parseExternalOrderIds(item.externalOrderIds || (item.externalOrderId ? { yahoo_furima: item.externalOrderId } : {}));
+            modalStoreState.edit = { listed: parseListedStores(item.listedStores), sold: item.soldStore || "", externalOrderIds: editIdsMap };
             document.getElementById("edit-sold-at").value = (item.soldAt && item.soldAt > 0) ? toDateTimeLocalValue(item.soldAt) : "";
-            document.getElementById("edit-external-order-id").value = item.externalOrderId || "";
             document.getElementById("edit-actual-fee").value = (item.actualFeeCost != null) ? item.actualFeeCost : "";
             document.getElementById("edit-cost-price").value = (item.costPrice && item.costPrice > 0) ? item.costPrice : "";
             renderStoreChips("edit");
@@ -9092,9 +9387,8 @@
                 const firstStore = getStorePresets()[0];
                 initialStoreId = firstStore ? presetStoreId(firstStore) : "";
             }
-            modalStoreState.add = { listed: initialStoreId ? [initialStoreId] : [], sold: "" };
+            modalStoreState.add = { listed: initialStoreId ? [initialStoreId] : [], sold: "", externalOrderIds: {} };
             document.getElementById("add-sold-at").value = "";
-            document.getElementById("add-external-order-id").value = "";
             document.getElementById("add-actual-fee").value = "";
             document.getElementById("add-cost-price").value = "";
             renderStoreChips("add");

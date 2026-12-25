@@ -152,15 +152,23 @@ internal partial class FurimaServerNative
                             actualFeeCost = parsedFee.HasValue ? (int?)Math.Max(0, parsedFee.Value) : null;
                         }
                     }
-                    string externalOrderId = GetItemStringSafe(item, "externalOrderId").Trim();
-                    if (json["externalOrderId"] != null && json["externalOrderId"].Type != JTokenType.Null) externalOrderId = json["externalOrderId"].ToString().Trim();
-                    // 注記9: 非売却系では売却系項目をクリアする (listedStores / costPrice は残す)
+                    string externalOrderIds = NormalizeExternalOrderIds(GetItemStringSafe(item, "externalOrderIds"));
+                    if (json["externalOrderIds"] != null && json["externalOrderIds"].Type != JTokenType.Null)
+                    {
+                        externalOrderIds = NormalizeExternalOrderIdsFromToken(json["externalOrderIds"]);
+                    }
+                    else if (json["externalOrderId"] != null && json["externalOrderId"].Type != JTokenType.Null)
+                    {
+                        string legacyStore = !string.IsNullOrEmpty(soldStore) ? soldStore : "yahoo_furima";
+                        externalOrderIds = SetStoreExternalOrderId(externalOrderIds, legacyStore, json["externalOrderId"].ToString());
+                    }
+                    // 注記9: 非売却系では売却実績系のみクリアする (listedStores / costPrice / externalOrderIds は保持)
                     if (!IsSoldFamily(status))
                     {
                         soldStore = "";
                         actualFeeCost = null;
-                        externalOrderId = "";
                     }
+                    string externalOrderId = DerivePrimaryExternalOrderId(externalOrderIds, soldStore);
 
                     int calcPrice = (IsSoldFamily(status) && soldPrice > 0) ? soldPrice : price;
                     int profit = CalcProfitWithActualFee(calcPrice, feeRate, shipping, expense, actualFeeCost);
@@ -186,6 +194,7 @@ internal partial class FurimaServerNative
                     item["soldStore"] = soldStore;
                     item["costPrice"] = costPrice;
                     item["actualFeeCost"] = actualFeeCost;
+                    item["externalOrderIds"] = externalOrderIds;
                     item["externalOrderId"] = externalOrderId;
                     if (!item.ContainsKey("createdAt") || ParseLongSafe(item["createdAt"], 0) <= 0)
                     {
@@ -833,17 +842,25 @@ internal partial class FurimaServerNative
                     int nextCostPrice = applyCostPrice ? batchCostPrice : Math.Max(0, ParseIntSafe(item.ContainsKey("costPrice") ? item["costPrice"] : null, 0));
                     string nextSoldStore = GetItemStringSafe(item, "soldStore").Trim();
                     if (applySoldStore && IsSoldFamily(nextStatus)) nextSoldStore = batchSoldStore;
-                    string nextExternalOrderId = GetItemStringSafe(item, "externalOrderId").Trim();
+                    string nextExternalOrderIds = NormalizeExternalOrderIds(GetItemStringSafe(item, "externalOrderIds"));
+                    if (nextExternalOrderIds == "{}")
+                    {
+                        string legacyExistingId = GetItemStringSafe(item, "externalOrderId").Trim();
+                        if (legacyExistingId.Length > 0)
+                        {
+                            nextExternalOrderIds = SetStoreExternalOrderId(nextExternalOrderIds, "yahoo_furima", legacyExistingId);
+                        }
+                    }
                     int? nextActualFeeCost = GetItemActualFeeCostSafe(item);
                     // 注記9: プリセット適用時は実績手数料をリセットする
                     if (applyCostPreset) nextActualFeeCost = null;
-                    // 注記9: 非売却系では売却系項目をクリアする (listedStores / costPrice は残す)
+                    // 注記9: 非売却系では売却実績系のみクリアする (listedStores / costPrice / externalOrderIds は保持)
                     if (!IsSoldFamily(nextStatus))
                     {
                         nextSoldStore = "";
                         nextActualFeeCost = null;
-                        nextExternalOrderId = "";
                     }
+                    string nextExternalOrderId = DerivePrimaryExternalOrderId(nextExternalOrderIds, nextSoldStore);
 
                     int baseForProfit = (IsSoldFamily(nextStatus) && nextSoldPrice > 0) ? nextSoldPrice : nextPrice;
                     int profit = CalcProfitWithActualFee(baseForProfit, nextFeeRate, nextShipping, nextExpense, nextActualFeeCost);
@@ -862,6 +879,7 @@ internal partial class FurimaServerNative
                     item["soldStore"] = nextSoldStore;
                     item["costPrice"] = nextCostPrice;
                     item["actualFeeCost"] = nextActualFeeCost;
+                    item["externalOrderIds"] = nextExternalOrderIds;
                     item["externalOrderId"] = nextExternalOrderId;
                     item["updatedAt"] = nowMs;
                     item["syncedToPhone"] = false;
@@ -1212,15 +1230,24 @@ internal partial class FurimaServerNative
                     int? parsedFee = ParseNullableIntSafe(json["actualFeeCost"]);
                     actualFeeCost = parsedFee.HasValue ? (int?)Math.Max(0, parsedFee.Value) : null;
                 }
-                string externalOrderId = json["externalOrderId"] != null && json["externalOrderId"].Type != JTokenType.Null ? json["externalOrderId"].ToString().Trim() : "";
+                string externalOrderIds = "{}";
+                if (json["externalOrderIds"] != null && json["externalOrderIds"].Type != JTokenType.Null)
+                {
+                    externalOrderIds = NormalizeExternalOrderIdsFromToken(json["externalOrderIds"]);
+                }
+                else if (json["externalOrderId"] != null && json["externalOrderId"].Type != JTokenType.Null)
+                {
+                    string legacyStore = !string.IsNullOrEmpty(soldStore) ? soldStore : "yahoo_furima";
+                    externalOrderIds = SetStoreExternalOrderId(externalOrderIds, legacyStore, json["externalOrderId"].ToString());
+                }
                 long requestedSoldAt = (json["soldAt"] != null && json["soldAt"].Type != JTokenType.Null) ? ParseLongSafe(json["soldAt"], 0) : 0;
-                // 注記9: 非売却系では売却系項目をクリアする (listedStores / costPrice は残す)
+                // 注記9: 非売却系では売却実績系のみクリアする (listedStores / costPrice / externalOrderIds は保持)
                 if (!IsSoldFamily(status))
                 {
                     soldStore = "";
                     actualFeeCost = null;
-                    externalOrderId = "";
                 }
+                string externalOrderId = DerivePrimaryExternalOrderId(externalOrderIds, soldStore);
 
                 int calcPrice = (IsSoldFamily(status) && soldPrice > 0) ? soldPrice : price;
                 int profit = CalcProfitWithActualFee(calcPrice, feeRatePercent, shippingCost, expenseCost, actualFeeCost);
@@ -1271,6 +1298,7 @@ internal partial class FurimaServerNative
                         { "soldStore", soldStore },
                         { "costPrice", costPrice },
                         { "actualFeeCost", actualFeeCost },
+                        { "externalOrderIds", externalOrderIds },
                         { "externalOrderId", externalOrderId },
                         { "isShared", true },
                         { "isDeleted", false },
@@ -1514,6 +1542,110 @@ internal partial class FurimaServerNative
         return NormalizeListedStores(normalized + "," + s);
     }
 
+    // ストア別商品IDマップ (JSONオブジェクト文字列) の正規化・派生ヘルパー。
+    // 空キー/空値を除外し、Ordinal 順ソートの正規JSON文字列 ("{}" 等) を返す。
+    internal static SortedDictionary<string, string> ParseExternalOrderIds(string raw)
+    {
+        var result = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(raw)) return result;
+        try
+        {
+            JObject obj = JObject.Parse(raw);
+            foreach (var prop in obj.Properties())
+            {
+                string key = prop.Name == null ? "" : prop.Name.Trim();
+                if (key.Length == 0 || prop.Value == null || prop.Value.Type == JTokenType.Null) continue;
+                string val = prop.Value.ToString().Trim();
+                if (val.Length > 0) result[key] = val;
+            }
+        }
+        catch { }
+        return result;
+    }
+
+    internal static string SerializeExternalOrderIds(IDictionary<string, string> map)
+    {
+        var sorted = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        if (map != null)
+        {
+            foreach (var kv in map)
+            {
+                string key = kv.Key == null ? "" : kv.Key.Trim();
+                string val = kv.Value == null ? "" : kv.Value.Trim();
+                if (key.Length > 0 && val.Length > 0) sorted[key] = val;
+            }
+        }
+        return JsonConvert.SerializeObject(sorted);
+    }
+
+    internal static string NormalizeExternalOrderIds(string raw)
+    {
+        return SerializeExternalOrderIds(ParseExternalOrderIds(raw));
+    }
+
+    internal static string NormalizeExternalOrderIdsFromToken(JToken token)
+    {
+        if (token == null || token.Type == JTokenType.Null) return "{}";
+        if (token.Type == JTokenType.Object)
+        {
+            var dict = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            foreach (var prop in ((JObject)token).Properties())
+            {
+                string key = prop.Name == null ? "" : prop.Name.Trim();
+                if (key.Length == 0 || prop.Value == null || prop.Value.Type == JTokenType.Null) continue;
+                string val = prop.Value.ToString().Trim();
+                if (val.Length > 0) dict[key] = val;
+            }
+            return SerializeExternalOrderIds(dict);
+        }
+        return NormalizeExternalOrderIds(token.ToString());
+    }
+
+    internal static string SetStoreExternalOrderId(string externalOrderIdsJson, string storeId, string orderId)
+    {
+        var map = ParseExternalOrderIds(externalOrderIdsJson);
+        string sid = storeId == null ? "" : storeId.Trim();
+        if (sid.Length == 0) return SerializeExternalOrderIds(map);
+        string oid = orderId == null ? "" : orderId.Trim();
+        if (oid.Length == 0) map.Remove(sid);
+        else map[sid] = oid;
+        return SerializeExternalOrderIds(map);
+    }
+
+    internal static string MergeExternalOrderIds(string baseJson, string patchJson)
+    {
+        var map = ParseExternalOrderIds(baseJson);
+        var patch = ParseExternalOrderIds(patchJson);
+        foreach (var kv in patch) map[kv.Key] = kv.Value;
+        return SerializeExternalOrderIds(map);
+    }
+
+    internal static string GetExternalOrderIdForStore(Dictionary<string, object> item, string storeId)
+    {
+        if (item == null) return "";
+        string sid = storeId == null ? "" : storeId.Trim();
+        if (sid.Length == 0) return "";
+        var map = ParseExternalOrderIds(GetItemStringSafe(item, "externalOrderIds"));
+        string val;
+        if (map.TryGetValue(sid, out val) && !string.IsNullOrEmpty(val)) return val;
+        return "";
+    }
+
+    // 互換用の単方向派生値: soldStore 対応ID → yahoo_furima → ソート順先頭ID → ""。
+    internal static string DerivePrimaryExternalOrderId(string externalOrderIdsJson, string soldStore)
+    {
+        var map = ParseExternalOrderIds(externalOrderIdsJson);
+        string sid = soldStore == null ? "" : soldStore.Trim();
+        string val;
+        if (sid.Length > 0 && map.TryGetValue(sid, out val) && !string.IsNullOrEmpty(val)) return val;
+        if (map.TryGetValue("yahoo_furima", out val) && !string.IsNullOrEmpty(val)) return val;
+        foreach (var kv in map)
+        {
+            if (!string.IsNullOrEmpty(kv.Value)) return kv.Value;
+        }
+        return "";
+    }
+
     // Phase 3: JSON キーが存在し、かつ明示 null でないこと。
     // batch-reconcile では「キー無し / null = 変更なし」を全フィールド共通の規則とする
     // (HandleUpdateItem の actualFeeCost 明示 null リセットとは意図的に異なる。
@@ -1597,8 +1729,18 @@ internal partial class FurimaServerNative
         string soldStore = GetItemStringSafe(item, "soldStore").Trim();
         if (HasNonNullToken(entry, "soldStore")) soldStore = entry["soldStore"].ToString().Trim();
         else if (soldFamily && string.IsNullOrWhiteSpace(soldStore) && !string.IsNullOrWhiteSpace(fallbackStoreId)) soldStore = fallbackStoreId.Trim();
-        string externalOrderId = GetItemStringSafe(item, "externalOrderId").Trim();
-        if (HasNonNullToken(entry, "externalOrderId")) externalOrderId = entry["externalOrderId"].ToString().Trim();
+        string externalOrderIds = NormalizeExternalOrderIds(GetItemStringSafe(item, "externalOrderIds"));
+        if (HasNonNullToken(entry, "externalOrderIds"))
+        {
+            // CSV 突き合わせは対象ストア分のみ追加・更新し、他ストアのIDを消さない
+            externalOrderIds = MergeExternalOrderIds(externalOrderIds, NormalizeExternalOrderIdsFromToken(entry["externalOrderIds"]));
+        }
+        else if (HasNonNullToken(entry, "externalOrderId"))
+        {
+            string targetStore = !string.IsNullOrWhiteSpace(soldStore) ? soldStore : (fallbackStoreId == null ? "" : fallbackStoreId.Trim());
+            if (targetStore.Length == 0) targetStore = "yahoo_furima";
+            externalOrderIds = SetStoreExternalOrderId(externalOrderIds, targetStore, entry["externalOrderId"].ToString());
+        }
         int costPrice = Math.Max(0, ParseIntSafe(item.ContainsKey("costPrice") ? item["costPrice"] : null, 0));
         if (HasNonNullToken(entry, "costPrice")) costPrice = Math.Max(0, ParseIntSafe(entry["costPrice"], costPrice));
 
@@ -1613,18 +1755,18 @@ internal partial class FurimaServerNative
         long existingSoldAt = item.ContainsKey("soldAt") && item["soldAt"] != null ? ParseLongSafe(item["soldAt"], 0) : 0;
         long requestedSoldAt = HasNonNullToken(entry, "soldAt") ? ParseLongSafe(entry["soldAt"], 0) : 0;
 
-        // 注記9: 非売却系では売却系項目をクリアする (listedStores / costPrice は残す)
+        // 注記9: 非売却系では売却実績系のみクリアする (listedStores / costPrice / externalOrderIds は保持)
         if (!soldFamily)
         {
             soldPrice = 0;
             soldStore = "";
             actualFeeCost = null;
-            externalOrderId = "";
         }
         else
         {
             listedStores = AppendListedStore(listedStores, soldStore);
         }
+        string externalOrderId = DerivePrimaryExternalOrderId(externalOrderIds, soldStore);
 
         int calcPrice = (soldFamily && soldPrice > 0) ? soldPrice : price;
         int profit = CalcProfitWithActualFee(calcPrice, feeRate, shipping, expense, actualFeeCost);
@@ -1644,6 +1786,7 @@ internal partial class FurimaServerNative
         item["soldStore"] = soldStore;
         item["costPrice"] = costPrice;
         item["actualFeeCost"] = actualFeeCost;
+        item["externalOrderIds"] = externalOrderIds;
         item["externalOrderId"] = externalOrderId;
         item["soldAt"] = soldFamily ? (object)(requestedSoldAt > 0 ? requestedSoldAt : (existingSoldAt > 0 ? existingSoldAt : nowMs)) : null;
         item["updatedAt"] = nowMs;
@@ -1693,7 +1836,17 @@ internal partial class FurimaServerNative
         string listedStores = HasNonNullToken(entry, "listedStores")
             ? NormalizeListedStores(entry["listedStores"].ToString())
             : NormalizeListedStores(fallbackStoreId);
-        string externalOrderId = HasNonNullToken(entry, "externalOrderId") ? entry["externalOrderId"].ToString().Trim() : "";
+        string externalOrderIds = "{}";
+        if (HasNonNullToken(entry, "externalOrderIds"))
+        {
+            externalOrderIds = NormalizeExternalOrderIdsFromToken(entry["externalOrderIds"]);
+        }
+        else if (HasNonNullToken(entry, "externalOrderId"))
+        {
+            string targetStore = !string.IsNullOrWhiteSpace(soldStore) ? soldStore : (fallbackStoreId == null ? "" : fallbackStoreId.Trim());
+            if (targetStore.Length == 0) targetStore = "yahoo_furima";
+            externalOrderIds = SetStoreExternalOrderId(externalOrderIds, targetStore, entry["externalOrderId"].ToString());
+        }
         int costPrice = HasNonNullToken(entry, "costPrice") ? Math.Max(0, ParseIntSafe(entry["costPrice"], 0)) : 0;
         int? actualFeeCost = null;
         if (HasNonNullToken(entry, "actualFeeCost"))
@@ -1703,18 +1856,18 @@ internal partial class FurimaServerNative
         }
         long requestedSoldAt = HasNonNullToken(entry, "soldAt") ? ParseLongSafe(entry["soldAt"], 0) : 0;
 
-        // 注記9: 非売却系では売却系項目をクリアする (listedStores / costPrice は残す)
+        // 注記9: 非売却系では売却実績系のみクリアする (listedStores / costPrice / externalOrderIds は保持)
         if (!soldFamily)
         {
             soldPrice = 0;
             soldStore = "";
             actualFeeCost = null;
-            externalOrderId = "";
         }
         else
         {
             listedStores = AppendListedStore(listedStores, soldStore);
         }
+        string externalOrderId = DerivePrimaryExternalOrderId(externalOrderIds, soldStore);
 
         int calcPrice = (soldFamily && soldPrice > 0) ? soldPrice : price;
         int profit = CalcProfitWithActualFee(calcPrice, feeRatePercent, shippingCost, expenseCost, actualFeeCost);
@@ -1740,6 +1893,7 @@ internal partial class FurimaServerNative
             { "soldStore", soldStore },
             { "costPrice", costPrice },
             { "actualFeeCost", actualFeeCost },
+            { "externalOrderIds", externalOrderIds },
             { "externalOrderId", externalOrderId },
             { "mergedChildCount", 0 },
             { "mergedChildTitles", "" },
@@ -1985,6 +2139,7 @@ internal partial class FurimaServerNative
                         { "soldStore", "" },
                         { "costPrice", totalCostPrice },
                         { "actualFeeCost", null },
+                        { "externalOrderIds", "{}" },
                         { "externalOrderId", "" },
                         { "mergedChildCount", totalChildCount },
                         { "mergedChildTitles", string.Join(", ", childTitlesList.ToArray()) },
@@ -2159,6 +2314,7 @@ internal partial class FurimaServerNative
                     { "soldStore", "" },
                     { "costPrice", costPrice },
                     { "actualFeeCost", null },
+                    { "externalOrderIds", "{}" },
                     { "externalOrderId", "" },
                     { "mergedChildCount", 0 },
                     { "mergedChildTitles", "" },

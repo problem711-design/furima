@@ -4,6 +4,7 @@ import android.util.Log
 
 import com.example.myapplication.data.FleaMarketRepository
 import com.example.myapplication.data.PhotoStorageManager
+import com.example.myapplication.data.local.ExternalOrderIdsCodec
 import com.example.myapplication.data.local.isSoldFamilyStatus
 import com.example.myapplication.data.local.mergedChildStatusLabelOf
 import com.example.myapplication.data.local.statusLabelOf
@@ -205,7 +206,8 @@ internal class PcDeltaSyncUploader(
                         soldStore = item.soldStore,
                         costPrice = item.costPrice,
                         actualFeeCost = item.actualFeeCost,
-                        externalOrderId = item.externalOrderId
+                        externalOrderId = item.primaryExternalOrderId(),
+                        externalOrderIds = ExternalOrderIdsCodec.normalize(item.externalOrderIds)
                     )
                 )
             }

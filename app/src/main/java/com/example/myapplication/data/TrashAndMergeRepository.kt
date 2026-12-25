@@ -78,7 +78,8 @@ internal class TrashAndMergeRepository(
             soldStore = "",
             costPrice = childItems.sumOf { it.item.costPrice.coerceAtLeast(0) },
             actualFeeCost = null,
-            externalOrderId = ""
+            externalOrderId = "",
+            externalOrderIds = "{}"
         )
         val parentId = dao.insertItem(parentItem).toInt()
 
@@ -256,7 +257,13 @@ internal class TrashAndMergeRepository(
                     soldStore = nextSoldStore,
                     costPrice = nextCostPrice,
                     actualFeeCost = nextActualFeeCost,
-                    externalOrderId = if (inSoldFamily) existing.externalOrderId else "",
+                    externalOrderId = com.example.myapplication.data.local.ExternalOrderIdsCodec.derivePrimary(
+                        com.example.myapplication.data.local.ExternalOrderIdsCodec.parseWithLegacyFallback(existing.externalOrderIds, existing.externalOrderId),
+                        nextSoldStore
+                    ),
+                    externalOrderIds = com.example.myapplication.data.local.ExternalOrderIdsCodec.serialize(
+                        com.example.myapplication.data.local.ExternalOrderIdsCodec.parseWithLegacyFallback(existing.externalOrderIds, existing.externalOrderId)
+                    ),
                     useCustomSettings = if (spec.applyCostPreset) spec.useCustomSettings else existing.useCustomSettings,
                     feeRatePercent = if (spec.applyCostPreset) spec.feeRatePercent.coerceAtLeast(0) else existing.feeRatePercent,
                     shippingCost = if (spec.applyCostPreset) spec.shippingCost.coerceAtLeast(0) else existing.shippingCost,

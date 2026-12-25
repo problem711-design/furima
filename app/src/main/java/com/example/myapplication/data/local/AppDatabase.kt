@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [ItemEntity::class, PhotoEntity::class], version = 7, exportSchema = false)
+@Database(entities = [ItemEntity::class, PhotoEntity::class], version = 8, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun itemDao(): ItemDao
 
@@ -58,6 +58,27 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        // Build 13: ストア別商品IDマップ (externalOrderIds) を追加し、既存単一IDを yahoo_furima へ冪等移行。
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE items ADD COLUMN externalOrderIds TEXT NOT NULL DEFAULT '{}'")
+                val cursor = db.query("SELECT id, externalOrderId FROM items")
+                cursor.use { c ->
+                    while (c.moveToNext()) {
+                        val rowId = c.getInt(0)
+                        val legacyId = if (c.isNull(1)) "" else c.getString(1).trim()
+                        if (legacyId.isNotEmpty()) {
+                            val json = ExternalOrderIdsCodec.serialize(mapOf("yahoo_furima" to legacyId))
+                            db.execSQL(
+                                "UPDATE items SET externalOrderIds = ? WHERE id = ?",
+                                arrayOf<Any>(json, rowId)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -65,7 +86,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "flea_market_database"
                 )
-                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .build()
                 INSTANCE = instance
                 instance
